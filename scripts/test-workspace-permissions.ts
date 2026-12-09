@@ -8,7 +8,7 @@ import {
   roleCan,
   wouldRemoveLastOwner,
 } from "../shared/workspace-permissions.js";
-import { escapeLikeValue } from "../server/services/workspace-access.service.js";
+import { createWorkspaceSchema } from "../shared/schema.js";
 
 // Role matrix from the Phase 1 specification.
 assert.equal(roleCan("owner", "manage_members"), true);
@@ -21,9 +21,10 @@ assert.equal(roleCan("viewer", "view"), true);
 assert.equal(roleCan("viewer", "create_content"), false);
 assert.equal(roleCan(null, "view"), false);
 
-// Platform staff and workspace owners manage members; nobody else does.
+// Workspace owners manage members. A platform role does not grant membership.
 assert.equal(canManageMembers({ role: "owner", isPlatformAdmin: false }), true);
-assert.equal(canManageMembers({ role: null, isPlatformAdmin: true }), true);
+assert.equal(canManageMembers({ role: null, isPlatformAdmin: true }), false);
+assert.equal(canManageMembers({ role: "owner", isPlatformAdmin: true }), true);
 assert.equal(canManageMembers({ role: "manager", isPlatformAdmin: false }), false);
 assert.equal(canManageMembers({ role: "viewer", isPlatformAdmin: false }), false);
 assert.equal(canManageMembers({ role: null, isPlatformAdmin: false }), false);
@@ -36,7 +37,7 @@ assert.equal(canCreateCompany({ isPlatformAdmin: false }), false);
 assert.equal(canAssignRole({ role: "owner", isPlatformAdmin: false }, "viewer"), true);
 assert.equal(canAssignRole({ role: "manager", isPlatformAdmin: false }, "viewer"), false);
 assert.equal(canAssignRole({ role: "creator", isPlatformAdmin: false }, "owner"), false);
-assert.equal(canAssignRole({ role: null, isPlatformAdmin: true }, "owner"), true);
+assert.equal(canAssignRole({ role: null, isPlatformAdmin: true }, "owner"), false);
 assert.equal(canAssignRole({ role: "owner", isPlatformAdmin: false }, "admin" as any), false);
 
 assert.equal(isWorkspaceRole("owner"), true);
@@ -57,8 +58,13 @@ const twoOwners = [...oneOwner, { user_id: "c", role: "owner" as const }];
 assert.equal(wouldRemoveLastOwner(twoOwners, "a", null), false);
 assert.equal(wouldRemoveLastOwner(twoOwners, "a", "creator"), false);
 
-// Emails are compared trimmed and case-insensitively; LIKE wildcards match literally.
-assert.equal(normalizeInviteEmail("  Ana@Skale.CLUB "), "ana@skale.club");
-assert.equal(escapeLikeValue("a_b%c\\d@x.com"), "a\\_b\\%c\\\\d@x.com");
+// The create route needs an explicit, normalized email. Auth identity is checked in SQL.
+assert.equal(normalizeInviteEmail("  Ana@Example.COM "), "ana@example.com");
+assert.equal(createWorkspaceSchema.safeParse({ name: "Example company" }).success, false);
+assert.equal(createWorkspaceSchema.safeParse({ name: "Example company", owner_email: "invalid" }).success, false);
+assert.equal(
+  createWorkspaceSchema.parse({ name: "Example company", owner_email: "  Ana+team@Example.COM " }).owner_email,
+  "ana+team@example.com",
+);
 
 console.log("PASS test-workspace-permissions");

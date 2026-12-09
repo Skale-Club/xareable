@@ -53,12 +53,32 @@ const adminNavItems = [
   { title: "Integrations", url: "/admin/integrations", icon: Link2, page: "integrations" },
 ];
 
+function NewPostButton() {
+  const { openCreator, isOpen } = usePostCreator();
+  const { t } = useTranslation();
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton
+        isActive={isOpen}
+        onClick={() => openCreator()}
+        data-testid="nav-new-post"
+        className="text-white hover:text-white border-0 [background:linear-gradient(45deg,#8b5cf6,#f472b6,#fb923c)] hover:[background:linear-gradient(45deg,#9d7af7,#f589c3,#fca355)] transition-all"
+      >
+        <PlusCircle />
+        <span>{t("New Post")}</span>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
 export function AppSidebar() {
   const [location, setLocation] = useLocation();
   const appName = useAppName();
-  const { user, profile, brand, signOut } = useAuth();
-  const { activeWorkspace, workspaces, schemaReady, canCreateCompany, selectWorkspace } = useWorkspace();
-  const { openCreator, isOpen } = usePostCreator();
+  const { user, profile, brand: personalBrand, signOut } = useAuth();
+  const { activeWorkspace, workspaces, schemaReady, canCreateCompany, isPlatformAdmin, selectWorkspace } = useWorkspace();
+  const company = activeWorkspace?.kind === "company" ? activeWorkspace : null;
+  const brand = company ? null : personalBrand;
+  const home = company ? "/workspace-settings" : "/dashboard";
   const { isAdminMode, setAdminMode } = useAdminMode();
   const { t } = useTranslation();
   const { data: styleCatalog } = useQuery<StyleCatalog>({
@@ -68,20 +88,21 @@ export function AppSidebar() {
 
   const isAdmin = profile?.is_admin;
   const isAffiliate = profile?.is_affiliate;
-  // Super admins always get the switcher (it carries the mode switch); everyone
-  // else only once they belong to more than one company.
-  const showSwitcher = Boolean(isAdmin) || workspaces.length > 1;
-  const switchToWorkspace = (workspaceId: string) => {
-    selectWorkspace(workspaceId);
-    // Switching company means working inside it, so leave the super admin panel.
-    if (isAdminMode) {
-      setAdminMode(false);
-      setLocation("/dashboard");
-    }
+  const showSwitcher = Boolean(isAdmin || isPlatformAdmin) || workspaces.some((workspace) => workspace.kind === "company");
+  const switchToWorkspace = (workspaceId: string | null) => {
+    if (!selectWorkspace(workspaceId)) return;
+    const next = workspaces.find((workspace) => workspace.id === workspaceId);
+    setAdminMode(false);
+    setLocation(next?.kind === "company" ? "/workspace-settings" : "/dashboard");
   };
-  const visibleUserNavItems = userNavItems.filter(
-    (item) => (!item.requiresAffiliate || isAffiliate) && !(item.title === "Billing" && (isAdmin || isAffiliate))
-  );
+  const visibleUserNavItems = company || !brand
+    ? [
+        userNavItems[0],
+        ...(company ? [{ title: "Settings", url: "/workspace-settings", icon: Settings }] : []),
+      ]
+    : userNavItems.filter(
+        (item) => (!item.requiresAffiliate || isAffiliate) && !(item.title === "Billing" && (isAdmin || isAffiliate))
+      );
   const styles = styleCatalog?.styles || DEFAULT_STYLE_CATALOG.styles;
   const brandStyle = styles.find((item) => item.id === brand?.mood);
   const adminPageSegment = location.startsWith("/admin") ? (location.split("/")[2] || "dashboard") : null;
@@ -98,7 +119,7 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader className="p-4">
         <div className="flex items-center gap-1">
-        <Link href={isAdminMode ? "/admin/dashboard" : "/dashboard"} className="min-w-0 flex-1">
+        <Link href={isAdminMode ? "/admin/dashboard" : home} className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5 cursor-pointer" data-testid="link-home">
             {brand?.logo_url ? (
               <img
@@ -118,7 +139,7 @@ export function AppSidebar() {
               </div>
               {!isAdminMode && (activeWorkspace || brand) && (
                 <div className="text-xs text-muted-foreground truncate">
-                  {activeWorkspace?.name || brand?.company_name}
+                  {company?.name || brand?.company_name || activeWorkspace?.name}
                 </div>
               )}
             </div>
@@ -138,26 +159,33 @@ export function AppSidebar() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-64" data-testid="menu-workspace-switcher">
-              <DropdownMenuLabel>{t("Company")}</DropdownMenuLabel>
+              <DropdownMenuLabel>{t("Workspaces")}</DropdownMenuLabel>
               {!schemaReady ? (
                 <DropdownMenuItem disabled>
                   {t("Companies are not set up yet (platform migration pending).")}
                 </DropdownMenuItem>
-              ) : workspaces.length === 0 ? (
-                <DropdownMenuItem disabled>{t("No companies yet.")}</DropdownMenuItem>
               ) : (
-                workspaces.map((workspace) => (
-                  <DropdownMenuItem
-                    key={workspace.id}
-                    onClick={() => switchToWorkspace(workspace.id)}
-                    data-testid={`switch-workspace-${workspace.slug}`}
-                  >
-                    <Building2 className="mr-2 h-4 w-4" />
-                    <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
-                    <span className="ml-2 text-xs capitalize text-muted-foreground">{t(workspace.role)}</span>
-                    {activeWorkspace?.id === workspace.id && <Check className="ml-2 h-4 w-4" />}
-                  </DropdownMenuItem>
-                ))
+                <>
+                  {!workspaces.some((workspace) => workspace.kind === "personal") && (
+                    <DropdownMenuItem onSelect={() => switchToWorkspace(null)} data-testid="switch-workspace-personal">
+                      <Home className="mr-2 h-4 w-4" />
+                      <span className="flex-1">{t("Personal workspace")}</span>
+                      {!company && <Check className="ml-2 h-4 w-4" />}
+                    </DropdownMenuItem>
+                  )}
+                  {workspaces.map((workspace) => (
+                    <DropdownMenuItem
+                      key={workspace.id}
+                      onSelect={() => switchToWorkspace(workspace.id)}
+                      data-testid={`switch-workspace-${workspace.slug}`}
+                    >
+                      {workspace.kind === "personal" ? <Home className="mr-2 h-4 w-4" /> : <Building2 className="mr-2 h-4 w-4" />}
+                      <span className="min-w-0 flex-1 truncate">{workspace.kind === "personal" ? t("Personal workspace") : workspace.name}</span>
+                      <span className="ml-2 text-xs capitalize text-muted-foreground">{t(workspace.role)}</span>
+                      {activeWorkspace?.id === workspace.id && <Check className="ml-2 h-4 w-4" />}
+                    </DropdownMenuItem>
+                  ))}
+                </>
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem
@@ -176,7 +204,7 @@ export function AppSidebar() {
                   <DropdownMenuItem
                     onClick={() => {
                       setAdminMode(false);
-                      setLocation("/dashboard");
+                      setLocation(home);
                     }}
                     data-testid="switch-mode-regular"
                   >
@@ -210,17 +238,7 @@ export function AppSidebar() {
               <SidebarGroupLabel>{t("Navigation")}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton
-                      isActive={isOpen}
-                      onClick={() => openCreator()}
-                      data-testid="nav-new-post"
-                      className="text-white hover:text-white border-0 [background:linear-gradient(45deg,#8b5cf6,#f472b6,#fb923c)] hover:[background:linear-gradient(45deg,#9d7af7,#f589c3,#fca355)] transition-all"
-                    >
-                      <PlusCircle />
-                      <span>{t("New Post")}</span>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
+                  {!company && brand && <NewPostButton />}
                   {visibleUserNavItems.map((item) => (
                     <SidebarMenuItem key={item.title}>
                       <SidebarMenuButton asChild isActive={location === item.url}>

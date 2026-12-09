@@ -94,23 +94,8 @@ create policy "Users can create their own personal workspace" on public.workspac
 create unique index if not exists workspaces_single_skale_club
   on public.workspaces (is_skale_club) where is_skale_club;
 
--- Seed the Skale Club workspace (a normal company that Skale Club itself uses) and
--- make the current platform admins its owners.
-insert into public.workspaces (name, slug, kind, is_skale_club, created_by)
-select 'Skale Club', 'skale-club', 'company', true, pa.user_id
-from public.platform_admins pa
-where pa.role = 'platform_admin'
-  and not exists (select 1 from public.workspaces where is_skale_club)
-order by pa.created_at asc
-limit 1
-on conflict do nothing;
-
-insert into public.workspace_members (workspace_id, user_id, role)
-select w.id, pa.user_id, 'owner'
-from public.workspaces w
-join public.platform_admins pa on pa.role = 'platform_admin'
-where w.is_skale_club
-on conflict (workspace_id, user_id) do nothing;
+-- An existing admin's brand stays in the backfilled personal workspace. Create
+-- companies explicitly and assign their owners through the platform action.
 
 -- ---------------------------------------------------------------------------
 -- Members: owners can see everyone in their own workspace

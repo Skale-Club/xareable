@@ -55,16 +55,17 @@ create trigger add_workspace_creator_as_owner_trigger
   after insert on public.workspaces
   for each row execute function public.add_workspace_creator_as_owner();
 
--- Each existing profile gets exactly one personal workspace. UUID suffixes are
--- deterministic enough to avoid a company-name collision without exposing an
--- email address in a public URL.
+-- Keep existing data in one personal workspace per existing sign-in. Use the
+-- full UUID so tenant creation cannot be skipped because of a prefix collision.
 insert into public.workspaces (name, slug, kind, created_by)
 select
-  coalesce(nullif(b.company_name, ''), 'Personal workspace'),
-  'personal-' || replace(left(p.id::text, 8), '-', ''),
+  case when char_length(btrim(b.company_name)) >= 2
+    then left(btrim(b.company_name), 120) else 'Personal workspace' end,
+  'personal-' || replace(p.id::text, '-', ''),
   'personal',
   p.id
 from public.profiles p
+join auth.users u on u.id = p.id
 left join public.brands b on b.user_id = p.id
 on conflict do nothing;
 

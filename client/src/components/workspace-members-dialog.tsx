@@ -2,7 +2,9 @@ import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Mail, Trash2 } from "lucide-react";
 import { useTranslation } from "@/hooks/useTranslation";
-import { apiRequest, queryClient } from "@/lib/queryClient";
+import { queryClient } from "@/lib/queryClient";
+import { useAuth } from "@/lib/auth";
+import { platformWorkspacesQueryKey, workspacesQueryKey, workspaceRequest } from "@/lib/workspace";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -28,24 +30,29 @@ export function WorkspaceMembersDialog({ workspaceId, workspaceName, onClose }: 
   const { toast } = useToast();
   const [email, setEmail] = useState("");
   const [role, setRole] = useState<WorkspaceRole>("creator");
-  const queryKey = [`/api/workspaces/${workspaceId}/members`];
+  const { session, user } = useAuth();
+  const userId = user?.id ?? "";
+  const accessToken = session?.access_token ?? "";
+  const url = `/api/workspaces/${workspaceId}/members`;
+  const queryKey = [url, userId] as const;
 
   const { data, isLoading, error } = useQuery<MembersResponse>({
     queryKey,
-    enabled: Boolean(workspaceId),
+    queryFn: ({ signal }) => workspaceRequest<MembersResponse>(accessToken, "GET", url, { signal }),
+    enabled: Boolean(workspaceId && userId && accessToken),
   });
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey });
-    queryClient.invalidateQueries({ queryKey: ["/api/admin/workspaces"] });
+    queryClient.invalidateQueries({ queryKey: platformWorkspacesQueryKey(userId) });
+    queryClient.invalidateQueries({ queryKey: workspacesQueryKey(userId) });
   };
   const onError = (err: Error) => toast({ title: t("Something went wrong"), description: err.message, variant: "destructive" });
 
   const invite = useMutation({
-    mutationFn: async () => {
-      const response = await apiRequest("POST", `/api/workspaces/${workspaceId}/invites`, { email, role });
-      return response.json() as Promise<{ status: "added" | "invited" }>;
-    },
+    mutationFn: () => workspaceRequest<{ status: "added" | "invited" }>(
+      accessToken, "POST", `/api/workspaces/${workspaceId}/invites`, { body: { email, role } },
+    ),
     onSuccess: (result) => {
       setEmail("");
       refresh();
@@ -56,19 +63,19 @@ export function WorkspaceMembersDialog({ workspaceId, workspaceName, onClose }: 
 
   const changeRole = useMutation({
     mutationFn: ({ userId, nextRole }: { userId: string; nextRole: WorkspaceRole }) =>
-      apiRequest("PATCH", `/api/workspaces/${workspaceId}/members/${userId}`, { role: nextRole }),
+      workspaceRequest(accessToken, "PATCH", `${url}/${userId}`, { body: { role: nextRole } }),
     onSuccess: refresh,
     onError,
   });
 
   const removeMember = useMutation({
-    mutationFn: (userId: string) => apiRequest("DELETE", `/api/workspaces/${workspaceId}/members/${userId}`),
+    mutationFn: (userId: string) => workspaceRequest(accessToken, "DELETE", `${url}/${userId}`),
     onSuccess: refresh,
     onError,
   });
 
   const cancelInvite = useMutation({
-    mutationFn: (inviteId: string) => apiRequest("DELETE", `/api/workspaces/${workspaceId}/invites/${inviteId}`),
+    mutationFn: (inviteId: string) => workspaceRequest(accessToken, "DELETE", `/api/workspaces/${workspaceId}/invites/${inviteId}`),
     onSuccess: refresh,
     onError,
   });

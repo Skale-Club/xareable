@@ -43,9 +43,9 @@ export type WorkspaceActor = {
   isPlatformAdmin: boolean;
 };
 
-/** Platform staff and workspace owners may manage the member list and invites. */
+/** Member administration uses the caller's actual workspace role. */
 export function canManageMembers(actor: WorkspaceActor): boolean {
-  return actor.isPlatformAdmin || roleCan(actor.role, "manage_members");
+  return roleCan(actor.role, "manage_members");
 }
 
 /** Only platform staff may create company workspaces. Personal ones are created by the system. */

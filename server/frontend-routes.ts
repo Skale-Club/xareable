@@ -7,6 +7,8 @@ const EXACT_CLIENT_ROUTES = new Set([
   "/dashboard",
   "/posts",
   "/settings",
+  "/workspaces",
+  "/workspace-settings",
   "/admin",
   "/affiliate",
   "/credits",

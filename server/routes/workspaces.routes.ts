@@ -18,11 +18,9 @@ import { createAdminSupabase } from "../supabase.js";
 import { createWorkspaceSlug } from "../services/workspaces.service.js";
 import {
   acceptPendingInvites,
-  findUserIdByEmail,
-  getWorkspaceActor,
+  findConfirmedUserByEmail,
   isMissingWorkspaceSchema,
   isPlatformAdmin,
-  recordPlatformAudit,
 } from "../services/workspace-access.service.js";
 
 const router = Router();
@@ -37,7 +35,7 @@ const schemaUnavailable = (res: Response) =>
  * GET /api/workspaces
  *
  * Lists only workspaces the authenticated member belongs to. The client never
- * supplies a user or workspace id, so tenant scope comes entirely from RLS.
+ * supplies a user or workspace id, and RLS also restricts the query.
  * Also tells the UI whether this person is Skale Club platform staff.
  */
 router.get("/api/workspaces", requireAuth as any, async (req, res) => {
@@ -45,6 +43,7 @@ router.get("/api/workspaces", requireAuth as any, async (req, res) => {
   const { data, error } = await authReq.supabase
     .from("workspace_members")
     .select(`role, workspace:workspaces(${WORKSPACE_COLUMNS})`)
+    .eq("user_id", authReq.user.id)
     .order("created_at", { ascending: true });
 
   if (error) {
@@ -69,10 +68,31 @@ router.get("/api/workspaces", requireAuth as any, async (req, res) => {
 });
 
 /**
- * POST /api/workspaces
- *
- * Only Skale Club platform staff create company workspaces. The optional owner is
- * added immediately when they already have an account, or invited otherwise.
+ * Get a workspace only through the caller's own membership. Platform staff
+ * use the explicit admin routes for platform-wide access.
+ */
+router.get("/api/workspaces/:id", requireAuth as any, async (req, res) => {
+  const authReq = req as unknown as AuthenticatedRequest;
+  const id = uuidSchema.safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ message: "Invalid workspace." });
+
+  const { data, error } = await authReq.supabase
+    .from("workspace_members")
+    .select(`role, workspace:workspaces(${WORKSPACE_COLUMNS})`)
+    .eq("user_id", authReq.user.id)
+    .eq("workspace_id", id.data)
+    .maybeSingle();
+
+  if (error) {
+    if (isMissingWorkspaceSchema(error)) return schemaUnavailable(res);
+    return res.status(500).json({ message: "Failed to load workspace." });
+  }
+  if (!data?.workspace) return res.status(404).json({ message: "Workspace not found." });
+  return res.json({ workspace: { ...data.workspace, role: data.role } });
+});
+
+/**
+ * Provision a company with its existing, confirmed owner in one transaction.
  */
 router.post("/api/workspaces", requireAuth as any, async (req, res) => {
   const authReq = req as unknown as AuthenticatedRequest;
@@ -88,47 +108,34 @@ router.post("/api/workspaces", requireAuth as any, async (req, res) => {
   const slug = createWorkspaceSlug(parsed.data.slug || parsed.data.name);
   if (!slug) return res.status(400).json({ message: "Choose a name containing letters or numbers." });
 
-  const admin = createAdminSupabase();
-  const { data: workspace, error } = await admin
-    .from("workspaces")
-    .insert({
-      name: parsed.data.name,
-      slug,
-      kind: "company",
-      language: parsed.data.language ?? "en",
-      timezone: parsed.data.timezone ?? "America/New_York",
-      created_by: authReq.user.id,
+  const { data, error } = await createAdminSupabase()
+    .rpc("provision_company_workspace", {
+      p_actor_id: authReq.user.id,
+      p_name: parsed.data.name,
+      p_slug: slug,
+      p_language: parsed.data.language ?? "en",
+      p_timezone: parsed.data.timezone ?? "America/New_York",
+      p_owner_email: parsed.data.owner_email,
     })
-    .select(WORKSPACE_COLUMNS)
-    .single();
+    .single<{ workspace: Record<string, unknown>; created: boolean }>();
 
   if (error) {
     if (isMissingWorkspaceSchema(error)) return schemaUnavailable(res);
-    if (error.code === "23505") return res.status(409).json({ message: "That workspace URL is already in use." });
+    if (error.code === "42501") return res.status(403).json({ message: "Platform access required." });
+    if (error.code === "P0002") {
+      return res.status(422).json({ message: "The owner needs an existing account with a confirmed email address." });
+    }
+    if (error.code === "P0003") {
+      return res.status(409).json({ message: "More than one account matches the owner email address." });
+    }
+    if (error.code === "23505") {
+      return res.status(409).json({ message: "That workspace URL is already in use by a different workspace." });
+    }
+    if (error.code === "22023") return res.status(400).json({ message: "Choose a valid time zone." });
     return res.status(500).json({ message: "Failed to create workspace." });
   }
-
-  // The staff member who sets a company up joins it as owner, so it shows in their
-  // company switcher and they can work inside it. This is an explicit membership
-  // (not a platform-wide bypass), so company data rules stay membership-based.
-  await admin
-    .from("workspace_members")
-    .upsert(
-      { workspace_id: workspace.id, user_id: authReq.user.id, role: "owner" as WorkspaceRole },
-      { onConflict: "workspace_id,user_id", ignoreDuplicates: true },
-    );
-
-  let ownerStatus: "none" | Awaited<ReturnType<typeof addOrInviteMember>> = "none";
-  if (parsed.data.owner_email) {
-    ownerStatus = await addOrInviteMember(admin, workspace.id, parsed.data.owner_email, "owner", authReq.user.id);
-  }
-
-  await recordPlatformAudit(authReq.user.id, "workspace.create", workspace.id, {
-    slug,
-    owner_email: parsed.data.owner_email ?? null,
-    owner_status: ownerStatus,
-  });
-  return res.status(201).json({ workspace, ownerStatus });
+  if (!data) return res.status(500).json({ message: "Failed to create workspace." });
+  return res.status(data.created ? 201 : 200).json({ ...data, ownerStatus: "added" });
 });
 
 /**
@@ -176,42 +183,28 @@ router.get("/api/admin/workspaces", requireAuth as any, async (req, res) => {
 });
 
 /**
- * POST /api/admin/workspaces/:id/enter
- *
- * Platform staff join a company they did not create so they can switch into it.
- * Adds the caller as owner (no-op if already a member) and records an audit event.
- * Personal workspaces are never enterable this way.
+ * Record an explicit platform action when a staff member enters a company
+ * they already belong to. Company membership is managed by its owners.
  */
 router.post("/api/admin/workspaces/:id/enter", requireAuth as any, async (req, res) => {
   const authReq = req as unknown as AuthenticatedRequest;
   if (!(await isPlatformAdmin(authReq.user.id))) {
     return res.status(403).json({ message: "Platform access required." });
   }
-  const idCheck = uuidSchema.safeParse(req.params.id);
-  if (!idCheck.success) return res.status(400).json({ message: "Invalid workspace." });
+  const id = uuidSchema.safeParse(req.params.id);
+  if (!id.success) return res.status(400).json({ message: "Invalid workspace." });
 
-  const admin = createAdminSupabase();
-  const { data: workspace, error } = await admin
-    .from("workspaces")
-    .select("id, kind")
-    .eq("id", idCheck.data)
-    .maybeSingle();
+  const { data: workspaceId, error } = await createAdminSupabase()
+    .rpc("record_platform_workspace_entry", { p_actor_id: authReq.user.id, p_workspace_id: id.data });
   if (error) {
     if (isMissingWorkspaceSchema(error)) return schemaUnavailable(res);
-    return res.status(500).json({ message: "Failed to load workspace." });
+    if (error.code === "P0002") return res.status(404).json({ message: "Workspace not found." });
+    if (error.code === "42501") {
+      return res.status(403).json({ message: "You must be a company member to enter this workspace." });
+    }
+    return res.status(500).json({ message: "Could not enter that company." });
   }
-  if (!workspace || workspace.kind !== "company") return res.status(404).json({ message: "Workspace not found." });
-
-  const { error: joinError } = await admin
-    .from("workspace_members")
-    .upsert(
-      { workspace_id: workspace.id, user_id: authReq.user.id, role: "owner" as WorkspaceRole },
-      { onConflict: "workspace_id,user_id", ignoreDuplicates: true },
-    );
-  if (joinError) return res.status(500).json({ message: "Could not enter that company." });
-
-  await recordPlatformAudit(authReq.user.id, "workspace.enter", workspace.id, {});
-  return res.json({ ok: true, workspaceId: workspace.id });
+  return res.json({ ok: true, workspaceId });
 });
 
 /**
@@ -233,36 +226,35 @@ async function requireMemberManager(req: AuthenticatedRequest, res: Response, wo
     res.status(400).json({ message: "Invalid workspace." });
     return null;
   }
-  const admin = createAdminSupabase();
-  const { data: workspace, error } = await admin
-    .from("workspaces")
-    .select("id, kind")
-    .eq("id", idCheck.data)
-    .maybeSingle();
+  const { data: membership, error } = await req.supabase
+    .from("workspace_members")
+    .select("role, workspace:workspaces!inner(kind)")
+    .eq("workspace_id", idCheck.data)
+    .eq("user_id", req.user.id)
+    .maybeSingle<{ role: string; workspace: { kind: string } }>();
   if (error) {
     if (isMissingWorkspaceSchema(error)) schemaUnavailable(res);
     else res.status(500).json({ message: "Failed to load workspace." });
     return null;
   }
 
-  const actor = await getWorkspaceActor(req.user.id, idCheck.data);
-  // Do not reveal whether a workspace exists to people who cannot see it.
-  if (!workspace || (!actor.role && !actor.isPlatformAdmin)) {
+  if (!membership || !isWorkspaceRole(membership.role)) {
     res.status(404).json({ message: "Workspace not found." });
     return null;
   }
+  const actor = { role: membership.role, isPlatformAdmin: false };
   if (!canManageMembers(actor)) {
     res.status(403).json({ message: "Only workspace owners can manage members." });
     return null;
   }
-  if (workspace.kind === "personal") {
+  if (membership.workspace.kind === "personal") {
     res.status(400).json({ message: "A personal workspace has a single member." });
     return null;
   }
-  return { workspaceId: idCheck.data, actor, admin };
+  return { workspaceId: idCheck.data, actor, admin: createAdminSupabase() };
 }
 
-/** GET /api/workspaces/:id/members — members and open invites (owners and platform staff). */
+/** GET /api/workspaces/:id/members — members and open invites for workspace owners. */
 router.get("/api/workspaces/:id/members", requireAuth as any, async (req, res) => {
   const authReq = req as unknown as AuthenticatedRequest;
   const access = await requireMemberManager(authReq, res, req.params.id);
@@ -307,11 +299,8 @@ router.post("/api/workspaces/:id/invites", requireAuth as any, async (req, res) 
 
   const status = await addOrInviteMember(access.admin, access.workspaceId, parsed.data.email, parsed.data.role, authReq.user.id);
   if (status === "exists") return res.status(409).json({ message: "That person is already a member of this workspace." });
+  if (status === "ambiguous") return res.status(409).json({ message: "More than one account matches that email address." });
   if (status === "failed") return res.status(500).json({ message: "Could not add that member." });
-
-  if (access.actor.isPlatformAdmin && !access.actor.role) {
-    await recordPlatformAudit(authReq.user.id, "workspace.member.add", access.workspaceId, { email: parsed.data.email, role: parsed.data.role, status });
-  }
   return res.status(201).json({ status });
 });
 
@@ -358,11 +347,8 @@ router.patch("/api/workspaces/:id/members/:userId", requireAuth as any, async (r
     .update({ role: parsed.data.role })
     .eq("workspace_id", access.workspaceId)
     .eq("user_id", userId.data);
+  if (updateError?.code === "23514") return res.status(409).json({ message: "A workspace must keep at least one owner." });
   if (updateError) return res.status(500).json({ message: "Could not change that role." });
-
-  if (access.actor.isPlatformAdmin && !access.actor.role) {
-    await recordPlatformAudit(authReq.user.id, "workspace.member.role", access.workspaceId, { user_id: userId.data, role: parsed.data.role });
-  }
   return res.json({ ok: true });
 });
 
@@ -390,11 +376,8 @@ router.delete("/api/workspaces/:id/members/:userId", requireAuth as any, async (
     .delete()
     .eq("workspace_id", access.workspaceId)
     .eq("user_id", userId.data);
+  if (deleteError?.code === "23514") return res.status(409).json({ message: "A workspace must keep at least one owner." });
   if (deleteError) return res.status(500).json({ message: "Could not remove that member." });
-
-  if (access.actor.isPlatformAdmin && !access.actor.role) {
-    await recordPlatformAudit(authReq.user.id, "workspace.member.remove", access.workspaceId, { user_id: userId.data });
-  }
   return res.json({ ok: true });
 });
 
@@ -408,8 +391,9 @@ async function addOrInviteMember(
   email: string,
   role: WorkspaceRole,
   invitedBy: string,
-): Promise<"added" | "invited" | "exists" | "failed"> {
-  const existingUserId = await findUserIdByEmail(email);
+): Promise<"added" | "invited" | "exists" | "ambiguous" | "failed"> {
+  const { data: existingUserId, error: lookupError } = await findConfirmedUserByEmail(email);
+  if (lookupError) return lookupError.code === "P0003" ? "ambiguous" : "failed";
   if (existingUserId) {
     const { data: existing } = await admin
       .from("workspace_members")

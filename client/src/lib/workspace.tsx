@@ -1,9 +1,8 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
-import { apiRequest, getAuthHeaders, queryClient } from "@/lib/queryClient";
-
-export type WorkspaceRole = "owner" | "manager" | "creator" | "viewer";
+import { queryClient } from "@/lib/queryClient";
+import type { WorkspaceRole } from "@shared/schema";
 
 export type WorkspaceSummary = {
   id: string;
@@ -27,101 +26,132 @@ type WorkspaceState = {
   activeWorkspace: WorkspaceSummary | null;
   workspaces: WorkspaceSummary[];
   loading: boolean;
+  loadFailed: boolean;
   schemaReady: boolean;
-  /** Skale Club platform staff: a separate permission from any workspace role. */
   isPlatformAdmin: boolean;
   canCreateCompany: boolean;
-  selectWorkspace: (workspaceId: string) => void;
+  selectWorkspace: (workspaceId: string | null) => boolean;
+  reloadWorkspaces: () => Promise<void>;
 };
 
 const ACTIVE_WORKSPACE_KEY = "xareable_active_workspace_id";
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 
-/**
- * Remember which workspace should be active once the list reloads. Used right
- * after joining a company: the in-memory list does not contain it yet, so the
- * normal selectWorkspace guard would reject it.
- */
-export function rememberActiveWorkspace(workspaceId: string) {
+export const workspacesQueryKey = (userId: string) => ["/api/workspaces", userId] as const;
+export const platformWorkspacesQueryKey = (userId: string) => ["/api/admin/workspaces", userId] as const;
+
+function savedWorkspace(userId: string) {
   try {
-    window.localStorage.setItem(ACTIVE_WORKSPACE_KEY, workspaceId);
+    return window.localStorage.getItem(`${ACTIVE_WORKSPACE_KEY}:${userId}`);
   } catch {
-    // Storage can be unavailable (private mode); the first workspace is used instead.
+    return null;
   }
 }
 
-async function fetchWorkspaces(): Promise<WorkspacesResponse> {
-  const response = await fetch("/api/workspaces", {
-    credentials: "include",
-    headers: await getAuthHeaders(),
+export async function workspaceRequest<T>(
+  accessToken: string,
+  method: string,
+  url: string,
+  options: { body?: unknown; signal?: AbortSignal } = {},
+): Promise<T> {
+  const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(url, {
+    method,
+    headers,
+    cache: "no-store",
+    signal: options.signal,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
-  if (!response.ok) throw new Error("Could not load workspaces.");
-  return response.json() as Promise<WorkspacesResponse>;
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) {
+    const error = new Error(payload?.message || response.statusText || "Workspace request failed.");
+    throw Object.assign(error, { status: response.status });
+  }
+  return payload as T;
 }
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  const { data, isLoading } = useQuery<WorkspacesResponse>({
-    queryKey: ["/api/workspaces"],
-    queryFn: fetchWorkspaces,
-    enabled: Boolean(user),
-    staleTime: 30_000,
+  const { session, user } = useAuth();
+  const userId = user?.id ?? "";
+  return (
+    <WorkspaceSession key={userId} userId={userId} accessToken={session?.access_token ?? ""}>
+      {children}
+    </WorkspaceSession>
+  );
+}
+
+function WorkspaceSession({ userId, accessToken, children }: {
+  userId: string;
+  accessToken: string;
+  children: ReactNode;
+}) {
+  const queryKey = workspacesQueryKey(userId);
+  const { data, isPending, isError, isFetchedAfterMount } = useQuery({
+    queryKey,
+    queryFn: ({ signal }) => workspaceRequest<WorkspacesResponse>(accessToken, "GET", "/api/workspaces", { signal }),
+    enabled: Boolean(userId && accessToken),
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   });
-  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
-  const workspaces = data?.workspaces || [];
-
-  // Attach this person to any invite sent to their confirmed email, then refresh.
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        const response = await apiRequest("POST", "/api/workspaces/accept-invites");
-        const body = (await response.json()) as { accepted?: number };
-        if (!cancelled && (body.accepted ?? 0) > 0) {
-          queryClient.invalidateQueries({ queryKey: ["/api/workspaces"] });
-        }
-      } catch {
-        // Invites are best-effort; a failure must never block sign-in.
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [user?.id]);
+  const [selection, setSelection] = useState(() => userId ? savedWorkspace(userId) : null);
+  const workspaces = data?.workspaces ?? [];
+  const personal = workspaces.find((workspace) => workspace.kind === "personal") ?? null;
+  const selectedWorkspace = workspaces.find((workspace) => workspace.id === selection);
+  const activeWorkspace = selectedWorkspace ?? personal;
 
   useEffect(() => {
-    if (!user) {
-      setActiveWorkspaceId(null);
-      return;
+    if (!selection || selectedWorkspace || !data?.schemaReady || !isFetchedAfterMount || isError) return;
+    setSelection(null);
+    try {
+      window.localStorage.removeItem(`${ACTIVE_WORKSPACE_KEY}:${userId}`);
+    } catch {
+      // The invalid workspace is already cleared from the current session.
     }
-    const saved = window.localStorage.getItem(ACTIVE_WORKSPACE_KEY);
-    const selected = workspaces.some((workspace) => workspace.id === saved)
-      ? saved
-      : workspaces[0]?.id || null;
-    setActiveWorkspaceId(selected);
-    if (selected) window.localStorage.setItem(ACTIVE_WORKSPACE_KEY, selected);
-    else window.localStorage.removeItem(ACTIVE_WORKSPACE_KEY);
-  }, [user, workspaces]);
+  }, [data?.schemaReady, isError, isFetchedAfterMount, selectedWorkspace, selection, userId]);
 
-  const value = useMemo<WorkspaceState>(() => {
-    const activeWorkspace = workspaces.find((workspace) => workspace.id === activeWorkspaceId) || null;
-    return {
+  useEffect(() => {
+    if (!accessToken || !userId) return;
+    const controller = new AbortController();
+    void workspaceRequest<{ accepted?: number }>(accessToken, "POST", "/api/workspaces/accept-invites", {
+      signal: controller.signal,
+    }).then(({ accepted }) => {
+      if (!controller.signal.aborted && accepted) {
+        void queryClient.invalidateQueries({ queryKey: workspacesQueryKey(userId) });
+      }
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [accessToken, userId]);
+
+  const selectWorkspace = (workspaceId: string | null) => {
+    const latest = queryClient.getQueryData<WorkspacesResponse>(queryKey)?.workspaces;
+    if (workspaceId && !latest?.some((workspace) => workspace.id === workspaceId)) return false;
+    setSelection(workspaceId);
+    try {
+      const key = `${ACTIVE_WORKSPACE_KEY}:${userId}`;
+      if (workspaceId) window.localStorage.setItem(key, workspaceId);
+      else window.localStorage.removeItem(key);
+    } catch {
+      // The current selection remains available without browser storage.
+    }
+    return true;
+  };
+
+  return (
+    <WorkspaceContext.Provider value={{
       activeWorkspace,
       workspaces,
-      loading: isLoading,
-      schemaReady: data?.schemaReady !== false,
-      isPlatformAdmin: Boolean(data?.isPlatformAdmin),
-      canCreateCompany: Boolean(data?.canCreateCompany),
-      selectWorkspace:(workspaceId: string) => {
-        if (!workspaces.some((workspace) => workspace.id === workspaceId)) return;
-        setActiveWorkspaceId(workspaceId);
-        window.localStorage.setItem(ACTIVE_WORKSPACE_KEY, workspaceId);
-      },
-    };
-  }, [activeWorkspaceId, data?.schemaReady, data?.isPlatformAdmin, data?.canCreateCompany, isLoading, workspaces]);
-
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+      loading: Boolean(userId) && (isPending || Boolean(selection && !isFetchedAfterMount && !isError)),
+      loadFailed: Boolean(selection) && !data && isError,
+      schemaReady: data?.schemaReady ?? false,
+      isPlatformAdmin: data?.isPlatformAdmin === true,
+      canCreateCompany: data?.canCreateCompany === true,
+      selectWorkspace,
+      reloadWorkspaces: () => queryClient.invalidateQueries({ queryKey }),
+    }}>
+      {children}
+    </WorkspaceContext.Provider>
+  );
 }
 
 export function useWorkspace() {

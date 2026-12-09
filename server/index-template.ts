@@ -10,6 +10,8 @@ const NOINDEX_PATH_PREFIXES = [
   "/onboarding",
   "/posts",
   "/settings",
+  "/workspaces",
+  "/workspace-settings",
 ];
 
 type IndexSeoSettings = {

@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { AuthDialogProvider, useAuthDialog, type AuthDialogTab } from "@/lib/auth-dialog";
-import { WorkspaceProvider } from "@/lib/workspace";
+import { WorkspaceProvider, useWorkspace } from "@/lib/workspace";
 
 const LandingPage = lazy(() => import("@/pages/landing"));
 const PrivacyPage = lazy(() => import("@/pages/privacy"));
@@ -35,6 +35,7 @@ const AdminPage = lazy(() => import("@/pages/admin"));
 const CreditsPage = lazy(() => import("@/pages/credits"));
 const AffiliateDashboardPage = lazy(() => import("@/pages/affiliate-dashboard"));
 const WorkspacesPage = lazy(() => import("@/pages/workspaces"));
+const WorkspaceSettingsPage = lazy(() => import("@/pages/workspace-settings"));
 const PostCreatorDialog = lazy(() => import("@/components/post-creator-dialog").then((mod) => ({ default: mod.PostCreatorDialog })));
 const PostViewerDialog = lazy(() => import("@/components/post-viewer-dialog").then((mod) => ({ default: mod.PostViewerDialog })));
 const AuthDialog = lazy(() => import("@/components/auth-dialog").then((mod) => ({ default: mod.AuthDialog })));
@@ -108,7 +109,7 @@ function AdminBillingRedirect() {
 }
 
 function getPrivatePageTitle(pathname: string, appName: string) {
-  if (pathname.startsWith("/settings")) {
+  if (pathname.startsWith("/settings") || pathname === "/workspace-settings") {
     return buildPageTitle("Settings", appName);
   }
 
@@ -137,6 +138,8 @@ function getPrivatePageTitle(pathname: string, appName: string) {
 
 function AppContent() {
   const { user, profile, brand, loading } = useAuth();
+  const { activeWorkspace, loading: workspaceLoading, loadFailed, reloadWorkspaces, selectWorkspace } = useWorkspace();
+  const company = activeWorkspace?.kind === "company" ? activeWorkspace : null;
   const { isAdminMode, setAdminMode } = useAdminMode();
   const { settings } = useAppSettings();
   const { t } = useTranslation();
@@ -147,6 +150,7 @@ function AppContent() {
     settings?.meta_description ||
     undefined;
   const isAdminRoute = location.startsWith("/admin");
+  const workspaceOnly = Boolean(company) || (!brand && location === "/workspaces");
 
   useEffect(() => {
     if (!profile?.is_admin) {
@@ -163,7 +167,7 @@ function AppContent() {
     }
   }, [isAdminMode, isAdminRoute, profile?.is_admin, setAdminMode]);
 
-  if (loading) {
+  if (loading || workspaceLoading) {
     return (
       <>
         <Seo
@@ -191,7 +195,22 @@ function AppContent() {
     );
   }
 
-  if (!brand) {
+  if (loadFailed) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-4 p-6">
+        <p role="alert">{t("Could not load workspaces.")}</p>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button onClick={() => void reloadWorkspaces()}>{t("Retry")}</Button>
+          <Button variant="outline" onClick={() => {
+            selectWorkspace(null);
+            setLocation("/dashboard");
+          }}>{t("Personal workspace")}</Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!brand && !workspaceOnly) {
     // Redirect to /onboarding if not already there
     if (location !== "/onboarding") {
       return <Redirect to="/onboarding" />;
@@ -214,7 +233,7 @@ function AppContent() {
   }
 
   // If user has brand but is on onboarding page, redirect to dashboard
-  if (brand && location === "/onboarding") {
+  if (brand && !company && location === "/onboarding") {
     return <Redirect to="/dashboard" />;
   }
 
@@ -285,7 +304,7 @@ function AppContent() {
                         size="sm"
                         onClick={() => {
                           setAdminMode(false);
-                          setLocation("/dashboard");
+                          setLocation(company ? "/workspace-settings" : "/dashboard");
                         }}
                         className="gap-2"
                         data-testid="btn-exit-admin"
@@ -303,16 +322,19 @@ function AppContent() {
                 </div>
               </div>
             </SidebarProvider>
-            <LazyPostCreatorDialogMount />
-            <LazyPostViewerDialogMount />
+            {!company && <LazyPostCreatorDialogMount />}
+            {!company && <LazyPostViewerDialogMount />}
           </PostViewerProvider>
         </PostCreatorProvider>
       </>
     );
   }
 
-  // User mode - show regular dashboard
-  return (
+  if (company && location !== "/workspaces" && location !== "/workspace-settings") {
+    return <Redirect to="/workspace-settings" replace />;
+  }
+
+  const layout = (
     <>
       <Seo
         title={getPrivatePageTitle(location, appName)}
@@ -320,66 +342,77 @@ function AppContent() {
         path={location}
         noindex
       />
-      <PostCreatorProvider>
-        <PostViewerProvider>
-          <SidebarProvider style={style as React.CSSProperties}>
-            <div className="flex h-screen w-full">
-              <AppSidebar />
-              <div className="flex flex-col flex-1 min-w-0">
-                <header className="flex items-center justify-between gap-2 p-2 border-b h-12 flex-shrink-0">
-                  <SidebarTrigger data-testid="button-sidebar-toggle" />
-                  <div className="flex items-center gap-2">
-                    <LanguageToggle />
-                    {profile.is_admin && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          setAdminMode(true);
-                          setLocation("/admin/dashboard");
-                        }}
-                        className="gap-2"
-                        data-testid="btn-admin-panel"
-                      >
-                        <Shield className="w-4 h-4" />
-                        <span>{t("Admin Panel")}</span>
-                      </Button>
-                    )}
-                  </div>
-                </header>
-                <main className="flex-1 overflow-hidden flex flex-col">
-                  <Suspense fallback={<ContentSuspenseFallback />}>
-                    <Switch>
-                      <Route path="/dashboard" component={PostsPage} />
-                      <Route path="/workspaces" component={WorkspacesPage} />
-                      <Route path="/trash" component={TrashPage} />
-                      <Route path="/autopilot" component={AutopilotPage} />
-                      <Route path="/posts">
-                        <Redirect to="/dashboard" />
-                      </Route>
-                      <Route path="/settings" component={SettingsPage} />
-                      <Route path="/credits">
-                        <Redirect to="/billing" />
-                      </Route>
-                      <Route path="/billing" component={AdminBillingRedirect} />
-                      <Route path="/affiliate" component={AffiliateDashboardPage} />
-                      <Route path="/admin">
-                        <Redirect to="/dashboard" />
-                      </Route>
-                      <Route>
-                        <Redirect to="/dashboard" />
-                      </Route>
-                    </Switch>
-                  </Suspense>
-                </main>
+      <SidebarProvider style={style as React.CSSProperties}>
+        <div className="flex h-screen w-full">
+          <AppSidebar />
+          <div className="flex flex-col flex-1 min-w-0">
+            <header className="flex items-center justify-between gap-2 p-2 border-b h-12 flex-shrink-0">
+              <SidebarTrigger data-testid="button-sidebar-toggle" />
+              <div className="flex items-center gap-2">
+                <LanguageToggle />
+                {profile.is_admin && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setAdminMode(true);
+                      setLocation("/admin/dashboard");
+                    }}
+                    className="gap-2"
+                    data-testid="btn-admin-panel"
+                  >
+                    <Shield className="w-4 h-4" />
+                    <span>{t("Admin Panel")}</span>
+                  </Button>
+                )}
               </div>
-            </div>
-          </SidebarProvider>
-          <LazyPostCreatorDialogMount />
-          <LazyPostViewerDialogMount />
-        </PostViewerProvider>
-      </PostCreatorProvider>
+            </header>
+            <main className="flex-1 overflow-hidden flex flex-col">
+              <Suspense fallback={<ContentSuspenseFallback />}>
+                {company && location === "/workspace-settings" ? (
+                  <WorkspaceSettingsPage key={company.id} workspace={company} />
+                ) : location === "/workspaces" ? (
+                  <WorkspacesPage />
+                ) : (
+                  <Switch>
+                    <Route path="/dashboard" component={PostsPage} />
+                    <Route path="/trash" component={TrashPage} />
+                    <Route path="/autopilot" component={AutopilotPage} />
+                    <Route path="/posts">
+                      <Redirect to="/dashboard" />
+                    </Route>
+                    <Route path="/settings" component={SettingsPage} />
+                    <Route path="/credits">
+                      <Redirect to="/billing" />
+                    </Route>
+                    <Route path="/billing" component={AdminBillingRedirect} />
+                    <Route path="/affiliate" component={AffiliateDashboardPage} />
+                    <Route path="/admin">
+                      <Redirect to="/dashboard" />
+                    </Route>
+                    <Route>
+                      <Redirect to="/dashboard" />
+                    </Route>
+                  </Switch>
+                )}
+              </Suspense>
+            </main>
+          </div>
+        </div>
+      </SidebarProvider>
     </>
+  );
+
+  if (workspaceOnly) return layout;
+
+  return (
+    <PostCreatorProvider>
+      <PostViewerProvider>
+        {layout}
+        <LazyPostCreatorDialogMount />
+        <LazyPostViewerDialogMount />
+      </PostViewerProvider>
+    </PostCreatorProvider>
   );
 }
 
@@ -473,6 +506,9 @@ function AppRouter() {
           <AppContent />
         </Route>
         <Route path="/workspaces">
+          <AppContent />
+        </Route>
+        <Route path="/workspace-settings">
           <AppContent />
         </Route>
         <Route path="/posts">

@@ -77,7 +77,7 @@ export const workspaceSchema = z.object({
   language: z.enum(SUPPORTED_LANGUAGES).default("en"),
   timezone: z.string().min(1).max(100).default("America/New_York"),
   is_skale_club: z.boolean().default(false),
-  created_by: z.string().uuid(),
+  created_by: z.string().uuid().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -91,15 +91,13 @@ export const workspaceMemberSchema = z.object({
 });
 export type WorkspaceMember = z.infer<typeof workspaceMemberSchema>;
 
-// Company workspaces are created by Skale Club platform staff only. The optional
-// owner is added as the company's first owner (immediately if they already have an
-// account, otherwise through an invite that attaches when they first sign in).
+// Platform staff provision companies for an existing owner with a confirmed email.
 export const createWorkspaceSchema = z.object({
   name: z.string().trim().min(2).max(120),
   slug: z.string().trim().max(80).optional(),
   language: z.enum(SUPPORTED_LANGUAGES).optional(),
   timezone: z.string().trim().min(1).max(100).optional(),
-  owner_email: z.string().trim().toLowerCase().email().max(254).optional(),
+  owner_email: z.string({ required_error: "Enter the owner email address." }).trim().toLowerCase().email("Enter a valid owner email address.").max(254),
 });
 export type CreateWorkspace = z.infer<typeof createWorkspaceSchema>;
 
