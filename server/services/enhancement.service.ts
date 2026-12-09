@@ -15,7 +15,7 @@ import { getStyleCatalogPayload } from "../routes/style-catalog.routes.js";
 import type { Scenery, SupportedLanguage } from "../../shared/schema.js";
 import type { ImageProvider } from "./image-provider.js";
 import { chatCompletion } from "./ai-gateway.service.js";
-import { getCallRouting } from "./ai-gateway-settings.service.js";
+import { getCreativeChatRoute, getSelectedOpenAIKey } from "./generation-settings.service.js";
 import { config } from "../config/index.js";
 
 // ── Constants ────────────────────────────────────────────────────────────────
@@ -240,10 +240,9 @@ async function runPreScreen({
     apiKey: string;
     openRouterApiKey?: string;
 }): Promise<PreScreenResult> {
-    const routing = await getCallRouting("planning");
-    if (routing === "openrouter") {
-        const orKey = openRouterApiKey || config.OPENROUTER_API_KEY;
-        if (!orKey) throw new PreScreenUnavailableError(); // fail-closed: no key = cannot validate
+    if (await getCreativeChatRoute()) {
+        const orKey = openRouterApiKey || config.OPENROUTER_API_KEY || "";
+        if (!orKey && !getSelectedOpenAIKey()) throw new PreScreenUnavailableError(); // fail-closed: no key = cannot validate
 
         let rawText: string;
         let usage: GeminiUsageMetadata | undefined;
@@ -484,10 +483,9 @@ Return ONLY valid JSON with this exact shape:
   "caption": "Your Instagram-ready caption with hashtags here."
 }`;
 
-    const routing = await getCallRouting("planning");
-    if (routing === "openrouter") {
-        const orKey = openRouterApiKey || config.OPENROUTER_API_KEY;
-        if (!orKey) {
+    if (await getCreativeChatRoute()) {
+        const orKey = openRouterApiKey || config.OPENROUTER_API_KEY || "";
+        if (!orKey && !getSelectedOpenAIKey()) {
             throw new EnhancementGenerationError(
                 "OPENROUTER_API_KEY is not configured. Set it, or flip ai_gateway_routing.planning to \"direct\".",
             );

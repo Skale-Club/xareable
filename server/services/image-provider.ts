@@ -20,7 +20,7 @@ export interface ImageGenerationInput {
   model?: string;
   referenceImages?: ReferenceImage[];
   logoImageData?: ReferenceImage | null;
-  /** Phase 24 (CRIT-04): real cancellation. Honored ONLY by OpenRouterImageProvider. */
+  /** Phase 24 (CRIT-04): real cancellation. Honored by OpenRouter and OpenAI. */
   signal?: AbortSignal;
 }
 
@@ -32,6 +32,7 @@ export interface ImageEditInput {
   logoImageData?: ReferenceImage | null;
   additionalRefs?: ReferenceImage[];     // extra refs (carousel style consistency)
   aspectRatio?: string;                  // pin output ratio (carousel slides 2..N)
+  signal?: AbortSignal;
 }
 
 export interface ImageProviderResult {
@@ -106,7 +107,9 @@ export class GeminiImageProvider implements ImageProvider {
 // NOTE: We use Responses API, NOT images.edit — confirmed SDK bug #1844 rejects
 // gpt-image-2 from images.edit. See 12-RESEARCH.md Pitfall 1.
 
-import OpenAI from "openai";
+import type OpenAI from "openai";
+import { createDirectOpenAIClient, directOpenAIError } from "./openai-generation.service.js";
+import { getSelectedOpenAIKey } from "./generation-settings.service.js";
 // @ts-ignore - sharp ESM import (mirror pattern from image-generation.service.ts)
 import sharp from "sharp";
 
@@ -117,6 +120,25 @@ import sharp from "sharp";
  * `gpt-5.5` per CONTEXT.md D-03 (locked decision) and OpenAI documentation examples.
  */
 export const OPENAI_RESPONSES_MODEL = "gpt-5.5";
+const OPENAI_IMAGE_MODEL = "gpt-image-2";
+const OPENAI_IMAGE_TIMEOUT_MS = 180_000;
+const OPENAI_IMAGE_SIZES: Record<string, string> = {
+  "1:1": "1024x1024",
+  "1:4": "512x1536",
+  "1:8": "512x1536",
+  "2:3": "1024x1536",
+  "3:2": "1536x1024",
+  "3:4": "1152x1536",
+  "4:1": "1536x512",
+  "4:3": "1536x1152",
+  "4:5": "1024x1280",
+  "5:4": "1280x1024",
+  "8:1": "1536x512",
+  "9:16": "864x1536",
+  "16:9": "1536x864",
+  "21:9": "1792x768",
+  "1200:628": "1536x800",
+};
 
 /**
  * Convert a canonical ReferenceImage to an OpenAI Responses-API
@@ -130,10 +152,7 @@ export function toOpenAIInputImage(ref: ReferenceImage) {
 }
 
 /**
- * Convert an aspect ratio to a natural-language hint to inject into the
- * prompt. The Responses API image_generation tool has NO `size` parameter,
- * so the only way to influence aspect ratio is via the prompt text
- * (see 12-RESEARCH.md Critical Finding).
+ * Include the intended composition in the prompt alongside the tool size.
  */
 export function aspectRatioToOpenAISizeHint(ratio: string): string {
   const map: Record<string, string> = {
@@ -178,7 +197,7 @@ export function extractResponseImage(response: unknown): ImageProviderResult {
   return {
     buffer: Buffer.from(base64, "base64"),
     mimeType: "image/png",
-    model: OPENAI_RESPONSES_MODEL,
+    model: OPENAI_IMAGE_MODEL,
     usage: {
       promptTokenCount: r?.usage?.input_tokens,
       candidatesTokenCount: r?.usage?.output_tokens,
@@ -203,69 +222,77 @@ export class OpenAIImageProvider implements ImageProvider {
   readonly name = "openai" as const;
 
   async generate(input: ImageGenerationInput): Promise<ImageProviderResult> {
-    if (!input.apiKey) {
-      throw new Error("OpenAI API key is required");
-    }
-    const client = new OpenAI({ apiKey: input.apiKey });
-
-    const sizeHint = aspectRatioToOpenAISizeHint(input.aspectRatio);
-    const fullPrompt = `${input.prompt}\n\nImage format: ${sizeHint} aspect ratio.`;
-
-    const inputContent: any[] = [{ type: "input_text", text: fullPrompt }];
-
-    if (input.logoImageData) {
-      inputContent.push(toOpenAIInputImage(await normalizeForOpenAI(input.logoImageData)));
-    }
-    for (const ref of input.referenceImages ?? []) {
-      inputContent.push(toOpenAIInputImage(await normalizeForOpenAI(ref)));
-    }
-
-    try {
-      const response = await client.responses.create({
-        model: OPENAI_RESPONSES_MODEL,
-        input: [{ role: "user", content: inputContent }],
-        tools: [{ type: "image_generation", quality: "medium" }],
-      } as any);
-      return extractResponseImage(response);
-    } catch (err: any) {
-      const msg = err?.error?.message || err?.message || "OpenAI generation failed";
-      throw new Error(`Image Generation Error: ${msg}`);
-    }
+    return this.run({
+      apiKey: input.apiKey,
+      prompt: input.prompt,
+      aspectRatio: input.aspectRatio,
+      action: "generate",
+      references: [
+        ...(input.logoImageData ? [input.logoImageData] : []),
+        ...(input.referenceImages ?? []),
+      ],
+      signal: input.signal,
+    });
   }
 
   async edit(input: ImageEditInput): Promise<ImageProviderResult> {
-    if (!input.apiKey) {
-      throw new Error("OpenAI API key is required");
-    }
-    const client = new OpenAI({ apiKey: input.apiKey });
+    return this.run({
+      apiKey: input.apiKey,
+      prompt: input.prompt,
+      aspectRatio: input.aspectRatio,
+      action: "edit",
+      references: [
+        input.currentImage,
+        ...(input.logoImageData ? [input.logoImageData] : []),
+        ...(input.additionalRefs ?? []),
+      ],
+      signal: input.signal,
+    });
+  }
 
-    const current = await normalizeForOpenAI(input.currentImage);
-    // The Responses image tool has no size parameter — the aspect ratio can
-    // only be steered through the prompt (same approach as generate()).
-    const editPrompt = input.aspectRatio
-      ? `${input.prompt}\n\nImage format: ${aspectRatioToOpenAISizeHint(input.aspectRatio)} aspect ratio.`
+  private async run(input: {
+    apiKey: string;
+    prompt: string;
+    aspectRatio?: string;
+    action: "generate" | "edit";
+    references: ReferenceImage[];
+    signal?: AbortSignal;
+  }): Promise<ImageProviderResult> {
+    const client = createDirectOpenAIClient(input.apiKey, OPENAI_IMAGE_TIMEOUT_MS);
+    const text = input.aspectRatio
+      ? `${input.prompt}\n\nImage format: ${aspectRatioToOpenAISizeHint(input.aspectRatio)}.`
       : input.prompt;
-    const inputContent: any[] = [
-      { type: "input_text", text: editPrompt },
-      toOpenAIInputImage(current),
-    ];
-    if (input.logoImageData) {
-      inputContent.push(toOpenAIInputImage(await normalizeForOpenAI(input.logoImageData)));
-    }
-    for (const ref of input.additionalRefs ?? []) {
-      inputContent.push(toOpenAIInputImage(await normalizeForOpenAI(ref)));
-    }
 
     try {
+      const content: OpenAI.Responses.ResponseInputContent[] = [{ type: "input_text", text }];
+      for (const ref of input.references) {
+        input.signal?.throwIfAborted();
+        content.push({
+          ...toOpenAIInputImage(await normalizeForOpenAI(ref)),
+          detail: "auto",
+        });
+      }
+      // Keep the current image first for edits, followed by logo and style references.
+      const size = OPENAI_IMAGE_SIZES[input.aspectRatio ?? ""] ?? "auto";
+      const imageTool: OpenAI.Responses.Tool.ImageGeneration = {
+        type: "image_generation",
+        model: OPENAI_IMAGE_MODEL,
+        action: input.action,
+        size,
+        quality: "medium",
+        output_format: "png",
+      };
       const response = await client.responses.create({
         model: OPENAI_RESPONSES_MODEL,
-        input: [{ role: "user", content: inputContent }],
-        tools: [{ type: "image_generation", quality: "medium", action: "edit" }],
-      } as any);
+        input: [{ role: "user", content }],
+        tools: [imageTool],
+        tool_choice: { type: "image_generation" },
+        store: false,
+      }, { signal: input.signal });
       return extractResponseImage(response);
-    } catch (err: any) {
-      const msg = err?.error?.message || err?.message || "OpenAI edit failed";
-      throw new Error(`Image Edit Error: ${msg}`);
+    } catch (error) {
+      const operation = input.action === "edit" ? "image edit" : "image generation";
+      throw directOpenAIError(error, operation, input.signal);
     }
   }
 }
@@ -358,35 +385,22 @@ type ProfileForProvider = {
 } | null | undefined;
 
 /**
- * Phase 21 (GATE-04): the gemini/openai image_provider toggle is RETIRED.
- * Resolution now returns "openrouter" unconditionally, unless the
- * ai_gateway_routing.image rollback switch (GATE-07) is set to "direct" —
- * in which case the retained legacy GeminiImageProvider path is used.
- * profiles.image_provider + platform_settings.image_provider are retained
- * dead (additive-deprecation precedent from Phase 12.1→12.3) and NO LONGER
- * read here. The `profile` param is kept for signature compatibility and
- * for Phase 21.1's affiliate BYOK key resolution.
+ * A connected account's explicit selection takes precedence over the
+ * platform image routing. The retired profile setting is ignored.
  */
 export async function resolveImageProviderName(_profile?: ProfileForProvider): Promise<ImageProviderName> {
+  if (getSelectedOpenAIKey()) return "openai";
   const routing = await getCallRouting("image");
   return routing === "direct" ? "gemini" : "openrouter";
 }
 
-/**
- * Returns the concrete ImageProvider instance for the given profile (PROV-04 + Phase 12.1).
- * Phase 21 (GATE-02/GATE-07): routes through OpenRouter by default; falls back
- * to the legacy GeminiImageProvider path when ai_gateway_routing.image is
- * flipped to "direct" (emergency rollback, no deploy required).
- */
 export async function getActiveImageProvider(profile?: ProfileForProvider): Promise<ImageProvider> {
   const name = await resolveImageProviderName(profile);
+  if (name === "openai") return new OpenAIImageProvider();
   return name === "gemini" ? new GeminiImageProvider() : new OpenRouterImageProvider();
 }
 
-/**
- * Read-only accessor for the configured provider name (admin UI / verify script).
- * Without a profile argument, returns the global default.
- */
+/** Returns the current account's provider, or the platform default outside its context. */
 export async function getActiveImageProviderName(profile?: ProfileForProvider): Promise<ImageProviderName> {
   return resolveImageProviderName(profile);
 }

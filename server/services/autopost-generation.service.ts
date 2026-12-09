@@ -17,6 +17,7 @@
  * (server/services/autopost.service.ts).
  */
 
+import { getSelectedOpenAIKey, withGenerationProvider } from "./generation-settings.service.js";
 import { randomUUID } from "node:crypto";
 import { createAdminSupabase } from "../supabase.js";
 import { config } from "../config/index.js";
@@ -92,20 +93,25 @@ export interface GenerateAutoPostResult {
  * recordUsageEvent/deductCredits run exclusively after the posts insert
  * succeeds, below.
  */
-export async function generateAutoPost(params: GenerateAutoPostParams): Promise<GenerateAutoPostResult> {
+export function generateAutoPost(params: GenerateAutoPostParams): Promise<GenerateAutoPostResult> {
+    return withGenerationProvider(params.item.user_id, () => generateAutoPostWithProvider(params));
+}
+
+async function generateAutoPostWithProvider(params: GenerateAutoPostParams): Promise<GenerateAutoPostResult> {
     const { item, track, brand, profile } = params;
     const sb = createAdminSupabase();
 
     // ── Key gate — exactly like generate.routes.ts's image branch (autopilot
     // v1 is image-only, so the route's video-only Gemini carve-out doesn't apply). ──
-    const ownApiKey = usesOwnApiKey(profile);
+    const usesOpenAI = Boolean(getSelectedOpenAIKey());
+    const ownApiKey = usesOpenAI || usesOwnApiKey(profile);
     let geminiApiKey = "";
     let openRouterApiKey = "";
-    if (ownApiKey) {
+    if (ownApiKey && !usesOpenAI) {
         const { key, error } = await getOpenRouterApiKey(profile);
         if (error) throw new Error(error);
         openRouterApiKey = key;
-    } else {
+    } else if (!usesOpenAI) {
         const { key, error } = await getGeminiApiKey(profile);
         if (error) throw new Error(error);
         geminiApiKey = key;

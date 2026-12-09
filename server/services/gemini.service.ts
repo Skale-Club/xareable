@@ -9,7 +9,7 @@ import type { Brand, StyleCatalog, TextBlock, TextRenderMode, TextStyle } from "
 import { TEXT_BLOCK_ROLES } from "../../shared/schema.js";
 import { buildImagePromptFromStructuredJson, formatBrandColors, formatBrandColorsLabeled, formatBrandColorsProportional } from "./prompt-builder.service.js";
 import { chatCompletion, toOpenRouterInputReference, type ChatMessageContent } from "./ai-gateway.service.js";
-import { getCallRouting } from "./ai-gateway-settings.service.js";
+import { getCreativeChatRoute, getSelectedOpenAIKey } from "./generation-settings.service.js";
 import {
     PLANNING_MAX_OUTPUT_TOKENS,
     PLANNING_JSON_SCHEMA,
@@ -149,7 +149,7 @@ export class GeminiService {
         // account; everyone else gets "" and falls back to the platform env key.
         this.openRouterApiKey = openRouterApiKey || "";
 
-        if (!this.apiKey && !this.openRouterApiKey) {
+        if (!this.apiKey && !this.openRouterApiKey && !getSelectedOpenAIKey()) {
             console.warn("GeminiService instantiated with no API key — caller must resolve via getGeminiApiKey()/getOpenRouterApiKey()");
         }
     }
@@ -520,9 +520,9 @@ Requirements:
 - No JSON, plain text only`;
 
         try {
-            const routing = await getCallRouting("planning");
-            const captionOrKey = this.openRouterApiKey || config.OPENROUTER_API_KEY;
-            if (routing === "openrouter" && captionOrKey) {
+            const useChat = await getCreativeChatRoute();
+            const captionOrKey = this.openRouterApiKey || config.OPENROUTER_API_KEY || "";
+            if (useChat && (captionOrKey || getSelectedOpenAIKey())) {
                 const result = await chatCompletion({
                     apiKey: captionOrKey,
                     model,
@@ -774,7 +774,7 @@ Response format (JSON only, no markdown):
      * Generate text content (headline, subtext, image prompt, caption)
      */
     async generateText(params: GenerateParams): Promise<GeminiTextResponse> {
-        const routing = await getCallRouting("planning");
+        const useChat = await getCreativeChatRoute();
         // Phase 21.1 (GATE-06) — GATE-07 rollback limitation, accepted & documented:
         // affiliates now bring an OpenRouter key for all gateway work. Their
         // Settings Gemini key field is retained but scoped to video generation
@@ -785,7 +785,7 @@ Response format (JSON only, no markdown):
         // If a "direct" rollback must persist with active affiliates, ask them to
         // fill in the Settings Gemini key field (or backfill profiles.api_key via
         // direct DB access).
-        if (routing === "direct" && !this.apiKey) {
+        if (!useChat && !this.apiKey) {
             throw new Error("Gemini API key not configured");
         }
 
@@ -837,9 +837,9 @@ Response format (JSON only, no markdown):
                     ? `${prompt}\n\nFINAL INSTRUCTION: Return ONLY valid JSON with keys headline, subtext, image_prompt, caption, creative_plan. No markdown, no commentary.`
                     : prompt;
 
-            if (routing === "openrouter") {
-                const orKey = this.openRouterApiKey || config.OPENROUTER_API_KEY;
-                if (!orKey) {
+            if (useChat) {
+                const orKey = this.openRouterApiKey || config.OPENROUTER_API_KEY || "";
+                if (!orKey && !getSelectedOpenAIKey()) {
                     throw new Error("OPENROUTER_API_KEY is not configured. Set it, or flip ai_gateway_routing.planning to \"direct\".");
                 }
                 const result = await chatCompletion({

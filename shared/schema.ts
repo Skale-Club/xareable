@@ -1019,6 +1019,22 @@ export type UpdateLandingContent = z.infer<typeof updateLandingContentSchema>;
 
 // ── App Settings (White-Label) ─────────────────────────────────────────────────
 
+export const generationProviderSettingsSchema = z.object({
+  provider: z.enum(["default", "openai"]),
+  has_openai_key: z.boolean(),
+  available: z.boolean(),
+});
+export type GenerationProviderSettings = z.infer<typeof generationProviderSettingsSchema>;
+
+export const updateGenerationProviderSettingsSchema = z.object({
+  provider: generationProviderSettingsSchema.shape.provider,
+  openai_api_key: z.string().trim().min(12).max(512).regex(/^sk-[a-zA-Z0-9_-]+$/).optional(),
+}).strict().refine(input => input.provider === "openai" || !input.openai_api_key, {
+  path: ["openai_api_key"],
+  message: "Select OpenAI API to save an OpenAI API key.",
+});
+export type UpdateGenerationProviderSettings = z.infer<typeof updateGenerationProviderSettingsSchema>;
+
 export const appSettingsSchema = z.object({
   id: z.string().uuid(),
   app_name: z.string(),

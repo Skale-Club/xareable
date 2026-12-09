@@ -3,6 +3,8 @@
  * Handles text and image generation using Gemini AI
  */
 
+import type { AuthResult } from "../middleware/auth.middleware.js";
+import { getSelectedOpenAIKey, withGenerationProvider } from "../services/generation-settings.service.js";
 import { Router, Request, Response } from "express";
 import { randomUUID } from "crypto";
 import { createAdminSupabase } from "../supabase.js";
@@ -222,8 +224,11 @@ router.post("/api/generate", async (req: Request, res: Response) => {
         return;
     }
 
-    const { user, supabase } = authResult;
+    return withGenerationProvider(authResult.user.id, () => generatePost(req, res, authResult),
+        req.body?.content_type !== "video");
+});
 
+async function generatePost(req: Request, res: Response, { user, supabase }: AuthResult) {
     // Get user profile
     const { data: profile } = await supabase
         .from("profiles")
@@ -232,7 +237,8 @@ router.post("/api/generate", async (req: Request, res: Response) => {
         .single();
 
     // Check if user uses their own API key
-    const ownApiKey = usesOwnApiKey(profile);
+    const usesOpenAI = Boolean(getSelectedOpenAIKey());
+    const ownApiKey = usesOpenAI || usesOwnApiKey(profile);
 
     // ── Phase 21.1 (GATE-06) affiliate-aware GATEWAY key gate ──
     // A BARE getGeminiApiKey() hard gate here would 400 every affiliate who
@@ -243,7 +249,7 @@ router.post("/api/generate", async (req: Request, res: Response) => {
     // falls back to config.OPENROUTER_API_KEY when it is empty.
     let geminiApiKey = "";
     let openRouterApiKey = "";
-    if (ownApiKey) {
+    if (ownApiKey && !usesOpenAI) {
         const { key, error } = await getOpenRouterApiKey(profile);
         if (error) {
             await logGenerationError({
@@ -255,7 +261,7 @@ router.post("/api/generate", async (req: Request, res: Response) => {
             return res.status(400).json({ message: error });
         }
         openRouterApiKey = key;
-    } else {
+    } else if (!usesOpenAI) {
         const { key, error } = await getGeminiApiKey(profile);
         if (error) {
             await logGenerationError({
@@ -276,7 +282,7 @@ router.post("/api/generate", async (req: Request, res: Response) => {
     // Resolve it NON-FATALLY: a missing Gemini key must not block an affiliate's
     // image/caption work, which is fully OpenRouter-backed. The isVideo guard
     // below enforces it.
-    if (ownApiKey) {
+    if (ownApiKey && !usesOpenAI) {
         const videoKeyRes = await getGeminiApiKey(profile);
         geminiApiKey = videoKeyRes.error ? "" : videoKeyRes.key;
     }
@@ -546,7 +552,7 @@ router.post("/api/generate", async (req: Request, res: Response) => {
             // (below) turns this into sse.sendError(...) for the user, and because
             // deductCredits() only runs after a successful post insert, the user is
             // never charged for a failed plan.
-            if (isPlanningSchemaError(textError)) {
+            if (usesOpenAI || isPlanningSchemaError(textError)) {
                 await logGenerationError({
                     userId: user.id,
                     errorMessage: textError instanceof Error ? textError.message : "Planning schema validation failed",
@@ -1063,6 +1069,6 @@ router.post("/api/generate", async (req: Request, res: Response) => {
     } finally {
         clearTimeout(safetyTimer);
     }
-});
+}
 
 export default router;
