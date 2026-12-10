@@ -12,11 +12,13 @@ Company Settings has Info, Colors, Logo, Style, and Social tabs. The Integration
 
 A platform administrator can allow a company-owned OpenRouter key and set a monthly limit for the platform key in Settings → Generation. Zero disables platform generation. The limit counts reserved requests, including failures that may have consumed provider usage. Workspace managers save or remove their own key. Generation uses the selected source and the company's language, style, colors and optional logo to save an image and caption as a draft.
 
-Members with publishing access choose one or more connected Instagram or Facebook accounts on an image draft. The server verifies the accounts against the company's Zernio profile, reserves a submission, and shows a confirmation status. An ambiguous transport failure requires checking the receipt in Zernio before making a new draft for the same publication.
+Company draft editors can upload a single image or 2 to 10 distinct images for a carousel. The first slide is the cover. Editors can add, remove and reorder images before saving. The publication dialog previews each slide. Drafts submitted through the workspace MCP use the same ordered media fields.
+
+Members with publishing access choose one or more connected Instagram or Facebook accounts. The server verifies the accounts against the company's Zernio profile, reserves a submission, and sends every image in order. After an ambiguous carousel submission, Refresh status checks the existing receipt in the original Zernio profile without creating another publication.
 
 Autopilot supports multiple tracks with daily or weekly local times and an approval setting. Approval tracks generate up to 12 hours ahead. Automatic tracks generate at the slot. The sweep verifies the workspace manager, the active track revision and its Zernio profile before handing a post to Zernio. It marks stale slots without publishing them late. Tracking and review never use the personal workspace.
 
-The current company candidate covers single-image posts. The personal creator's carousel, video, advanced edits and billing have separate account-level data and are outside this candidate. The hosted ChatGPT plan authorization flow does not provide the image generation tool.
+Company generation creates single-image drafts. Personal posts and billing use separate account-level data. The hosted ChatGPT plan authorization flow excludes the image generation tool.
 
 ## Create or verify SimulaGol
 
@@ -40,6 +42,8 @@ Apply `20261209006000_workspace_post_trash.sql` before deploying the company sid
 Apply `20261209007000_workspace_zernio_settings.sql` and `20261209008000_workspace_logos.sql` before publishing the company settings changes. The Zernio connection requires the deployment's existing `CREDENTIALS_ENCRYPTION_KEY` and an `APP_URL` for the OAuth return. The deployment does not seed any social credentials.
 
 Apply `20261209009000_workspace_publications.sql`, `20261209010000_workspace_generation.sql`, and `20261209011000_workspace_autopilot.sql` before deploying the company content workflow. New companies default to generation disabled. A platform administrator must configure the appropriate access. The existing Autopilot trigger runs the company sweep and records company counters alongside the personal results.
+
+Apply 20261210001000_workspace_carousels.sql before 20261210002000_workspace_mcp_carousels.sql to add ordered images and the corresponding MCP draft operations. Older drafts keep their original cover.
 
 The offline browser smoke test is available after building. Set `XAREABLE_PLAYWRIGHT_MODULE` to an installed Playwright package and run `node scripts/test-workspace-browser.mjs`. Set `XAREABLE_CHROME_PATH` if using a local Chrome executable. It verifies the admin directory, workspace switching, settings, drafts, generation, Zernio publication status, Autopilot review, and mobile navigation. The service responses in this test are simulated. The Express and PGlite checks exercise the authorization boundaries, provider request payloads, and atomic reservations separately.
 

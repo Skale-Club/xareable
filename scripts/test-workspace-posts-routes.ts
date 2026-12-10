@@ -29,8 +29,10 @@ const slides = Array.from({ length: 6 }, (_, index) => `https://cdn.example.inva
 const reordered = [slides[0], slides[2], slides[1], ...slides.slice(3)];
 const draft = { id: carouselId, caption: "Create your first club", image_url: slides[0], image_urls: slides };
 let storedDraft: typeof draft | undefined;
-let savedPublication: { status: string; provider_post_id: string } | undefined;
+let savedPublication: { status: string; provider_post_id: string | null } | undefined;
 let providerCalls = 0;
+let providerTimesOut = false;
+let receipts: Array<{ _id: string; externalId: string; status: string }> = [];
 
 globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
@@ -40,12 +42,20 @@ globalThis.fetch = async (input, init) => {
       return Response.json({ accounts: [{ _id: "fixture-instagram", platform: "instagram", profileId: "fixture-profile" }] });
     }
     assert.equal(url.pathname, "/api/v1/posts");
+    if (request.method === "GET") {
+      assert.equal(url.searchParams.get("profileId"), "fixture-profile");
+      assert.equal(url.searchParams.get("externalId"), publicationId);
+      return Response.json({ posts: receipts });
+    }
     assert.equal(request.headers.get("x-request-id"), publicationId);
+    assert.equal(request.headers.get("Idempotency-Key"), publicationId);
     const payload = await request.json();
     assert.deepEqual(payload.mediaItems, slides.map(url => ({ url, type: "image" })));
     assert.deepEqual(payload.platforms, [{ platform: "instagram", accountId: "fixture-instagram" }]);
     assert.equal(payload.content, draft.caption);
+    assert.equal(payload.externalId, publicationId);
     providerCalls++;
+    if (providerTimesOut) throw new DOMException("Timed out before receipt", "AbortError");
     return Response.json({ post: { _id: "fixture-published", status: "published" } });
   }
   assert.equal(url.origin, origin);
@@ -73,11 +83,13 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === "/rest/v1/workspace_post_publications") {
     if (request.method === "PATCH") {
       assert.equal(url.searchParams.get("id"), "eq." + publicationId);
-      assert.equal(url.searchParams.get("status"), "eq.sending");
+      const statusFilter = url.searchParams.get("status");
+      assert.equal(statusFilter, url.searchParams.has("select") ? "eq.unknown" : "eq.sending");
+      if (statusFilter === "eq.unknown") assert.equal(url.searchParams.get("provider_post_id"), "is.null");
       savedPublication = await request.json();
-      return new Response(null, { status: 204 });
+      return statusFilter === "eq.unknown" ? Response.json([{ id: publicationId }]) : new Response(null, { status: 204 });
     }
-    return Response.json(savedPublication ? [savedPublication] : []);
+    return Response.json(savedPublication ? [{ ...savedPublication, id: publicationId, profile_id: "fixture-profile" }] : []);
   }
   if (url.pathname === "/rest/v1/rpc/reserve_workspace_publication") {
     assert.deepEqual(await request.json(), {
@@ -167,13 +179,28 @@ try {
   assert.equal(singleImage.status, 200);
   assert.equal((await singleImage.json()).image_urls, null);
 
-  const { submitWorkspacePublication } = await import("../server/services/workspace-publication.service.js");
+  const { refreshWorkspacePublication, submitWorkspacePublication } = await import("../server/services/workspace-publication.service.js");
   const publication = { workspaceId: studio, actorId: owner, postId: carouselId, accountIds: ["fixture-instagram"] };
   assert.equal(await submitWorkspacePublication(publication), "published");
   assert.deepEqual(savedPublication, { status: "published", provider_post_id: "fixture-published" });
   assert.equal(await submitWorkspacePublication(publication), "published");
   assert.equal(providerCalls, 1);
-  console.log("PASS workspace routes and company posts API");
+  savedPublication = undefined;
+  providerTimesOut = true;
+  const refresh = () => refreshWorkspacePublication(studio, carouselId);
+  assert.equal(await submitWorkspacePublication(publication), "unknown");
+  assert.equal(await submitWorkspacePublication(publication), "unknown");
+  const received = { _id: "fixture-delayed", externalId: publicationId, status: "published" };
+  receipts = [{ ...received, externalId: "another-reservation" }];
+  assert.equal(await refresh(), "unknown");
+  receipts = [received, { ...received, _id: "duplicate-receipt" }];
+  assert.equal(await refresh(), "unknown");
+  receipts = [received];
+  assert.equal(await refresh(), "published");
+  assert.deepEqual(savedPublication, { status: "published", provider_post_id: "fixture-delayed" });
+  assert.equal(await submitWorkspacePublication(publication), "published");
+  assert.equal(providerCalls, 2, "An ambiguous reservation must never create another provider post.");
+  console.log("PASS workspace routes, ordered publication and timeout recovery without a duplicate send");
 } finally {
   globalThis.fetch = http;
   await new Promise<void>((resolve, reject) => {

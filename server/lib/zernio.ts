@@ -313,6 +313,7 @@ export interface ZernioCreatePostPayload {
     scheduledFor?: string;
     timezone?: string;
     metadata?: Record<string, unknown>;
+    externalId?: string;
 }
 
 export interface ZernioPostPlatformResult {
@@ -333,6 +334,7 @@ export interface ZernioPostPlatformResult {
 
 export interface ZernioPost {
     _id: string;
+    externalId?: string;
     status?: string;
     platforms?: ZernioPostPlatformResult[];
 }
@@ -363,8 +365,21 @@ export async function createZernioPost(
     return zernioFetch<ZernioCreatePostResponse>(apiKey, "/v1/posts", {
         method: "POST",
         body: payload,
-        headers: { "x-request-id": requestId },
+        headers: {
+            "x-request-id": requestId,
+            ...(payload.externalId ? { "Idempotency-Key": requestId } : {}),
+        },
     });
+}
+
+/** Read back one unambiguous receipt for a timed-out company submission. */
+export async function findZernioPostByExternalId(
+    apiKey: string, profileId: string, externalId: string,
+): Promise<ZernioPost | null> {
+    const query = new URLSearchParams({ profileId, externalId, fields: "externalId,status", limit: "2" });
+    const result = await zernioFetch<{ posts?: ZernioPost[] }>(apiKey, "/v1/posts?" + query, { timeoutMs: 5000 });
+    if (result.posts?.length !== 1 || result.posts[0]?.externalId !== externalId) return null;
+    return result.posts[0];
 }
 
 export async function getZernioPost(apiKey: string, postId: string): Promise<ZernioCreatePostResponse> {

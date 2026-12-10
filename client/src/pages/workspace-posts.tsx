@@ -250,7 +250,8 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                     {canPublish && !trash && post.image_url && !post.publication_status && (
                       <Button size="sm" onClick={() => setPublishPost(post)}>{t("Publish now")}</Button>
                     )}
-                    {canPublish && !trash && (post.publication_status === "submitted" || post.publication_status === "sending") && (
+                    {canPublish && !trash && (post.publication_status === "submitted" || post.publication_status === "sending" ||
+                      (post.publication_status === "unknown" && post.image_urls)) && (
                       <Button size="sm" variant="outline" disabled={refreshPublication.isPending}
                         onClick={() => refreshPublication.mutate(post.id)}>{t("Refresh status")}</Button>
                     )}
