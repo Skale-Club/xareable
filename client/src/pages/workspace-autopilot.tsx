@@ -67,50 +67,118 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
   }
   return (
     <Dialog open onOpenChange={open => { if (!open && !save.isPending) onClose(); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg p-4 sm:max-w-2xl sm:p-6">
         <DialogHeader>
           <DialogTitle>{t(track ? "Edit track" : "New track")}</DialogTitle>
           <DialogDescription>{workspace.name}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <fieldset disabled={save.isPending} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor={id + "-name"}>{t("Track name")}</Label>
-              <Input id={id + "-name"} value={value.name} required maxLength={100}
-                onChange={event => setValue({ ...value, name: event.target.value })} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor={id + "-brief"}>{t("Creative brief")}</Label>
-              <Textarea id={id + "-brief"} value={value.generation.prompt} required minLength={2} maxLength={6000}
-                onChange={event => updateGeneration({ prompt: event.target.value })} />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+          <fieldset disabled={save.isPending} className="min-w-0 space-y-5">
+            <section aria-labelledby={id + "-content-heading"} className="min-w-0 space-y-3">
+              <h3 id={id + "-content-heading"} className="text-sm font-semibold">{t("Content and appearance")}</h3>
               <div className="space-y-2">
-                <Label htmlFor={id + "-cadence"}>{t("Cadence")}</Label>
-                <select id={id + "-cadence"} className={selectClass} value={value.cadence}
-                  onChange={event => setValue({ ...value, cadence: event.target.value === "weekly" ? "weekly" : "daily",
-                    weekly_day: event.target.value === "weekly" ? 1 : null })}>
-                  <option value="daily">{t("Daily")}</option><option value="weekly">{t("Weekly")}</option>
-                </select>
+                <Label htmlFor={id + "-name"}>{t("Track name")}</Label>
+                <Input id={id + "-name"} value={value.name} required maxLength={100}
+                  onChange={event => setValue({ ...value, name: event.target.value })} />
               </div>
               <div className="space-y-2">
-                <Label htmlFor={id + "-timezone"}>{t("Time zone")}</Label>
-                <Input id={id + "-timezone"} value={value.timezone} required maxLength={100}
-                  onChange={event => setValue({ ...value, timezone: event.target.value })} />
+                <Label htmlFor={id + "-brief"}>{t("Creative brief")}</Label>
+                <Textarea id={id + "-brief"} value={value.generation.prompt} required minLength={2} maxLength={6000}
+                  onChange={event => updateGeneration({ prompt: event.target.value })} />
               </div>
-              {value.cadence === "weekly" && (
+              <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label htmlFor={id + "-weekday"}>{t("Day of the week")}</Label>
-                  <select id={id + "-weekday"} className={selectClass} value={value.weekly_day ?? 1}
-                    onChange={event => setValue({ ...value, weekly_day: Number(event.target.value) })}>
-                    {Array.from({ length: 7 }, (_, day) => (
-                      <option key={day} value={day}>
-                        {new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" }).format(Date.UTC(2024, 0, 7 + day))}
-                      </option>
-                    ))}
+                  <Label htmlFor={id + "-source"}>{t("Generation source")}</Label>
+                  <select id={id + "-source"} className={selectClass} value={value.generation.source}
+                    onChange={event => updateGeneration({ source: event.target.value as WorkspaceAutopilotTrackInput["generation"]["source"] })}>
+                    {!sources.includes(value.generation.source) && <option value={value.generation.source} disabled>{t("Unavailable")}</option>}
+                    {sources.map(source => <option key={source} value={source}>{t(generationLabels[source])}</option>)}
                   </select>
                 </div>
+                <div className="space-y-2">
+                  <Label htmlFor={id + "-ratio"}>{t("Aspect ratio")}</Label>
+                  <select id={id + "-ratio"} className={selectClass} value={value.generation.aspect_ratio}
+                    onChange={event => updateGeneration({ aspect_ratio: event.target.value as WorkspaceAutopilotTrackInput["generation"]["aspect_ratio"] })}>
+                    {["1:1", "4:5", "9:16", "16:9"].map(ratio => <option key={ratio}>{ratio}</option>)}
+                  </select>
+                </div>
+              </div>
+              {(workspace.logo_url || value.generation.use_logo) && (
+                <div className="flex items-center gap-2">
+                  <Checkbox id={id + "-logo"} checked={value.generation.use_logo}
+                    onCheckedChange={checked => updateGeneration({ use_logo: checked === true })} />
+                  <Label htmlFor={id + "-logo"}>{t("Include logo")}</Label>
+                </div>
               )}
+            </section>
+
+            <section aria-labelledby={id + "-schedule-heading"} className="min-w-0 space-y-3 border-t pt-4">
+              <h3 id={id + "-schedule-heading"} className="text-sm font-semibold">{t("Days and times")}</h3>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor={id + "-cadence"}>{t("Cadence")}</Label>
+                  <select id={id + "-cadence"} className={selectClass} value={value.cadence}
+                    onChange={event => setValue({ ...value, cadence: event.target.value === "weekly" ? "weekly" : "daily",
+                      weekly_day: event.target.value === "weekly" ? 1 : null })}>
+                    <option value="daily">{t("Daily")}</option><option value="weekly">{t("Weekly")}</option>
+                  </select>
+                </div>
+                {value.cadence === "weekly" && (
+                  <div className="space-y-2">
+                    <Label htmlFor={id + "-weekday"}>{t("Day of the week")}</Label>
+                    <select id={id + "-weekday"} className={selectClass} value={value.weekly_day ?? 1}
+                      onChange={event => setValue({ ...value, weekly_day: Number(event.target.value) })}>
+                      {Array.from({ length: 7 }, (_, day) => (
+                        <option key={day} value={day}>
+                          {new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" }).format(Date.UTC(2024, 0, 7 + day))}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className={value.cadence === "weekly" ? "space-y-2 sm:col-span-2" : "space-y-2"}>
+                  <Label htmlFor={id + "-timezone"}>{t("Time zone")}</Label>
+                  <Input id={id + "-timezone"} value={value.timezone} required maxLength={100}
+                    onChange={event => setValue({ ...value, timezone: event.target.value })} />
+                </div>
+              </div>
+              <fieldset className="space-y-2">
+                <legend className="text-sm font-medium">{t("Posting times")}</legend>
+                {value.posting_times.map((time, index) => (
+                  <div className="flex gap-2" key={index}>
+                    <Input className="min-w-0 flex-1" aria-label={`${t("Posting time")} ${index + 1}`} type="time" required value={time}
+                      onChange={event => setValue({ ...value, posting_times: value.posting_times.map((item, position) => position === index ? event.target.value : item) })} />
+                    {value.posting_times.length > 1 && <Button type="button" variant="outline" className="shrink-0"
+                      onClick={() => setValue({ ...value, posting_times: value.posting_times.filter((_, position) => position !== index) })}>
+                      {t("Remove")}
+                    </Button>}
+                  </div>
+                ))}
+                {value.posting_times.length < 4 && <Button type="button" variant="outline" size="sm"
+                  onClick={() => setValue({ ...value, posting_times: [...value.posting_times, ""] })}>{t("Add time")}</Button>}
+              </fieldset>
+            </section>
+
+            <section aria-labelledby={id + "-accounts-heading"} className="min-w-0 space-y-3 border-t pt-4">
+              <h3 id={id + "-accounts-heading"} className="text-sm font-semibold">{t("Social accounts")}</h3>
+              <div className="space-y-2">
+                {accounts.map((account, index) => {
+                  const accountInput = `${id}-account-${index}`;
+                  return <div className="flex min-w-0 items-center gap-3 rounded-md border p-2.5" key={account.id}>
+                    <Checkbox className="shrink-0" id={accountInput} checked={value.account_ids.includes(account.id)}
+                      onCheckedChange={checked => setValue(current => ({
+                        ...current, account_ids: checked === true
+                          ? [...current.account_ids.filter(accountId => accounts.some(option => option.id === accountId)), account.id]
+                          : current.account_ids.filter(accountId => accountId !== account.id),
+                      }))} />
+                    <Label className="min-w-0 flex-1 cursor-pointer break-words leading-normal" htmlFor={accountInput}>{account.name} · {account.platform === "instagram" ? "Instagram" : "Facebook"}</Label>
+                  </div>;
+                })}
+              </div>
+            </section>
+
+            <section aria-labelledby={id + "-approval-heading"} className="min-w-0 space-y-3 border-t pt-4">
+              <h3 id={id + "-approval-heading"} className="text-sm font-semibold">{t("Approval and activation")}</h3>
               <div className="space-y-2">
                 <Label htmlFor={id + "-approval"}>{t("Approval mode")}</Label>
                 <select id={id + "-approval"} className={selectClass} value={value.approval_mode}
@@ -119,66 +187,12 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
                   <option value="auto">{t("Publish automatically")}</option>
                 </select>
               </div>
-            </div>
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">{t("Posting times")}</legend>
-              {value.posting_times.map((time, index) => (
-                <div className="flex gap-2" key={index}>
-                  <Input aria-label={`${t("Posting time")} ${index + 1}`} type="time" required value={time}
-                    onChange={event => setValue({ ...value, posting_times: value.posting_times.map((item, position) => position === index ? event.target.value : item) })} />
-                  {value.posting_times.length > 1 && <Button type="button" variant="outline"
-                    onClick={() => setValue({ ...value, posting_times: value.posting_times.filter((_, position) => position !== index) })}>
-                    {t("Remove")}
-                  </Button>}
-                </div>
-              ))}
-              {value.posting_times.length < 4 && <Button type="button" variant="outline" size="sm"
-                onClick={() => setValue({ ...value, posting_times: [...value.posting_times, ""] })}>{t("Add time")}</Button>}
-            </fieldset>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor={id + "-source"}>{t("Generation source")}</Label>
-                <select id={id + "-source"} className={selectClass} value={value.generation.source}
-                  onChange={event => updateGeneration({ source: event.target.value as WorkspaceAutopilotTrackInput["generation"]["source"] })}>
-                  {!sources.includes(value.generation.source) && <option value={value.generation.source} disabled>{t("Unavailable")}</option>}
-                  {sources.map(source => <option key={source} value={source}>{t(generationLabels[source])}</option>)}
-                </select>
+              <div className="flex items-center gap-3 rounded-md border p-2.5">
+                <Checkbox id={id + "-active"} checked={value.is_active}
+                  onCheckedChange={checked => setValue({ ...value, is_active: checked === true })} />
+                <Label htmlFor={id + "-active"}>{t("Activate track")}</Label>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor={id + "-ratio"}>{t("Aspect ratio")}</Label>
-                <select id={id + "-ratio"} className={selectClass} value={value.generation.aspect_ratio}
-                  onChange={event => updateGeneration({ aspect_ratio: event.target.value as WorkspaceAutopilotTrackInput["generation"]["aspect_ratio"] })}>
-                  {["1:1", "4:5", "9:16", "16:9"].map(ratio => <option key={ratio}>{ratio}</option>)}
-                </select>
-              </div>
-            </div>
-            {(workspace.logo_url || value.generation.use_logo) && (
-              <div className="flex items-center gap-2">
-                <Checkbox id={id + "-logo"} checked={value.generation.use_logo}
-                  onCheckedChange={checked => updateGeneration({ use_logo: checked === true })} />
-                <Label htmlFor={id + "-logo"}>{t("Include logo")}</Label>
-              </div>
-            )}
-            <fieldset className="space-y-2">
-              <legend className="text-sm font-medium">{t("Social accounts")}</legend>
-              {accounts.map((account, index) => {
-                const accountInput = `${id}-account-${index}`;
-                return <div className="flex items-center gap-2" key={account.id}>
-                  <Checkbox id={accountInput} checked={value.account_ids.includes(account.id)}
-                    onCheckedChange={checked => setValue(current => ({
-                      ...current, account_ids: checked === true
-                        ? [...current.account_ids.filter(accountId => accounts.some(option => option.id === accountId)), account.id]
-                        : current.account_ids.filter(accountId => accountId !== account.id),
-                    }))} />
-                  <Label htmlFor={accountInput}>{account.name} · {account.platform === "instagram" ? "Instagram" : "Facebook"}</Label>
-                </div>;
-              })}
-            </fieldset>
-            <div className="flex items-center gap-2">
-              <Checkbox id={id + "-active"} checked={value.is_active}
-                onCheckedChange={checked => setValue({ ...value, is_active: checked === true })} />
-              <Label htmlFor={id + "-active"}>{t("Activate track")}</Label>
-            </div>
+            </section>
           </fieldset>
           {(formError || save.isError) && <p role="alert" className="text-sm text-destructive">{formError || t(save.error?.message ?? "")}</p>}
           <DialogFooter>

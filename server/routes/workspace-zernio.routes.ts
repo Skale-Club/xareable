@@ -130,6 +130,7 @@ router.get(path + "/accounts", authenticate, authorize, async (req, res) => {
       id: account._id ?? (account as { id?: string }).id,
       platform: account.platform,
       name: account.displayName || account.username || account.platform,
+      username: typeof account.username === "string" ? account.username.trim() || undefined : undefined,
       active: account.isActive !== false,
     }));
     return res.json(workspaceZernioAccountsSchema.parse({ profile_id: connection.profileId, accounts: safe }));

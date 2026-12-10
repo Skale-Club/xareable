@@ -76,10 +76,8 @@ import {
   Clock,
   ExternalLink,
   ChevronDown,
-  Instagram,
-  Facebook,
-  Send,
 } from "lucide-react";
+import { SocialAccountIdentity } from "@/components/social-settings-layout";
 import { DEFAULT_STYLE_CATALOG } from "@shared/schema";
 import type {
   AutoPostTrack,
@@ -136,12 +134,6 @@ function formatCadenceSummary(track: AutoPostTrack, t: (s: string) => string): s
   const dayLabel =
     track.weekly_day !== null && track.weekly_day !== undefined ? t(WEEKDAY_KEYS[track.weekly_day]) : "?";
   return t("Weekly on {day} at {times}").replace("{day}", dayLabel).replace("{times}", timesStr) + tzSuffix;
-}
-
-function platformIcon(platform: string) {
-  if (platform === "instagram") return Instagram;
-  if (platform === "facebook") return Facebook;
-  return Send;
 }
 
 function getStatusMeta(
@@ -388,7 +380,7 @@ function TrackFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" data-testid="dialog-track-form">
+      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg p-4 sm:p-6" data-testid="dialog-track-form">
         <DialogHeader>
           <DialogTitle>{track ? t("Edit Track") : t("New Track")}</DialogTitle>
           <DialogDescription>
@@ -396,304 +388,304 @@ function TrackFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5">
-          <div className="space-y-2">
-            <Label htmlFor="track-name">{t("Track Name")}</Label>
-            <Input
-              id="track-name"
-              value={form.name}
-              onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-              placeholder={t("e.g. Daily promo posts")}
-              maxLength={100}
-              data-testid="input-track-name"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="track-system-prompt">{t("System Prompt")}</Label>
-            <Textarea
-              id="track-system-prompt"
-              value={form.systemPrompt}
-              onChange={(e) => setForm((prev) => ({ ...prev, systemPrompt: e.target.value }))}
-              placeholder={t("Describe the theme this track should post about, e.g. promotions or announcements.")}
-              className="min-h-[90px]"
-              maxLength={2000}
-              data-testid="textarea-track-system-prompt"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <Label>{t("Cadence")}</Label>
-            <Select
-              value={form.cadence}
-              onValueChange={(v) => setForm((prev) => ({ ...prev, cadence: v as AutoPostTrackCadence }))}
-            >
-              <SelectTrigger data-testid="select-track-cadence">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="daily">{t("Daily")}</SelectItem>
-                <SelectItem value="weekly">{t("Weekly")}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {form.cadence === "weekly" && (
+        <div className="min-w-0 space-y-5">
+          <section aria-labelledby="track-content-heading" className="min-w-0 space-y-3">
+            <h3 id="track-content-heading" className="text-sm font-semibold">{t("Content and appearance")}</h3>
             <div className="space-y-2">
-              <Label>{t("Day of the Week")}</Label>
+              <Label htmlFor="track-name">{t("Track Name")}</Label>
+              <Input
+                id="track-name"
+                value={form.name}
+                onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
+                placeholder={t("e.g. Daily promo posts")}
+                maxLength={100}
+                data-testid="input-track-name"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="track-system-prompt">{t("System Prompt")}</Label>
+              <Textarea
+                id="track-system-prompt"
+                value={form.systemPrompt}
+                onChange={(e) => setForm((prev) => ({ ...prev, systemPrompt: e.target.value }))}
+                placeholder={t("Describe the theme this track should post about, e.g. promotions or announcements.")}
+                className="min-h-[90px]"
+                maxLength={2000}
+                data-testid="textarea-track-system-prompt"
+              />
+            </div>
+
+            <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
+              <CollapsibleTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-full justify-between px-0"
+                  data-testid="button-toggle-advanced-settings"
+                >
+                  <span>{t("Advanced Settings")}</span>
+                  <ChevronDown className={`w-4 h-4 transition-transform ${advancedOpen ? "rotate-180" : ""}`} />
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent className="space-y-4 pt-3">
+                <div className="space-y-2">
+                  <Label>{t("Aspect Ratio")}</Label>
+                  <Select
+                    value={form.aspectRatio}
+                    onValueChange={(v) => setForm((prev) => ({ ...prev, aspectRatio: v }))}
+                  >
+                    <SelectTrigger data-testid="select-track-aspect-ratio">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ASPECT_RATIO_OPTIONS.map((ar) => (
+                        <SelectItem key={ar} value={ar}>
+                          {ar}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <ContentLanguageSelect
+                  value={form.contentLanguage}
+                  onChange={(v) => setForm((prev) => ({ ...prev, contentLanguage: v }))}
+                  label={t("Content Language")}
+                />
+
+                <div className="space-y-2">
+                  <Label htmlFor="track-post-mood">{t("Post Mood (optional)")}</Label>
+                  {/* m6 — a Select over the live style-catalog mood ids, not
+                      free text: a typed value that doesn't match any catalog
+                      id silently drops the mood's art direction server-side
+                      (and, since the M6 server fix, is now rejected outright). */}
+                  <Select
+                    value={form.postMood || DEFAULT_POST_MOOD_VALUE}
+                    onValueChange={(v) =>
+                      setForm((prev) => ({ ...prev, postMood: v === DEFAULT_POST_MOOD_VALUE ? "" : v }))
+                    }
+                  >
+                    <SelectTrigger id="track-post-mood" data-testid="select-track-post-mood">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={DEFAULT_POST_MOOD_VALUE}>{t("Default (promo)")}</SelectItem>
+                      {postMoods.map((mood) => (
+                        <SelectItem key={mood.id} value={mood.id} data-testid={`select-track-post-mood-option-${mood.id}`}>
+                          {t(mood.label)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="track-use-text" className="cursor-pointer">
+                    {t("Add text overlay")}
+                  </Label>
+                  <Switch
+                    id="track-use-text"
+                    checked={form.useText}
+                    onCheckedChange={(v) => setForm((prev) => ({ ...prev, useText: v }))}
+                    data-testid="switch-track-use-text"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="track-use-logo" className="cursor-pointer">
+                    {t("Add logo overlay")}
+                  </Label>
+                  <Switch
+                    id="track-use-logo"
+                    checked={form.useLogo}
+                    onCheckedChange={(v) => setForm((prev) => ({ ...prev, useLogo: v }))}
+                    data-testid="switch-track-use-logo"
+                  />
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          </section>
+
+          <section aria-labelledby="track-schedule-heading" className="min-w-0 space-y-3 border-t pt-4">
+            <h3 id="track-schedule-heading" className="text-sm font-semibold">{t("Days and times")}</h3>
+            <div className="space-y-2">
+              <Label htmlFor="track-cadence">{t("Cadence")}</Label>
               <Select
-                value={String(form.weekday)}
-                onValueChange={(v) => setForm((prev) => ({ ...prev, weekday: Number(v) }))}
+                value={form.cadence}
+                onValueChange={(v) => setForm((prev) => ({ ...prev, cadence: v as AutoPostTrackCadence }))}
               >
-                <SelectTrigger data-testid="select-track-weekday">
+                <SelectTrigger id="track-cadence" data-testid="select-track-cadence">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {WEEKDAY_KEYS.map((key, idx) => (
-                    <SelectItem key={key} value={String(idx)}>
-                      {t(key)}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="daily">{t("Daily")}</SelectItem>
+                  <SelectItem value="weekly">{t("Weekly")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-          )}
 
-          <div className="space-y-2">
-            <Label>{t("Posting Times")}</Label>
-            <div className="space-y-2">
-              {form.times.map((time, index) => (
-                <div key={index} className="flex items-center gap-2">
-                  <Input
-                    type="time"
-                    value={time}
-                    onChange={(e) => updateTime(index, e.target.value)}
-                    className="w-40"
-                    data-testid={`input-track-time-${index}`}
-                  />
-                  {form.times.length > 1 && (
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => removeTime(index)}
-                      aria-label={t("Remove")}
-                      data-testid={`button-remove-time-${index}`}
-                    >
-                      <X className="w-4 h-4" />
-                    </Button>
-                  )}
-                </div>
-              ))}
-              {form.times.length < 4 && (
-                <Button type="button" size="sm" variant="outline" onClick={addTime} data-testid="button-add-time">
-                  <Plus className="w-3.5 h-3.5 mr-1" />
-                  {t("Add time")}
-                </Button>
-              )}
-            </div>
-            {/* track.timezone is carried over as-is when editing (see
-                buildInitialFormState) so this always shows the zone the
-                schedule actually runs in, not wherever the editor is now. */}
-            <p className="text-xs text-muted-foreground">
-              {t("Times are in {timezone}.").replace("{timezone}", form.timezone)}
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <Label>{t("Approval Mode")}</Label>
-            <RadioGroup
-              value={form.approvalMode}
-              onValueChange={(v) => setForm((prev) => ({ ...prev, approvalMode: v as AutoPostApprovalMode }))}
-              className="gap-2"
-            >
-              <label
-                className={`flex items-center gap-2 rounded-md border p-2.5 ${
-                  form.accountIds.length === 0 ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover-elevate"
-                }`}
-              >
-                <RadioGroupItem
-                  value="auto"
-                  disabled={form.accountIds.length === 0}
-                  data-testid="radio-approval-auto"
-                />
-                <span className="text-sm">{t("Automatic — publishes without review")}</span>
-              </label>
-              <label className="flex items-center gap-2 rounded-md border p-2.5 cursor-pointer hover-elevate">
-                <RadioGroupItem value="manual" data-testid="radio-approval-manual" />
-                <span className="text-sm">{t("Manual approval — you approve each post before it publishes")}</span>
-              </label>
-            </RadioGroup>
-            {/* m3 — Automatic needs at least one target account (picked further
-                down in this form); explain the disabled state inline instead
-                of only surfacing it as a submit-time toast. */}
-            {form.accountIds.length === 0 && (
-              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                {t("Select at least one target account below to enable Automatic mode.")}
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            <Label>{t("Target Accounts")}</Label>
-            {accountsLoading ? (
-              <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                {t("Loading accounts...")}
-              </div>
-            ) : !accountsConfigured || accounts.length === 0 ? (
-              <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground space-y-1.5">
-                <p>{t("You haven't connected any social accounts yet.")}</p>
-                <button
-                  type="button"
-                  className="underline hover:no-underline inline-flex items-center gap-1"
-                  onClick={handleGoToSocialSettings}
-                  data-testid="button-goto-social-settings"
-                >
-                  {t("Connect one in Settings → Social.")}
-                  <ExternalLink className="w-3 h-3" />
-                </button>
-              </div>
-            ) : (
+            {form.cadence === "weekly" && (
               <div className="space-y-2">
-                {accounts.map((account) => {
-                  const Icon = platformIcon(account.platform);
-                  return (
+                <Label htmlFor="track-weekday">{t("Day of the Week")}</Label>
+                <Select
+                  value={String(form.weekday)}
+                  onValueChange={(v) => setForm((prev) => ({ ...prev, weekday: Number(v) }))}
+                >
+                  <SelectTrigger id="track-weekday" data-testid="select-track-weekday">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {WEEKDAY_KEYS.map((key, idx) => (
+                      <SelectItem key={key} value={String(idx)}>
+                        {t(key)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label>{t("Posting Times")}</Label>
+              <div className="space-y-2">
+                {form.times.map((time, index) => (
+                  <div key={index} className="flex items-center gap-2">
+                    <Input
+                      type="time"
+                      aria-label={t("Posting time") + " " + (index + 1)}
+                      value={time}
+                      onChange={(e) => updateTime(index, e.target.value)}
+                      className="min-w-0 flex-1 sm:max-w-40"
+                      data-testid={`input-track-time-${index}`}
+                    />
+                    {form.times.length > 1 && (
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => removeTime(index)}
+                        aria-label={t("Remove")}
+                        data-testid={`button-remove-time-${index}`}
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                {form.times.length < 4 && (
+                  <Button type="button" size="sm" variant="outline" onClick={addTime} data-testid="button-add-time">
+                    <Plus className="w-3.5 h-3.5 mr-1" />
+                    {t("Add time")}
+                  </Button>
+                )}
+              </div>
+              {/* track.timezone is carried over as-is when editing (see
+                  buildInitialFormState) so this always shows the zone the
+                  schedule actually runs in, not wherever the editor is now. */}
+              <p className="text-xs text-muted-foreground">
+                {t("Times are in {timezone}.").replace("{timezone}", form.timezone)}
+              </p>
+            </div>
+          </section>
+
+          <section aria-labelledby="track-accounts-heading" className="min-w-0 space-y-3 border-t pt-4">
+            <h3 id="track-accounts-heading" className="text-sm font-semibold">{t("Target Accounts")}</h3>
+            <div className="space-y-2">
+              {accountsLoading ? (
+                <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  {t("Loading accounts...")}
+                </div>
+              ) : !accountsConfigured || accounts.length === 0 ? (
+                <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground space-y-1.5">
+                  <p>{t("You haven't connected any social accounts yet.")}</p>
+                  <button
+                    type="button"
+                    className="underline hover:no-underline inline-flex items-center gap-1"
+                    onClick={handleGoToSocialSettings}
+                    data-testid="button-goto-social-settings"
+                  >
+                    {t("Connect one in Settings → Social.")}
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {accounts.map((account) => (
                     <label
                       key={account.id}
                       className="flex items-center gap-3 rounded-md border p-2.5 cursor-pointer hover-elevate"
                       data-testid={`row-track-account-${account.id}`}
                     >
                       <Checkbox
+                        className="shrink-0"
                         checked={form.accountIds.includes(account.id)}
                         onCheckedChange={() => toggleAccount(account.id)}
                         data-testid={`checkbox-track-account-${account.id}`}
                       />
-                      <Icon className="w-4 h-4 text-muted-foreground shrink-0" />
-                      <span className="text-sm font-medium truncate">
-                        @{account.username || account.display_name || account.platform}
-                      </span>
+                      <SocialAccountIdentity platform={account.platform} name={account.display_name} username={account.username} />
                     </label>
-                  );
-                })}
-              </div>
-            )}
-            {form.accountIds.length === 0 && (
-              <p className="text-xs text-amber-600 dark:text-amber-500 flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                {t("Publishing will fail until you select at least one account.")}
-              </p>
-            )}
-          </div>
-
-          <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-            <CollapsibleTrigger asChild>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="w-full justify-between px-0"
-                data-testid="button-toggle-advanced-settings"
-              >
-                <span>{t("Advanced Settings")}</span>
-                <ChevronDown className={`w-4 h-4 transition-transform ${advancedOpen ? "rotate-180" : ""}`} />
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent className="space-y-4 pt-3">
-              <div className="space-y-2">
-                <Label>{t("Aspect Ratio")}</Label>
-                <Select
-                  value={form.aspectRatio}
-                  onValueChange={(v) => setForm((prev) => ({ ...prev, aspectRatio: v }))}
-                >
-                  <SelectTrigger data-testid="select-track-aspect-ratio">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ASPECT_RATIO_OPTIONS.map((ar) => (
-                      <SelectItem key={ar} value={ar}>
-                        {ar}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <ContentLanguageSelect
-                value={form.contentLanguage}
-                onChange={(v) => setForm((prev) => ({ ...prev, contentLanguage: v }))}
-                label={t("Content Language")}
-              />
-
-              <div className="space-y-2">
-                <Label htmlFor="track-post-mood">{t("Post Mood (optional)")}</Label>
-                {/* m6 — a Select over the live style-catalog mood ids, not
-                    free text: a typed value that doesn't match any catalog
-                    id silently drops the mood's art direction server-side
-                    (and, since the M6 server fix, is now rejected outright). */}
-                <Select
-                  value={form.postMood || DEFAULT_POST_MOOD_VALUE}
-                  onValueChange={(v) =>
-                    setForm((prev) => ({ ...prev, postMood: v === DEFAULT_POST_MOOD_VALUE ? "" : v }))
-                  }
-                >
-                  <SelectTrigger id="track-post-mood" data-testid="select-track-post-mood">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={DEFAULT_POST_MOOD_VALUE}>{t("Default (promo)")}</SelectItem>
-                    {postMoods.map((mood) => (
-                      <SelectItem key={mood.id} value={mood.id} data-testid={`select-track-post-mood-option-${mood.id}`}>
-                        {t(mood.label)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="track-use-text" className="cursor-pointer">
-                  {t("Add text overlay")}
-                </Label>
-                <Switch
-                  id="track-use-text"
-                  checked={form.useText}
-                  onCheckedChange={(v) => setForm((prev) => ({ ...prev, useText: v }))}
-                  data-testid="switch-track-use-text"
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <Label htmlFor="track-use-logo" className="cursor-pointer">
-                  {t("Add logo overlay")}
-                </Label>
-                <Switch
-                  id="track-use-logo"
-                  checked={form.useLogo}
-                  onCheckedChange={(v) => setForm((prev) => ({ ...prev, useLogo: v }))}
-                  data-testid="switch-track-use-logo"
-                />
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-
-          <div className="flex items-center justify-between rounded-md border p-2.5">
-            <div>
-              <Label htmlFor="track-is-active" className="cursor-pointer">
-                {t("Track Active")}
-              </Label>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {t("Inactive tracks don't generate or publish new posts.")}
-              </p>
+                  ))}
+                </div>
+              )}
             </div>
-            <Switch
-              id="track-is-active"
-              checked={form.isActive}
-              onCheckedChange={(v) => setForm((prev) => ({ ...prev, isActive: v }))}
-              data-testid="switch-track-is-active"
-            />
-          </div>
+          </section>
+
+          <section aria-labelledby="track-approval-heading" className="min-w-0 space-y-3 border-t pt-4">
+            <h3 id="track-approval-heading" className="text-sm font-semibold">{t("Approval and activation")}</h3>
+            <div className="space-y-2">
+              <Label id="track-approval-mode">{t("Approval Mode")}</Label>
+              <RadioGroup
+                aria-labelledby="track-approval-mode"
+                value={form.approvalMode}
+                onValueChange={(v) => setForm((prev) => ({ ...prev, approvalMode: v as AutoPostApprovalMode }))}
+                className="gap-2"
+              >
+                <label
+                  className={`flex items-center gap-2 rounded-md border p-2.5 ${
+                    form.accountIds.length === 0 ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover-elevate"
+                  }`}
+                >
+                  <RadioGroupItem
+                    value="auto"
+                    disabled={form.accountIds.length === 0}
+                    data-testid="radio-approval-auto"
+                  />
+                  <span className="text-sm">{t("Automatic — publishes without review")}</span>
+                </label>
+                <label className="flex items-center gap-2 rounded-md border p-2.5 cursor-pointer hover-elevate">
+                  <RadioGroupItem value="manual" data-testid="radio-approval-manual" />
+                  <span className="text-sm">{t("Manual approval — you approve each post before it publishes")}</span>
+                </label>
+              </RadioGroup>
+              {form.accountIds.length === 0 && (
+                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  {t("Select at least one target account to enable Automatic mode.")}
+                </p>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-md border p-2.5">
+              <div>
+                <Label htmlFor="track-is-active" className="cursor-pointer">
+                  {t("Track Active")}
+                </Label>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  {t("Inactive tracks don't generate or publish new posts.")}
+                </p>
+              </div>
+              <Switch
+                className="shrink-0"
+                id="track-is-active"
+                checked={form.isActive}
+                onCheckedChange={(v) => setForm((prev) => ({ ...prev, isActive: v }))}
+                data-testid="switch-track-is-active"
+              />
+            </div>
+          </section>
         </div>
 
         <DialogFooter>

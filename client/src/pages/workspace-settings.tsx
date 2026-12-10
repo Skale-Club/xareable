@@ -130,7 +130,7 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
             <TabsContent value="mcp"><WorkspaceMcpSettings key={workspace.id} workspaceId={workspace.id} canWrite={roleCan(workspace.role, "create_content")} /></TabsContent>
           ) : tab === "social" ? (
             <TabsContent value="social">
-              {canEdit ? <WorkspaceZernioSettings workspaceId={workspace.id} /> : (
+              {canEdit ? <WorkspaceZernioSettings key={workspace.id} workspaceId={workspace.id} /> : (
                 <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
                   {t("Workspace owners and managers can configure Zernio.")}
                 </p>

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { GenerationProviderSettingsCard } from "@/components/generation-provider-settings";
+import { SocialAccountIdentity, SocialSettingsLayout, SocialSettingsSection } from "@/components/social-settings-layout";
 import { supabase } from "@/lib/supabase";
 import { uploadViaPresign } from "@/lib/upload";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Badge } from "@/components/ui/badge";
-import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
@@ -29,8 +29,6 @@ import {
   Share2,
   Instagram,
   Facebook,
-  Link2,
-  Info,
 } from "lucide-react";
 import { motion } from "framer-motion";
 import {
@@ -115,19 +113,25 @@ export default function SettingsPage() {
   // Zernio Social Publishing (Phase P3): BYOK key + connected accounts tab.
   const [activeTab, setActiveTab] = useState("info");
   const [zernioKeyInput, setZernioKeyInput] = useState("");
+  const [editingZernioKey, setEditingZernioKey] = useState(false);
   const [savingZernioKey, setSavingZernioKey] = useState(false);
   const [removingZernioKey, setRemovingZernioKey] = useState(false);
   const [connectingPlatform, setConnectingPlatform] = useState<"instagram" | "facebook" | null>(null);
   const [pendingDisconnectAccountId, setPendingDisconnectAccountId] = useState<string | null>(null);
   const [disconnectingAccount, setDisconnectingAccount] = useState(false);
 
-  const { data: socialStatus } = useQuery<SocialStatusResponse>({
+  const socialStatusQuery = useQuery<SocialStatusResponse>({
     queryKey: ["/api/social/status"],
+    enabled: activeTab === "social",
   });
-  const { data: socialAccountsResp } = useQuery<{ configured: boolean; mode?: "byok" | "global"; accounts: SocialAccount[] }>({
+  const socialStatus = socialStatusQuery.data;
+  const socialAccountsQuery = useQuery<{ configured: boolean; mode?: "byok" | "global"; accounts: SocialAccount[] }>({
     queryKey: ["/api/social/accounts"],
+    enabled: activeTab === "social" && socialStatus?.configured === true,
   });
-  const socialAccounts = (socialAccountsResp?.accounts || []).filter((a) => a.is_active);
+  const socialAccounts = (socialAccountsQuery.data?.accounts ?? [])
+    .filter(account => account.is_active && account.connection_mode === socialStatus?.mode);
+  const changingZernioKey = savingZernioKey || removingZernioKey;
 
   // Handle the Zernio OAuth return (?social_connected=<platform>) and a
   // ?tab=social deep link (used by the publish dialog's "Go to Settings").
@@ -464,13 +468,14 @@ export default function SettingsPage() {
 
   async function handleSaveZernioKey() {
     const key = zernioKeyInput.trim();
-    if (!key) return;
+    if (!key || changingZernioKey) return;
     setSavingZernioKey(true);
     try {
       await apiRequest("PUT", "/api/social/zernio-key", { api_key: key });
+      await queryClient.invalidateQueries({ queryKey: ["/api/social/status"] });
+      await queryClient.invalidateQueries({ queryKey: ["/api/social/accounts"] });
       setZernioKeyInput("");
-      queryClient.invalidateQueries({ queryKey: ["/api/social/status"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/social/accounts"] });
+      setEditingZernioKey(false);
       toast({ title: t("Zernio key validated") });
     } catch (error: any) {
       toast({
@@ -487,8 +492,8 @@ export default function SettingsPage() {
     setRemovingZernioKey(true);
     try {
       await apiRequest("DELETE", "/api/social/zernio-key");
-      queryClient.invalidateQueries({ queryKey: ["/api/social/status"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/social/accounts"] });
+      await queryClient.invalidateQueries({ queryKey: ["/api/social/status"] });
+      await queryClient.invalidateQueries({ queryKey: ["/api/social/accounts"] });
       toast({ title: t("Zernio key removed") });
     } catch (error: any) {
       toast({
@@ -1092,154 +1097,178 @@ export default function SettingsPage() {
               )}
             </TabsContent>
 
-            <TabsContent value="social" className="mt-6 space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    {t("Social publishing (Zernio)")}
-                    {socialStatus?.configured && (
-                      <Badge
-                        className="text-white"
-                        style={{ backgroundColor: "var(--app-success-color)" }}
-                        data-testid="badge-social-configured"
-                      >
-                        {t("Configured")}
-                      </Badge>
-                    )}
-                  </CardTitle>
-                  <CardDescription>
-                    {t("Register your own Zernio API key to publish directly to Instagram and Facebook. Create a key at")}{" "}
-                    <a
-                      href="https://zernio.com/dashboard/api-keys"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="underline hover:no-underline"
-                    >
-                      zernio.com/dashboard/api-keys
-                    </a>
-                    .
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {socialStatus?.mode === "global" && (
-                    <Alert data-testid="alert-social-global-mode">
-                      <Info className="h-4 w-4" />
-                      <AlertTitle>{t("Provided by the platform")}</AlertTitle>
-                      <AlertDescription>
-                        {t("Publishing is currently provided by the platform's Zernio key. Add your own key below to publish through your own Zernio account instead.")}
-                      </AlertDescription>
-                    </Alert>
+            <TabsContent value="social" className="mt-6">
+              <SocialSettingsLayout>
+                <SocialSettingsSection
+                  id="personal-publishing-connection"
+                  title={t("Social publishing (Zernio)")}
+                  description={t("Choose how Xareable connects to Zernio.")}
+                  badge={socialStatus?.configured && (
+                    <Badge variant="secondary" data-testid="badge-social-configured">{t("Configured")}</Badge>
                   )}
-                  <div className="space-y-2">
-                    <Label htmlFor="zernio-api-key">{t("Zernio API Key")}</Label>
-                    <Input
-                      id="zernio-api-key"
-                      type="password"
-                      value={zernioKeyInput}
-                      onChange={(e) => setZernioKeyInput(e.target.value)}
-                      placeholder="zk_..."
-                      data-testid="input-zernio-api-key"
-                    />
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    {socialStatus?.mode === "byok" && (
-                      <Button
-                        variant="outline"
-                        onClick={handleRemoveZernioKey}
-                        disabled={removingZernioKey}
-                        data-testid="button-remove-zernio-key"
-                      >
-                        {removingZernioKey ? (
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        ) : null}
-                        {t("Remove key")}
-                      </Button>
-                    )}
-                    <Button
-                      onClick={handleSaveZernioKey}
-                      disabled={savingZernioKey || !zernioKeyInput.trim()}
-                      data-testid="button-save-zernio-key"
-                    >
-                      {savingZernioKey ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <Check className="w-4 h-4 mr-2" />
-                      )}
-                      {t("Save key")}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">{t("Connected accounts")}</CardTitle>
-                  <CardDescription>
-                    {t("Instagram and Facebook accounts connected through Zernio.")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {socialAccounts.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("No accounts connected yet.")}</p>
+                >
+                  {socialStatusQuery.isPending ? (
+                    <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>
+                  ) : socialStatusQuery.isError || !socialStatus ? (
+                    <div className="space-y-3">
+                      <p role="alert" className="text-sm text-destructive">{t("Could not load publishing settings.")}</p>
+                      <Button variant="outline" size="sm" onClick={() => void socialStatusQuery.refetch()}>{t("Retry")}</Button>
+                    </div>
                   ) : (
-                    <div className="space-y-2">
-                      {socialAccounts.map((account) => {
-                        const Icon = account.platform === "instagram" ? Instagram : account.platform === "facebook" ? Facebook : Link2;
-                        return (
-                          <div
-                            key={account.id}
-                            className="flex items-center justify-between gap-3 rounded-md border p-3"
-                            data-testid={`row-connected-account-${account.id}`}
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <Icon className="w-4 h-4 shrink-0 text-muted-foreground" />
-                              <span className="text-sm font-medium truncate">
-                                @{account.username || account.display_name || account.platform}
-                              </span>
-                            </div>
+                    <div className="space-y-4">
+                      {socialStatus.mode === "global" && (
+                        <div data-testid="alert-social-global-mode" className="space-y-1">
+                          <p className="text-sm font-medium">{t("Provided by the platform")}</p>
+                          <p className="text-sm text-muted-foreground">{t("Your own API key is optional.")}</p>
+                        </div>
+                      )}
+                      {socialStatus.mode === "byok" && (
+                        <p className="text-sm font-medium">{t("Your Zernio key is saved.")}</p>
+                      )}
+                      {socialStatus.configured && !editingZernioKey ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Button variant="outline" size="sm" disabled={changingZernioKey} onClick={() => setEditingZernioKey(true)}>
+                            {t(socialStatus.mode === "byok" ? "Replace key" : "Add your own key")}
+                          </Button>
+                          {socialStatus.mode === "byok" && (
                             <Button
-                              variant="outline"
+                              variant="ghost"
                               size="sm"
-                              onClick={() => setPendingDisconnectAccountId(account.id)}
-                              data-testid={`button-disconnect-account-${account.id}`}
+                              onClick={handleRemoveZernioKey}
+                              disabled={changingZernioKey}
+                              data-testid="button-remove-zernio-key"
                             >
-                              {t("Disconnect")}
+                              {removingZernioKey && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
+                              {t("Remove key")}
                             </Button>
+                          )}
+                        </div>
+                      ) : (
+                        <form className="space-y-3" onSubmit={event => {
+                          event.preventDefault();
+                          void handleSaveZernioKey();
+                        }}>
+                          <div className="max-w-md space-y-2">
+                            <Label htmlFor="zernio-api-key">{t("Zernio API Key")}</Label>
+                            <Input
+                              id="zernio-api-key"
+                              type="password"
+                              autoComplete="off"
+                              autoFocus={editingZernioKey}
+                              spellCheck={false}
+                              value={zernioKeyInput}
+                              onChange={event => setZernioKeyInput(event.target.value)}
+                              placeholder="zk_..."
+                              disabled={changingZernioKey}
+                              data-testid="input-zernio-api-key"
+                            />
+                            <a
+                              href="https://zernio.com/dashboard/api-keys"
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-block text-sm text-foreground underline underline-offset-4 hover:text-muted-foreground"
+                            >
+                              {t("Create a Zernio API key")}
+                            </a>
                           </div>
-                        );
-                      })}
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              type="submit"
+                              disabled={changingZernioKey || !zernioKeyInput.trim()}
+                              data-testid="button-save-zernio-key"
+                            >
+                              {savingZernioKey && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
+                              {t("Save key")}
+                            </Button>
+                            {editingZernioKey && (
+                              <Button type="button" variant="ghost" disabled={changingZernioKey} onClick={() => {
+                                setZernioKeyInput("");
+                                setEditingZernioKey(false);
+                              }}>
+                                {t("Cancel")}
+                              </Button>
+                            )}
+                          </div>
+                        </form>
+                      )}
                     </div>
                   )}
-                  <div className="flex gap-2 pt-2 flex-wrap">
-                    <Button
-                      variant="outline"
-                      onClick={() => handleConnectSocial("instagram")}
-                      disabled={!socialStatus?.configured || connectingPlatform !== null}
-                      data-testid="button-connect-instagram"
-                    >
-                      {connectingPlatform === "instagram" ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                </SocialSettingsSection>
+
+                <SocialSettingsSection
+                  id="personal-connected-accounts"
+                  title={t("Connected accounts")}
+                  description={t("Choose where posts can be published and scheduled.")}
+                >
+                  {socialStatusQuery.isPending ? (
+                    <p className="text-sm text-muted-foreground">{t("Loading…")}</p>
+                  ) : socialStatusQuery.isError ? null : !socialStatus?.configured ? (
+                    <p className="text-sm text-muted-foreground">{t("Connect a publishing service to add social accounts.")}</p>
+                  ) : (
+                    <div className="space-y-4">
+                      {socialAccountsQuery.isPending ? (
+                        <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>
+                      ) : socialAccountsQuery.isError ? (
+                        <div className="space-y-2">
+                          <p role="alert" className="text-sm text-destructive">{t("Could not load connected accounts.")}</p>
+                          <Button variant="outline" size="sm" onClick={() => void socialAccountsQuery.refetch()}>{t("Retry")}</Button>
+                        </div>
+                      ) : socialAccounts.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">{t("No accounts connected yet.")}</p>
                       ) : (
-                        <Instagram className="w-4 h-4 mr-2" />
+                        <ul className="divide-y rounded-md border">
+                          {socialAccounts.map(account => (
+                            <li
+                              key={account.id}
+                              className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
+                              data-testid={`row-connected-account-${account.id}`}
+                            >
+                              <SocialAccountIdentity platform={account.platform} name={account.display_name ?? undefined} username={account.username ?? undefined} />
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                disabled={changingZernioKey}
+                                onClick={() => setPendingDisconnectAccountId(account.id)}
+                                data-testid={`button-disconnect-account-${account.id}`}
+                              >
+                                {t("Disconnect")}
+                              </Button>
+                            </li>
+                          ))}
+                        </ul>
                       )}
-                      {t("Connect Instagram")}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => handleConnectSocial("facebook")}
-                      disabled={!socialStatus?.configured || connectingPlatform !== null}
-                      data-testid="button-connect-facebook"
-                    >
-                      {connectingPlatform === "facebook" ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <Facebook className="w-4 h-4 mr-2" />
-                      )}
-                      {t("Connect Facebook")}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          variant="outline"
+                          onClick={() => handleConnectSocial("instagram")}
+                          disabled={changingZernioKey || connectingPlatform !== null}
+                          data-testid="button-connect-instagram"
+                        >
+                          {connectingPlatform === "instagram" ? (
+                            <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+                          ) : (
+                            <Instagram aria-hidden="true" className="mr-2 h-4 w-4" />
+                          )}
+                          {t("Connect Instagram")}
+                        </Button>
+                        <Button
+                          variant="outline"
+                          onClick={() => handleConnectSocial("facebook")}
+                          disabled={changingZernioKey || connectingPlatform !== null}
+                          data-testid="button-connect-facebook"
+                        >
+                          {connectingPlatform === "facebook" ? (
+                            <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+                          ) : (
+                            <Facebook aria-hidden="true" className="mr-2 h-4 w-4" />
+                          )}
+                          {t("Connect Facebook")}
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </SocialSettingsSection>
+              </SocialSettingsLayout>
             </TabsContent>
           </Tabs>
         </motion.div>
