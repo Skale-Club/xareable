@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
+import { WorkspacePostMediaPreview } from "@/components/workspace-post-media";
 import { useTranslation } from "@/hooks/useTranslation";
 import { workspaceRequest } from "@/lib/workspace";
 import {
@@ -12,12 +13,13 @@ import {
 } from "@shared/workspace-posts";
 
 export default function WorkspacePublishDialog({
-  workspaceName, postId, baseUrl, token, onClose, onPublish,
+  workspaceName, postId, baseUrl, token, imageUrls, onClose, onPublish,
 }: {
   workspaceName: string;
   postId: string;
   baseUrl: string;
   token: string;
+  imageUrls: readonly string[];
   onClose: () => void;
   onPublish: (status: WorkspacePublicationStatus) => void;
 }) {
@@ -47,11 +49,12 @@ export default function WorkspacePublishDialog({
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !publish.isPending) onClose(); }}>
-      <DialogContent>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{t("Publish now")}</DialogTitle>
           <DialogDescription>{workspaceName} · {t("Select the social accounts that should receive this post.")}</DialogDescription>
         </DialogHeader>
+        {imageUrls.length > 1 && <WorkspacePostMediaPreview imageUrls={imageUrls} />}
         <form className="space-y-4" onSubmit={submit}>
           {targets.isPending && <p role="status">{t("Loading…")}</p>}
           {targets.isError && (

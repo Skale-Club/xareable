@@ -2,7 +2,7 @@ import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { isWorkspaceRole, roleCan } from "../../shared/workspace-permissions.js";
 import {
-  createWorkspacePostSchema, workspacePostDraftSchema, WORKSPACE_POST_PAGE_SIZE,
+  createWorkspacePostSchema, workspacePostDraftSchema, workspacePostHasMatchingCover, WORKSPACE_POST_PAGE_SIZE,
 } from "../../shared/workspace-posts.js";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.middleware.js";
 
@@ -13,9 +13,10 @@ const uuid = z.string().uuid();
 const pageSchema = z.coerce.number().int().min(1).max(1000000).default(1);
 const viewSchema = z.enum(["active", "trash"]).default("active");
 const trashSchema = z.object({ trashed: z.boolean() }).strict();
-const columns = "id, caption, image_url, created_at";
+const columns = "id, caption, image_url, image_urls, created_at";
 const notFound = { message: "Company workspace not found or access denied." };
 const unavailable = { message: "Company posts are temporarily unavailable." };
+const invalidDraft = { message: "Invalid company post draft. Use two to ten distinct HTTPS images for a carousel and set its first slide as the cover." };
 
 const authorize: RequestHandler = async (req, res, next) => {
   const workspaceId = uuid.safeParse(req.params.id);
@@ -67,7 +68,7 @@ router.get(path, authenticate, authorize, async (req, res) => {
 
 router.post(path, authenticate, authorize, async (req, res) => {
   const parsed = createWorkspacePostSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ message: "Invalid company post draft." });
+  if (!parsed.success || !workspacePostHasMatchingCover(parsed.data)) return res.status(400).json(invalidDraft);
   const { user, supabase } = req as AuthenticatedRequest;
   const { data, error } = await supabase.from("workspace_posts")
     .insert({ ...parsed.data, workspace_id: req.params.id }).select(columns).single();
@@ -75,7 +76,8 @@ router.post(path, authenticate, authorize, async (req, res) => {
     const existing = await supabase.from("workspace_posts").select(columns)
       .eq("workspace_id", req.params.id).eq("id", parsed.data.id).eq("created_by", user.id).maybeSingle();
     if (existing.error) return res.status(503).json(unavailable);
-    if (existing.data?.caption === parsed.data.caption && existing.data.image_url === parsed.data.image_url) {
+    if (existing.data?.caption === parsed.data.caption && existing.data.image_url === parsed.data.image_url &&
+      JSON.stringify(existing.data.image_urls ?? null) === JSON.stringify(parsed.data.image_urls ?? null)) {
       return res.json(existing.data);
     }
     return res.status(409).json({ message: "This draft identifier is already in use." });
@@ -89,7 +91,7 @@ router.put(path + "/:postId", authenticate, authorize, async (req, res) => {
   const postId = uuid.safeParse(req.params.postId);
   if (!postId.success) return res.status(404).json({ message: "Company post not found." });
   const parsed = workspacePostDraftSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ message: "Invalid company post draft." });
+  if (!parsed.success || !workspacePostHasMatchingCover(parsed.data)) return res.status(400).json(invalidDraft);
   const { supabase } = req as AuthenticatedRequest;
   const { data, error } = await supabase.from("workspace_posts")
     .update(parsed.data).eq("workspace_id", req.params.id).eq("id", postId.data)

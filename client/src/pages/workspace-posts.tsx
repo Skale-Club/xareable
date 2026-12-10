@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ImageIcon, Plus, Sparkles } from "lucide-react";
+import { ImageIcon, Images, Plus, Sparkles } from "lucide-react";
 import { useWorkspaceGeneration, WorkspaceGenerateDialog } from "@/components/workspace-generation";
+import { WorkspaceCarouselOrder, WorkspacePostMediaPreview, workspacePostImages } from "@/components/workspace-post-media";
 import WorkspacePublishDialog from "@/components/workspace-publish-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,10 +20,20 @@ import { workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { roleCan } from "@shared/workspace-permissions";
 import {
   workspacePostDraftSchema, workspacePostSchema, workspacePostsPageSchema, WORKSPACE_POST_PAGE_SIZE,
-  workspacePublicationStatusSchema, type WorkspacePublicationStatus, type WorkspacePost,
+  workspacePublicationStatusSchema, WORKSPACE_CAROUSEL_MAX_SLIDES, type WorkspacePublicationStatus, type WorkspacePost,
 } from "@shared/workspace-posts";
 
-type DraftEditor = { id: string; isNew: boolean; caption: string; imageUrl: string };
+type DraftEditor = { id: string; instanceId: string; isNew: boolean; caption: string; imageUrls: string[]; error: string };
+const acceptedImages = "image/png,image/jpeg,image/webp";
+
+function draftBody(input: DraftEditor) {
+  return {
+    caption: input.caption,
+    image_url: input.imageUrls[0]?.trim() || null,
+    image_urls: input.imageUrls.length > 1 ? input.imageUrls : null,
+  };
+}
+
 const publicationLabels: Record<WorkspacePublicationStatus, string> = {
   sending: "Sending to Zernio",
   submitted: "Awaiting Zernio confirmation",
@@ -42,7 +53,8 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   const [preview, setPreview] = useState<WorkspacePost | null>(null);
   const [publishPost, setPublishPost] = useState<WorkspacePost | null>(null);
   const [generating, setGenerating] = useState(false);
-  const [formError, setFormError] = useState("");
+  const appendInput = useRef<HTMLInputElement>(null);
+  const pendingUpload = useRef(false);
   const canWrite = roleCan(workspace.role, "create_content");
   const canPublish = roleCan(workspace.role, "publish");
   const accessToken = session?.access_token ?? "";
@@ -68,26 +80,42 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
       input.isNew ? url : `${url}/${input.id}`,
       { body: {
         ...(input.isNew ? { id: input.id } : {}),
-        caption: input.caption,
-        image_url: input.imageUrl.trim() || null,
+        ...draftBody(input),
       } },
     )),
     onSuccess: (_, input) => {
       if (input.isNew) setPage(1);
       void queryClient.invalidateQueries({ queryKey });
-      setEditor(null);
+      setEditor(current => current?.instanceId === input.instanceId ? null : current);
       toast({ title: t("Draft saved.") });
     },
-    onError: (error: Error) => setFormError(error.message),
+    onError: (error: Error, input) => setEditor(current => current?.instanceId === input.instanceId
+      ? { ...current, error: error.message }
+      : current),
   });
   const upload = useMutation({
-    mutationFn: ({ file }: { editorId: string; file: File }) =>
-      uploadViaPresign({ kind: "workspace-post-image", workspaceId: workspace.id, file }),
-    onSuccess: (imageUrl, { editorId }) => {
-      setEditor(current => current?.id === editorId ? { ...current, imageUrl } : current);
-      setFormError("");
+    mutationFn: async ({ files, initialUrls }: { instanceId: string; files: File[]; initialUrls: string[] }) => {
+      const imageUrls = [...initialUrls];
+      const failures: string[] = [];
+      for (const file of files) {
+        try {
+          const imageUrl = await uploadViaPresign({ kind: "workspace-post-image", workspaceId: workspace.id, file });
+          if (!imageUrls.includes(imageUrl)) imageUrls.push(imageUrl);
+          else failures.push(`${file.name} · ${t("This image is already in the draft.")}`);
+        } catch (error) {
+          failures.push(`${file.name} · ${error instanceof Error ? error.message : t("Image upload failed.")}`);
+        }
+      }
+      return { imageUrls, error: failures.join("\n") };
     },
-    onError: (error: Error) => setFormError(error.message),
+    onSuccess: ({ imageUrls, error }, { instanceId }) => {
+      setEditor(current => current?.instanceId === instanceId
+        ? { ...current, imageUrls: imageUrls.length ? imageUrls : current.imageUrls, error }
+        : current);
+    },
+    onSettled: () => {
+      pendingUpload.current = false;
+    },
   });
 
   const changeTrash = useMutation({
@@ -117,12 +145,13 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   });
 
   const openDraft = useCallback((post?: WorkspacePost) => {
-    setFormError("");
     setEditor({
       id: post?.id ?? crypto.randomUUID(),
+      instanceId: crypto.randomUUID(),
       isNew: !post,
       caption: post?.caption ?? "",
-      imageUrl: post?.image_url ?? "",
+      imageUrls: post ? workspacePostImages(post) : [],
+      error: "",
     });
   }, []);
 
@@ -135,18 +164,32 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
 
   function submitDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editor || !canWrite || save.isPending || upload.isPending) return;
-    if (!workspacePostDraftSchema.safeParse({
-      caption: editor.caption, image_url: editor.imageUrl.trim() || null,
-    }).success) {
-      setFormError(t("Enter a caption and, if provided, a valid HTTPS image URL."));
+    if (!editor || !canWrite || save.isPending || pendingUpload.current) return;
+    if (!workspacePostDraftSchema.safeParse(draftBody(editor)).success) {
+      setEditor({ ...editor, error: t("Enter a caption and, if provided, a valid HTTPS image URL.") });
       return;
     }
-    setFormError("");
+    setEditor({ ...editor, error: "" });
     save.mutate(editor);
   }
 
+  function uploadImages(event: ChangeEvent<HTMLInputElement>, append: boolean) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!editor || !canWrite || save.isPending || pendingUpload.current || !files.length) return;
+    const initialUrls = append ? editor.imageUrls.map(url => url.trim()).filter(Boolean) : [];
+    if (initialUrls.length + files.length > WORKSPACE_CAROUSEL_MAX_SLIDES) {
+      setEditor({ ...editor, error: t("A carousel can contain up to 10 images.") });
+      return;
+    }
+    pendingUpload.current = true;
+    setEditor({ ...editor, error: "" });
+    upload.mutate({ instanceId: editor.instanceId, files, initialUrls });
+  }
+
   const totalPages = Math.ceil((posts.data?.totalCount ?? 0) / WORKSPACE_POST_PAGE_SIZE);
+  const editingCarousel = Boolean(editor && editor.imageUrls.length > 1);
+  const draftBusy = save.isPending || upload.isPending;
 
   return (
     <div className="flex-1 overflow-auto" data-testid={trash ? "workspace-trash-page" : "workspace-posts-page"}>
@@ -190,8 +233,12 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                     <img src={post.image_url} alt="" loading="lazy" referrerPolicy="no-referrer"
                       className="aspect-square w-full rounded-md bg-muted object-contain" />
                   )}
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    {post.image_url && <ImageIcon className="h-4 w-4" aria-hidden="true" />}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    {post.image_urls ? (
+                      <span className="inline-flex items-center gap-1">
+                        <Images className="h-4 w-4" aria-hidden="true" />{post.image_urls.length} {t("slides")}
+                      </span>
+                    ) : post.image_url && <ImageIcon className="h-4 w-4" aria-hidden="true" />}
                     <time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString(language)}</time>
                     <span>{t(post.publication_status ? publicationLabels[post.publication_status] : "Draft")}</span>
                   </div>
@@ -247,6 +294,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
 
       {publishPost && (
         <WorkspacePublishDialog workspaceName={workspace.name} postId={publishPost.id} baseUrl={url} token={accessToken}
+          imageUrls={workspacePostImages(publishPost)}
           onClose={() => {
             void queryClient.invalidateQueries({ queryKey });
             setPublishPost(null);
@@ -258,9 +306,9 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
           }} />
       )}
 
-      <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open && !save.isPending && !upload.isPending) setEditor(null); }}>
+      <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open && !draftBusy) setEditor(null); }}>
         {editor && (
-          <DialogContent>
+          <DialogContent className="max-h-[90vh] overflow-y-auto" showCloseButton={!draftBusy}>
             <DialogHeader>
               <DialogTitle>{t(editor.isNew ? "New draft" : "Edit draft")}</DialogTitle>
               <DialogDescription>{workspace.name}</DialogDescription>
@@ -269,27 +317,49 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
               <div className="space-y-2">
                 <Label htmlFor="workspace-post-caption">{t("Caption")}</Label>
                 <Textarea id="workspace-post-caption" required maxLength={2200} value={editor.caption}
-                  disabled={save.isPending} onChange={(event) => setEditor({ ...editor, caption: event.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="workspace-post-image-file">{t("Upload image")}</Label>
-                <Input id="workspace-post-image-file" type="file" accept="image/png,image/jpeg,image/webp"
-                  disabled={save.isPending || upload.isPending} onChange={event => {
-                    const [file] = event.target.files ?? [];
-                    event.target.value = "";
-                    if (file) upload.mutate({ file, editorId: editor.id });
+                  disabled={save.isPending} onChange={(event) => {
+                    const caption = event.target.value;
+                    setEditor(current => current?.instanceId === editor.instanceId ? { ...current, caption } : current);
                   }} />
-                {upload.isPending && <p role="status" className="text-sm text-muted-foreground">{t("Uploading image…")}</p>}
               </div>
               <div className="space-y-2">
-                <Label htmlFor="workspace-post-image">{t("Image URL (optional)")}</Label>
-                <Input id="workspace-post-image" type="url" maxLength={2048} value={editor.imageUrl}
-                  disabled={save.isPending || upload.isPending} onChange={(event) => setEditor({ ...editor, imageUrl: event.target.value })} />
+                <Label htmlFor="workspace-post-image-file">{t(editingCarousel ? "Add slides" : "Upload image")}</Label>
+                <Input id="workspace-post-image-file" type="file" accept={acceptedImages} multiple
+                  disabled={draftBusy || editor.imageUrls.length >= WORKSPACE_CAROUSEL_MAX_SLIDES}
+                  onChange={event => uploadImages(event, editingCarousel)} />
+                {!editingCarousel && <p className="text-xs text-muted-foreground">{t("Select multiple images to create a carousel.")}</p>}
+                {upload.isPending && <p role="status" className="text-sm text-muted-foreground">{t("Uploading images…")}</p>}
               </div>
-              {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+              {editingCarousel ? (
+                <WorkspaceCarouselOrder imageUrls={editor.imageUrls} disabled={draftBusy}
+                  onMove={(from, to) => {
+                    const imageUrls = [...editor.imageUrls];
+                    const [slide] = imageUrls.splice(from, 1);
+                    imageUrls.splice(to, 0, slide);
+                    setEditor({ ...editor, imageUrls, error: "" });
+                  }}
+                  onRemove={index => setEditor({ ...editor, imageUrls: editor.imageUrls.filter((_, i) => i !== index), error: "" })} />
+              ) : (
+                <div className="space-y-2">
+                  <Label htmlFor="workspace-post-image">{t("Image URL (optional)")}</Label>
+                  <Input id="workspace-post-image" type="url" maxLength={2048} value={editor.imageUrls[0] ?? ""}
+                    disabled={draftBusy} onChange={event => setEditor({
+                      ...editor, imageUrls: event.target.value ? [event.target.value] : [],
+                    })} />
+                  {editor.imageUrls[0]?.trim().startsWith("https://") && (
+                    <>
+                      <Input ref={appendInput} type="file" accept={acceptedImages} multiple className="hidden"
+                        onChange={event => uploadImages(event, true)} />
+                      <Button type="button" variant="outline" size="sm" disabled={draftBusy}
+                        onClick={() => appendInput.current?.click()}>{t("Add slides")}</Button>
+                    </>
+                  )}
+                </div>
+              )}
+              {editor.error && <p role="alert" className="whitespace-pre-line text-sm text-destructive">{editor.error}</p>}
               <DialogFooter>
-                <Button variant="outline" type="button" disabled={save.isPending || upload.isPending} onClick={() => setEditor(null)}>{t("Cancel")}</Button>
-                <Button type="submit" disabled={!canWrite || !editor.caption.trim() || save.isPending || upload.isPending}>{t("Save draft")}</Button>
+                <Button variant="outline" type="button" disabled={draftBusy} onClick={() => setEditor(null)}>{t("Cancel")}</Button>
+                <Button type="submit" disabled={!canWrite || !editor.caption.trim() || draftBusy}>{t("Save draft")}</Button>
               </DialogFooter>
             </form>
           </DialogContent>
@@ -301,8 +371,8 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
             <DialogTitle>{t(preview?.publication_status ? "View post" : "View draft")}</DialogTitle>
             <DialogDescription>{workspace.name}</DialogDescription>
           </DialogHeader>
-          {preview?.image_url && (
-            <img src={preview.image_url} alt="" referrerPolicy="no-referrer" className="max-h-80 w-full rounded-md object-contain" />
+          {preview && (
+            <WorkspacePostMediaPreview key={preview.id} imageUrls={workspacePostImages(preview)} />
           )}
           <p className="whitespace-pre-wrap break-words text-sm">{preview?.caption}</p>
         </DialogContent>

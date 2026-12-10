@@ -1,11 +1,17 @@
 import { z } from "zod";
-import { workspacePublicationStatusSchema, type WorkspacePublicationStatus } from "../../shared/workspace-posts.js";
+import {
+  workspaceCarouselUrlsSchema, workspacePostHasMatchingCover, workspacePublicationStatusSchema,
+  type WorkspacePublicationStatus,
+} from "../../shared/workspace-posts.js";
 import { createZernioPost, getZernioPost, ZernioApiError, type ZernioPost } from "../lib/zernio.js";
 import { createAdminSupabase } from "../supabase.js";
 import { getWorkspaceZernioConnection, listWorkspacePublishingAccounts } from "./workspace-zernio.service.js";
 
 const reservationSchema = z.discriminatedUnion("reserved", [
-  z.object({ reserved: z.literal(true), id: z.string().uuid(), caption: z.string(), image_url: z.string() }),
+  z.object({
+    reserved: z.literal(true), id: z.string().uuid(), caption: z.string(),
+    image_url: z.string(), image_urls: workspaceCarouselUrlsSchema.nullable().optional(),
+  }),
   z.object({ reserved: z.literal(false), status: workspacePublicationStatusSchema }),
 ]);
 const providerIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
@@ -61,13 +67,16 @@ export async function submitWorkspacePublication(input: {
   if (!data) throw new WorkspacePublicationError(409, "This draft or Zernio connection is no longer available.");
   const reservation = reservationSchema.parse(data);
   if (!reservation.reserved) return reservation.status;
+  if (!workspacePostHasMatchingCover(reservation)) {
+    throw new WorkspacePublicationError(503, "The reserved carousel cover does not match its first slide.");
+  }
 
   let status: WorkspacePublicationStatus = "unknown";
   let providerPostId: string | null = null;
   try {
     const reply = await createZernioPost(connection.key, {
       content: reservation.caption,
-      mediaItems: [{ type: "image", url: reservation.image_url }],
+      mediaItems: (reservation.image_urls ?? [reservation.image_url]).map(url => ({ type: "image", url })),
       platforms,
       publishNow: true,
     }, reservation.id);

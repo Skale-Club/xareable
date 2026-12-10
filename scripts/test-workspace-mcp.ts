@@ -33,7 +33,9 @@ await db.exec(`
   grant select, update on public.workspaces, public.workspace_members to service_role;
 `);
 for (const migration of ["20261209005000_workspace_posts.sql", "20261209006000_workspace_post_trash.sql",
-  "20261209009000_workspace_publications.sql", "20261210000000_workspace_mcp.sql"]) {
+  "20261209009000_workspace_publications.sql", "20261209011000_workspace_autopilot.sql",
+  "20261210000000_workspace_mcp.sql", "20261210001000_workspace_carousels.sql",
+  "20261210002000_workspace_mcp_carousels.sql"]) {
   await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), "utf8"));
 }
 await db.query("insert into auth.users(id) values ($1),($2)", [owner, viewer]);
@@ -45,7 +47,7 @@ await db.query("insert into workspace_posts (id,workspace_id,created_by,caption)
 // statements. The test runs the migration and every permission/token RPC as
 // service_role, while Supabase Auth and object storage use local fixtures.
 const allowedTables = new Set(["mcp_clients", "mcp_authorizations", "mcp_connections", "workspace_members"]);
-const rpcFunctions = new Set(["mcp_decide_authorization", "mcp_exchange_token", "mcp_connection_actor", "mcp_list_posts", "mcp_save_draft"]);
+const rpcFunctions = new Set(["mcp_decide_authorization", "mcp_exchange_token", "mcp_connection_actor", "mcp_list_posts_v2", "mcp_save_draft_v2"]);
 const identifier = (value: string) => {
   assert.match(value, /^[a-z_]+$/);
   return value;
@@ -65,7 +67,7 @@ const sqlFetch: typeof fetch = async (input, init) => {
     if (url.pathname.includes("/rpc/")) {
       assert(rpcFunctions.has(path), path);
       const args = Object.entries(payload).map(([key, value]) => `${identifier(key)} => ${param(value)}`).join(",");
-      const scalar = ["mcp_decide_authorization", "mcp_exchange_token", "mcp_save_draft"].includes(path);
+      const scalar = ["mcp_decide_authorization", "mcp_exchange_token", "mcp_save_draft_v2"].includes(path);
       const response = await run(scalar ? `select ${path}(${args}) as value` : `select * from ${path}(${args})`);
       return Response.json(scalar ? response.rows[0]?.value : response.rows);
     }
@@ -214,8 +216,23 @@ try {
   assert.equal(structured(await oauthClient.callTool({ name: "save_draft", arguments: draft })).id, draft.id);
   assert.equal(structured(await oauthClient.callTool({ name: "save_draft", arguments: draft })).id, draft.id);
   assert.equal((await oauthClient.callTool({ name: "save_draft", arguments: { ...draft, id: differentPost, action: "update" } })).isError, true);
-  const posts = structured(await oauthClient.callTool({ name: "list_posts" })).posts as { id: string }[];
-  assert.deepEqual(posts.map(post => post.id), [draft.id]);
+  const slides = Array.from({ length: 6 }, (_, index) => `https://cdn.example.test/slide-${index + 1}.png`);
+  const carousel = { id: randomUUID(), action: "create", caption: "Company carousel", image_url: slides[0], image_urls: slides };
+  const saveDraft = (args: Record<string, unknown>) => oauthClient.callTool({ name: "save_draft", arguments: args });
+  assert.equal((await saveDraft({ ...carousel, image_url: slides[1] })).isError, true);
+  assert.deepEqual(structured(await saveDraft(carousel)).image_urls, slides);
+  assert.deepEqual(structured(await saveDraft(carousel)).image_urls, slides);
+  assert.equal((await saveDraft({ ...carousel, image_urls: [slides[0], ...slides.slice(1).reverse()] })).isError, true);
+  const edit = { id: carousel.id, action: "update", caption: "Revised carousel", image_url: slides[0] };
+  assert.deepEqual(structured(await saveDraft(edit)).image_urls, slides);
+  assert.equal((await saveDraft({ ...edit, image_url: slides[1] })).isError, true);
+  const posts = structured(await oauthClient.callTool({ name: "list_posts" })).posts as {
+    id: string; image_urls: string[] | null;
+  }[];
+  assert.deepEqual(new Set(posts.map(post => post.id)), new Set([draft.id, carousel.id]));
+  assert.deepEqual(posts.find(post => post.id === carousel.id)?.image_urls, slides);
+  assert.equal(posts.find(post => post.id === draft.id)?.image_urls, null);
+  assert.equal(structured(await saveDraft({ ...edit, image_urls: null })).image_urls, null);
   await oauthClient.close();
 
   const refresh = { grant_type: "refresh_token", client_id: grant.client_id, refresh_token: token.refresh_token };
@@ -270,7 +287,11 @@ try {
     await tx.exec("set local role authenticated");
     await tx.query("select * from public.mcp_connections");
   }), /permission denied/);
-  console.log("Workspace MCP: OAuth discovery, Claude DCR, Codex metadata, PKCE, refresh/replay, Hermes key, workspace isolation, artwork and draft retry passed.");
+  await assert.rejects(db.transaction(async tx => {
+    await tx.exec("set local role authenticated");
+    await tx.query("select * from public.mcp_list_posts_v2('hash', 'resource', null, null)");
+  }), /permission denied/);
+  console.log("Workspace MCP: OAuth discovery, Claude DCR, Codex metadata, PKCE, refresh/replay, Hermes key, workspace isolation, artwork, draft retry and carousel edits passed.");
 } finally {
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   await db.close();

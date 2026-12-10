@@ -55,6 +55,16 @@ function validateImageUrl(value) {
   return value;
 }
 
+function validateCarouselUrls(imageUrl, imageUrls) {
+  if (imageUrls === undefined || imageUrls === null) return imageUrls;
+  if (!Array.isArray(imageUrls) || imageUrls.length < 2 || imageUrls.length > 10
+      || new Set(imageUrls).size !== imageUrls.length) {
+    throw new WorkspaceApiError('Provide between 2 and 10 distinct carousel image URLs in slide order.');
+  }
+  if (imageUrls[0] !== imageUrl) throw new WorkspaceApiError('Use the first carousel slide as the cover image.');
+  return imageUrls.map(validateImageUrl);
+}
+
 function encodePage(page) {
   return Buffer.from(String(page)).toString('base64url');
 }
@@ -74,10 +84,13 @@ function postFromResponse(post) {
   }
   const status = post.publication_status ?? null;
   if (status !== null && !PUBLICATION_STATES.has(status)) throw invalidResponse();
+  const imageUrl = post.image_url === null ? null : validateImageUrl(post.image_url);
+  const imageUrls = validateCarouselUrls(imageUrl, post.image_urls);
   return {
     id: post.id,
     caption: post.caption,
-    image_url: post.image_url === null ? null : validateImageUrl(post.image_url),
+    image_url: imageUrl,
+    ...(imageUrls === undefined ? {} : { image_urls: imageUrls }),
     created_at: post.created_at,
     publication_status: status,
   };
@@ -98,7 +111,7 @@ function responseError(status, operation) {
 
 function operationFailure(operation) {
   if (operation === 'create the draft' || operation === 'update the draft') {
-    return `The request to ${operation} did not return a confirmed result. Check the post list before retrying with the same draft ID and image URL.`;
+    return `The request to ${operation} did not return a confirmed result. Check the post list before retrying with the same draft ID and image URLs.`;
   }
   return `Xareable could not ${operation}. Check the connection and try again.`;
 }
@@ -217,12 +230,16 @@ export function createWorkspaceClient({
     return publicUrl;
   }
 
-  async function saveDraft(method, { id, caption, imageUrl }) {
+  async function saveDraft(method, { id, caption, imageUrl, imageUrls }) {
     if (typeof id !== 'string' || !UUID.test(id)) throw new WorkspaceApiError('Supply a valid draft UUID.');
     if (typeof caption !== 'string' || !caption.trim() || caption.trim().length > 2200) {
       throw new WorkspaceApiError('The draft caption must contain 1 to 2200 characters.');
     }
-    const draft = { caption: caption.trim(), image_url: imageUrl === null ? null : validateImageUrl(imageUrl) };
+    const draft = {
+      caption: caption.trim(),
+      image_url: imageUrl === null ? null : validateImageUrl(imageUrl),
+      ...(imageUrls === undefined ? {} : { image_urls: validateCarouselUrls(imageUrl, imageUrls) }),
+    };
     const workspace = await getWorkspace();
     const path = `/api/workspaces/${workspace.id}/posts`;
     const create = method === 'POST';
@@ -230,14 +247,18 @@ export function createWorkspaceClient({
       method, body: create ? { id, ...draft } : draft,
     }));
     if (post.id.toLowerCase() !== id.toLowerCase()) throw invalidResponse();
-    return { id: post.id, caption: post.caption, image_url: post.image_url, created_at: post.created_at };
+    if (imageUrls !== undefined && JSON.stringify(post.image_urls) !== JSON.stringify(draft.image_urls)) {
+      throw new WorkspaceApiError('Xareable did not confirm the requested carousel media. Check the draft before retrying.');
+    }
+    const { publication_status, ...saved } = post;
+    return saved;
   }
 
   return {
     getWorkspace,
     listPosts,
     uploadImage,
-    createDraft: ({ id, caption, imageUrl = null }) => saveDraft('POST', { id, caption, imageUrl }),
+    createDraft: ({ id, caption, imageUrl = null, imageUrls }) => saveDraft('POST', { id, caption, imageUrl, imageUrls }),
     updateDraft: input => saveDraft('PUT', input),
   };
 }

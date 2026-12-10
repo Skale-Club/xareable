@@ -3,7 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import sharp from "sharp";
 import { z } from "zod";
-import { createWorkspacePostSchema, WORKSPACE_POST_PAGE_SIZE } from "../../shared/workspace-posts.js";
+import { createWorkspacePostSchema, workspacePostHasMatchingCover, WORKSPACE_POST_PAGE_SIZE } from "../../shared/workspace-posts.js";
 import { IMMUTABLE_CACHE_CONTROL, presignPut, putObject } from "./r2.js";
 import { DEFAULT_MAX_UPLOAD_BYTES, validateBase64Upload } from "./upload-validation.js";
 
@@ -59,7 +59,7 @@ export function buildWorkspaceMcp(db: SupabaseClient, actor: McpActor, hash: str
   }, () => result({ id: actor.workspace_id, name: actor.name, slug: actor.slug, role: actor.role, can_write: actor.can_write }));
 
   server.registerTool("list_posts", {
-    description: "List active posts and drafts, newest first. Pass next_cursor unchanged to read more. A null publication status means there is no publication receipt.",
+    description: "List active posts and drafts, newest first. Carousel image_urls are in slide order. Pass next_cursor unchanged to read more. A null publication status means there is no publication receipt.",
     inputSchema: { cursor: z.string().max(256).optional() }, annotations: readOnly,
   }, async ({ cursor }) => {
     let before: z.infer<typeof cursorSchema> | undefined;
@@ -70,7 +70,7 @@ export function buildWorkspaceMcp(db: SupabaseClient, actor: McpActor, hash: str
         return failure("Invalid cursor. Use the next_cursor returned by list_posts.");
       }
     }
-    const { data, error } = await db.rpc("mcp_list_posts", { ...auth, p_before: before?.created_at ?? null, p_before_id: before?.id ?? null });
+    const { data, error } = await db.rpc("mcp_list_posts_v2", { ...auth, p_before: before?.created_at ?? null, p_before_id: before?.id ?? null });
     if (error) return failure("Posts are temporarily unavailable.");
     const rows = data ?? [];
     const posts = rows.slice(0, WORKSPACE_POST_PAGE_SIZE);
@@ -84,14 +84,23 @@ export function buildWorkspaceMcp(db: SupabaseClient, actor: McpActor, hash: str
   if (!actor.can_write) return server;
 
   server.registerTool("save_draft", {
-    description: "Create or update a company draft without scheduling or publishing. Reuse the draft UUID and exact content when retrying a create.",
+    description: "Create or update a company draft without scheduling or publishing. For a carousel, pass 2 to 10 uploaded image URLs in image_urls in slide order, with the first URL as image_url. On an update, omit image_urls to keep the current carousel or pass null to clear it. Reuse the draft UUID and exact content when retrying a create.",
     inputSchema: createWorkspacePostSchema.extend({ action: z.enum(["create", "update"]) }).shape,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-  }, async ({ id, action, caption, image_url }) => {
-    const { data, error } = await db.rpc("mcp_save_draft", {
+  }, async ({ id, action, caption, image_url, image_urls }) => {
+    if (!workspacePostHasMatchingCover({ image_url, image_urls })) {
+      return failure("Use the first carousel slide as the cover image.");
+    }
+    const { data, error } = await db.rpc("mcp_save_draft_v2", {
       ...auth, p_id: id, p_action: action, p_caption: caption, p_image_url: image_url,
+      p_image_urls: image_urls ?? null, p_set_image_urls: image_urls !== undefined,
     });
-    if (error?.code === "23514") return failure("This draft is locked for review or publication.");
+    if (error?.code === "23514") {
+      if (error.message.includes("workspace_posts_carousel_media_check")) {
+        return failure("Keep the first carousel slide as the cover, replace the slide list, or clear the carousel.");
+      }
+      return failure("This draft is locked for review or publication.");
+    }
     if (error || !data) return failure("The draft could not be saved.");
     if (data.error === "not_found") return failure("Draft not found in this workspace.");
     if (data.error === "conflict") return failure("This draft identifier is already in use.");

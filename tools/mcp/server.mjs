@@ -15,6 +15,7 @@ const artworkTypes = {
 };
 const imageName = /^[a-z\d][a-z\d ._-]{0,199}\.(png|jpe?g|webp)$/i;
 const pngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const imageUrlSchema = z.string().url().startsWith("https://").max(2048);
 
 class ArtworkError extends Error {}
 
@@ -95,7 +96,7 @@ export function createXareableServer({
   }, result(() => workspace.getWorkspace()));
 
   server.registerTool("list_posts", {
-    description: "List active posts and drafts in the configured workspace, newest first. A null publication status means there is no publication receipt. Pass next_cursor back unchanged to read more.",
+    description: "List active posts and drafts in the configured workspace, newest first. Carousel image_urls are in slide order. A null publication status means there is no publication receipt. Pass next_cursor back unchanged to read more.",
     inputSchema: { cursor: z.string().max(80).optional().describe("An opaque next_cursor from the preceding page.") },
     annotations: { readOnlyHint: true, openWorldHint: true },
   }, result(({ cursor }) => workspace.listPosts(cursor)));
@@ -109,16 +110,18 @@ export function createXareableServer({
   })));
 
   server.registerTool("save_draft", {
-    description: "Create or update a company draft without scheduling or publishing it. Choose create with one new UUID, and reuse the same UUID, caption and uploaded image URL on retries. Choose update with the existing draft UUID and its final caption and image URL; use null to save without an image.",
+    description: "Create or update a company draft without scheduling or publishing it. For a carousel, provide 2 to 10 uploaded URLs in slide order and use the first as the cover. Reuse the same UUID and exact content when retrying a create.",
     inputSchema: {
       action: z.enum(["create", "update"]).describe("Create a new draft or update an existing draft."),
       id: z.string().uuid().describe("Stable draft UUID. For an update, use the ID returned by list_posts."),
       caption: z.string().trim().min(1).max(2200).describe("Final caption for this draft, up to 2200 characters."),
-      image_url: z.string().url().startsWith("https://").max(2048).nullable().describe("Image URL from upload_artwork or the existing draft; null for a text-only draft."),
+      image_url: imageUrlSchema.nullable().describe("Single image or first carousel slide from upload_artwork. Use null for a text-only draft."),
+      image_urls: z.array(imageUrlSchema).min(2).max(10).nullable().optional()
+        .describe("Carousel image URLs in slide order. Omit on update to preserve the current carousel, or pass null to clear it."),
     },
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
-  }, result(({ action, id, caption, image_url }) => {
-    const draft = { id, caption, imageUrl: image_url };
+  }, result(({ action, id, caption, image_url, image_urls }) => {
+    const draft = { id, caption, imageUrl: image_url, imageUrls: image_urls };
     return action === "create" ? workspace.createDraft(draft) : workspace.updateDraft(draft);
   }));
   return server;

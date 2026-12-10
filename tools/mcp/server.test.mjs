@@ -10,6 +10,7 @@ import { StdioClientTransport, getDefaultEnvironment } from "@modelcontextprotoc
 
 const workspaceId = "b6e73872-c8fe-4af5-a6c4-a425bd405611";
 const postId = "24be3690-4161-4686-99da-3fb0895969a1";
+const carouselId = "6c73708d-02ce-412a-a263-310a9cab69ac";
 const imageUrl = "https://cdn.xareable.com/test-art.png";
 const token = "simulated-workspace-member";
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lF8AAAAASUVORK5CYII=", "base64");
@@ -103,7 +104,8 @@ test("MCP lists, uploads, saves, and verifies posts using only the company API",
       if (pathname === postsPath && request.method === "POST") {
         const draft = JSON.parse(await bodyBytes(request));
         const existing = posts.get(draft.id);
-        if (existing && (existing.caption !== draft.caption || existing.image_url !== draft.image_url)) {
+        if (existing && (existing.caption !== draft.caption || existing.image_url !== draft.image_url
+          || JSON.stringify(existing.image_urls ?? null) !== JSON.stringify(draft.image_urls ?? null))) {
           reply(409, { message: "Private diagnostics must never appear." });
           return;
         }
@@ -112,11 +114,13 @@ test("MCP lists, uploads, saves, and verifies posts using only the company API",
         reply(existing ? 200 : 201, post);
         return;
       }
-      if (pathname === postsPath + "/" + postId && request.method === "PUT") {
+      if (pathname.startsWith(postsPath + "/") && request.method === "PUT") {
+        const id = pathname.split("/").at(-1);
+        assert.ok(posts.has(id));
         const draft = JSON.parse(await bodyBytes(request));
-        const post = { ...posts.get(postId), ...draft };
+        const post = { ...posts.get(id), ...draft };
         updates++;
-        posts.set(postId, post);
+        posts.set(id, post);
         reply(200, post);
         return;
       }
@@ -182,6 +186,19 @@ test("MCP lists, uploads, saves, and verifies posts using only the company API",
   assert.equal(readback.caption, "Legenda revisada.");
   assert.equal(readback.image_url, imageUrl);
   assert.equal(readback.publication_status, null);
+
+  const slides = [imageUrl, ...Array.from({ length: 5 }, (_, index) => `https://cdn.xareable.com/slide-${index + 2}.png`)];
+  const carousel = { ...draft, id: carouselId, image_urls: slides };
+  await call("save_draft", { ...carousel, image_url: slides[1] }, /first carousel slide/i);
+  await call("save_draft", { ...carousel, image_urls: [slides[0], slides[0]] }, /distinct carousel image URLs/i);
+  assert.deepEqual((await call("save_draft", carousel)).image_urls, slides);
+  assert.deepEqual((await call("save_draft", carousel)).image_urls, slides);
+  await call("save_draft", { ...carousel, image_urls: [slides[0], ...slides.slice(1).reverse()] }, /check for an existing ID/i);
+  const edit = { ...draft, id: carouselId, action: "update", caption: "Carousel edit." };
+  assert.deepEqual((await call("save_draft", edit)).image_urls, slides);
+  const list = (await call("list_posts", {})).posts;
+  assert.deepEqual(list.find(({ id }) => id === carouselId).image_urls, slides);
+  assert.equal((await call("save_draft", { ...edit, image_urls: null })).image_urls, null);
 
   mode = "wrong-destination";
   await call("upload_artwork", { filename: "test.png" }, /unexpected response/);

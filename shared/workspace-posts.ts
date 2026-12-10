@@ -1,12 +1,21 @@
 import { z } from "zod";
 
 export const WORKSPACE_POST_PAGE_SIZE = 12;
+export const WORKSPACE_CAROUSEL_MAX_SLIDES = 10;
+export const workspacePostImageUrlSchema = z.string().max(2048).url().startsWith("https://");
+export const workspaceCarouselUrlsSchema = z.array(workspacePostImageUrlSchema).min(2).max(WORKSPACE_CAROUSEL_MAX_SLIDES)
+  .refine(urls => new Set(urls).size === urls.length, "Carousel slides must be distinct.");
 
 export const workspacePostDraftSchema = z.object({
   caption: z.string().trim().min(1).max(2200),
-  image_url: z.string().max(2048).url().startsWith("https://").nullable(),
+  image_url: workspacePostImageUrlSchema.nullable(),
+  image_urls: workspaceCarouselUrlsSchema.nullable().optional(),
 }).strict();
 export type WorkspacePostDraft = z.infer<typeof workspacePostDraftSchema>;
+
+export function workspacePostHasMatchingCover({ image_url, image_urls }: Pick<WorkspacePostDraft, "image_url" | "image_urls">) {
+  return image_urls == null || image_url === image_urls[0];
+}
 
 export const workspacePublicationStatusSchema = z.enum(["sending", "submitted", "published", "partial", "failed", "unknown"]);
 export type WorkspacePublicationStatus = z.infer<typeof workspacePublicationStatusSchema>;
