@@ -40,6 +40,8 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
       await workspaceRequest(accessToken, "GET", `${url}?page=${page}&view=${trash ? "trash" : "active"}`, { signal }),
     ),
     enabled: Boolean(accessToken),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     gcTime: 0,
   });
   const save = useMutation({

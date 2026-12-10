@@ -46,6 +46,9 @@ let created = false;
 let saves = 0;
 let companyDraft = null;
 let companyDraftTrashed = false;
+let companyRole = "owner";
+let companyAvailable = true;
+let legacyWorkspaceRequests = 0;
 const personalPostId = "07e7fc3f-5c0b-4362-8fc3-2972d24b944b";
 let settings = { name: "SimulaGol", language: "pt", timezone: company.timezone, website_url: "",
   company_type: "", brand_colors: [], style_description: "" };
@@ -115,7 +118,7 @@ try {
       return route.fulfill({ status: 201, json: { workspace: company, created: true, ownerStatus: "added" } });
     }
     if (url.pathname === "/api/workspaces") {
-      return json({ workspaces: created ? [personal, company] : [personal],
+      return json({ workspaces: created && companyAvailable ? [personal, { ...company, role: companyRole }] : [personal],
         schemaReady: true, isPlatformAdmin: true, canCreateCompany: true });
     }
     if (url.pathname === "/api/admin/workspaces") {
@@ -153,6 +156,7 @@ try {
       }
       return json(settings);
     }
+    if (url.pathname === "/api/trash" || url.pathname.startsWith("/api/autopost/")) legacyWorkspaceRequests++;
     if (url.pathname.startsWith("/api/")) return json({});
     return route.continue();
   });
@@ -216,6 +220,7 @@ try {
   await page.getByText("This workspace's trash is empty.").waitFor();
   await page.getByTestId("nav-posts").click();
   await page.getByText("SimulaGol updated draft", { exact: true }).waitFor();
+  assert.equal(legacyWorkspaceRequests, 0);
 
   await page.getByTestId("nav-settings").click();
   await page.waitForURL("**/settings");
@@ -227,6 +232,36 @@ try {
   ]);
   assert.equal(saves, 1);
 
+  await page.goto(origin + "/workspace-settings");
+  await page.waitForURL("**/settings");
+  await page.getByTestId("workspace-settings-page").waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const mobileMenu = page.locator('[data-sidebar="sidebar"][data-mobile="true"]');
+  await page.getByTestId("button-sidebar-toggle").click();
+  await mobileMenu.waitFor();
+  await page.getByTestId("nav-trash").click();
+  await page.getByTestId("workspace-trash-page").waitFor();
+  await mobileMenu.waitFor({ state: "hidden" });
+  await page.getByTestId("button-sidebar-toggle").click();
+  await mobileMenu.waitFor();
+  await page.getByTestId("nav-new-draft").click();
+  await mobileMenu.waitFor({ state: "hidden" });
+  const newDraftDialog = page.getByRole("dialog", { name: "New draft" });
+  await newDraftDialog.getByLabel("Caption", { exact: true }).fill("Mobile draft");
+  await newDraftDialog.getByRole("button", { name: "Cancel" }).click();
+  await newDraftDialog.waitFor({ state: "hidden" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  companyRole = "viewer";
+  await page.goto(origin + "/trash");
+  await page.getByTestId("workspace-trash-page").waitFor();
+  assert.equal(await page.getByTestId("nav-new-draft").count(), 0);
+  await page.getByTestId("nav-posts").click();
+  await page.getByRole("button", { name: "View draft" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Move to trash" }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Edit draft" }).count(), 0);
+  companyRole = "owner";
+
   await page.goto(origin + "/settings");
   await page.locator("#workspace-settings-website").waitFor();
   assert.equal(await page.locator("#workspace-settings-website").inputValue(), "https://simulagol.example.invalid");
@@ -234,13 +269,25 @@ try {
   await page.waitForURL("**/dashboard");
   await page.getByText("SimulaGol updated draft", { exact: true }).waitFor();
   assert.equal(await page.getByTestId("platform-companies").count(), 0);
+  assert.equal(legacyWorkspaceRequests, 0);
+  companyAvailable = false;
+  await page.goto(origin + "/trash");
+  await page.getByRole("alert").filter({ hasText: "Could not load workspaces." }).waitFor();
+  assert.equal(await page.getByTestId("card-post-" + personalPostId).count(), 0);
+  assert.equal(legacyWorkspaceRequests, 0);
+  companyAvailable = true;
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByTestId("workspace-trash-page").waitFor();
   await page.getByRole("button", { name: `Switch company: ${company.name}` }).getByText(company.name).click();
   await page.getByTestId("switch-workspace-personal-test").click();
   await page.getByTestId("card-post-" + personalPostId).waitFor();
   assert.equal(await page.getByText("SimulaGol updated draft", { exact: true }).count(), 0);
   assert.equal(await page.getByTestId("workspace-settings-page").count(), 0);
-  console.log("PASS browser: separate admin directory, scoped sidebar, draft from Autopilot, trash and restore, and isolated posts and settings");
+  console.log("PASS browser: admin directory, desktop and mobile sidebar, draft flow, trash and restore, viewer permissions, and workspace recovery without mixing data");
 } finally {
   await browser?.close();
-  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  await new Promise((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+    server.closeAllConnections();
+  });
 }

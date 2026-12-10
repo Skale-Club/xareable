@@ -110,6 +110,8 @@ function AdminBillingRedirect() {
 }
 
 function getPrivatePageTitle(pathname: string, appName: string) {
+  if (pathname === "/trash") return buildPageTitle("Trash", appName);
+  if (pathname === "/autopilot") return buildPageTitle("Autopilot", appName);
   if (pathname.startsWith("/settings") || pathname === "/workspace-settings") {
     return buildPageTitle("Settings", appName);
   }
@@ -322,7 +324,10 @@ function AppContent() {
     );
   }
 
-  if (company && !["/dashboard", "/trash", "/autopilot", "/settings", "/workspace-settings"].includes(location)) {
+  if (company && location === "/workspace-settings") {
+    return <Redirect to="/settings" replace />;
+  }
+  if (company && !["/dashboard", "/trash", "/autopilot", "/settings"].includes(location)) {
     return <Redirect to="/dashboard" replace />;
   }
   if (brand && location === "/workspaces") {
@@ -364,7 +369,7 @@ function AppContent() {
             </header>
             <main className="flex-1 overflow-hidden flex flex-col">
               <Suspense fallback={<ContentSuspenseFallback />}>
-                {company && (location === "/workspace-settings" || location === "/settings") ? (
+                {company && location === "/settings" ? (
                   <WorkspaceSettingsPage key={company.id} workspace={company} />
                 ) : company && location === "/autopilot" ? (
                   <div className="flex-1 overflow-auto" data-testid="workspace-autopilot-page">

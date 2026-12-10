@@ -4,7 +4,7 @@ One Xareable login can belong to multiple companies. The company picker lists th
 
 Selecting a workspace opens its posts. The existing personal workspace retains its original content and settings. A company has its own draft posts and general and brand settings. Members can view its drafts, and owners, managers, and creators can create and edit them. Company settings are editable by owners and managers. Company AI generation and social publishing require separate integrations.
 
-The company sidebar offers New draft, Posts, Autopilot, Trash, and Settings. Members with draft editing permission can open the editor from the sidebar, move drafts to Trash, and restore them. The company Autopilot page shows its availability independently of the personal workspace.
+The company sidebar offers New draft, Posts, Autopilot, Trash, and Settings. Members with draft editing permission can open the editor from the sidebar, move drafts to Trash, and restore them. The mobile sidebar closes on navigation. If the selected workspace cannot be loaded, the page offers a retry or an explicit return to the personal workspace. The company Autopilot page shows its availability independently of the personal workspace.
 
 ## Create or verify SimulaGol
 
@@ -12,7 +12,7 @@ Use **Add or manage companies** in the workspace selector to open the platform a
 
 ## Validate the migration
 
-Run `npm test` and `npm run check -- --incremental false`. Point `XAREABLE_PGLITE_MODULE` at an installed copy of `@electric-sql/pglite`, then run `node scripts/test-workspace-provisioning.mjs`. It verifies ownership, provisioning retries and conflicts, settings isolation, last-owner protection, and company post visibility and write permissions.
+Run `npm test` and `npm run check -- --incremental false`. CI runs both, including tests for direct navigation, active and trashed posts, forbidden cross-workspace access, and view-only permissions. Point `XAREABLE_PGLITE_MODULE` at an installed copy of `@electric-sql/pglite`, then run `node scripts/test-workspace-provisioning.mjs`. It verifies ownership, provisioning retries and conflicts, settings isolation, last-owner protection, and company post visibility and write permissions.
 
 Apply the four migrations in this order in one transaction and record their versions in the migration ledger. The early historical migrations previously existed only in an unreleased branch. Applying them together with the provisioning hardening avoids exposing the intermediate policy state.
 

@@ -16,6 +16,7 @@ import {
   SidebarMenuItem,
   SidebarFooter,
   SidebarHeader,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import {
@@ -59,7 +60,7 @@ const adminNavItems = [
   { title: "Integrations", url: "/admin/integrations", icon: Link2, page: "integrations" },
 ];
 
-function NewPostButton({ workspaceDraft = false }: { workspaceDraft?: boolean }) {
+function NewPostButton({ workspaceDraft = false, onNavigate }: { workspaceDraft?: boolean; onNavigate: () => void }) {
   const { openCreator, isOpen } = usePostCreator();
   const [, navigate] = useLocation();
   const { t } = useTranslation();
@@ -68,6 +69,7 @@ function NewPostButton({ workspaceDraft = false }: { workspaceDraft?: boolean })
       <SidebarMenuButton
         isActive={isOpen}
         onClick={() => {
+          onNavigate();
           if (workspaceDraft) navigate("/dashboard");
           openCreator();
         }}
@@ -83,6 +85,7 @@ function NewPostButton({ workspaceDraft = false }: { workspaceDraft?: boolean })
 
 export function AppSidebar() {
   const [location, setLocation] = useLocation();
+  const { isMobile, setOpenMobile } = useSidebar();
   const appName = useAppName();
   const { user, profile, brand: personalBrand, signOut } = useAuth();
   const { activeWorkspace, workspaces, schemaReady, isPlatformAdmin, selectWorkspace } = useWorkspace();
@@ -98,8 +101,12 @@ export function AppSidebar() {
   const isAdmin = profile?.is_admin;
   const isAffiliate = profile?.is_affiliate;
   const showSwitcher = Boolean(isAdmin || isPlatformAdmin) || workspaces.some((workspace) => workspace.kind === "company");
+  const closeMobileMenu = () => {
+    if (isMobile) setOpenMobile(false);
+  };
   const switchToWorkspace = (workspaceId: string | null) => {
     if (!selectWorkspace(workspaceId)) return;
+    closeMobileMenu();
     setAdminMode(false);
     setLocation("/dashboard");
   };
@@ -199,6 +206,7 @@ export function AppSidebar() {
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => {
+                    closeMobileMenu();
                     setAdminMode(true);
                     setLocation("/admin/workspaces");
                   }} data-testid="switch-all-workspaces">
@@ -212,6 +220,7 @@ export function AppSidebar() {
                   <DropdownMenuLabel>{t("Mode")}</DropdownMenuLabel>
                   <DropdownMenuItem
                     onClick={() => {
+                      closeMobileMenu();
                       setAdminMode(false);
                       setLocation("/dashboard");
                     }}
@@ -222,6 +231,7 @@ export function AppSidebar() {
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => {
+                      closeMobileMenu();
                       setAdminMode(true);
                       setLocation("/admin/dashboard");
                     }}
@@ -236,7 +246,7 @@ export function AppSidebar() {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Link href="/dashboard" className="min-w-0" data-testid="link-home">
+          <Link href="/dashboard" onClick={closeMobileMenu} className="min-w-0" data-testid="link-home">
             {sidebarIdentity}
           </Link>
         )}
@@ -250,12 +260,12 @@ export function AppSidebar() {
               <SidebarGroupLabel>{t("Navigation")}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {!company && brand && <NewPostButton />}
-                  {company && roleCan(company.role, "create_content") && <NewPostButton workspaceDraft />}
+                  {!company && brand && <NewPostButton onNavigate={closeMobileMenu} />}
+                  {company && roleCan(company.role, "create_content") && <NewPostButton workspaceDraft onNavigate={closeMobileMenu} />}
                   {visibleUserNavItems.map((item) => (
                     <SidebarMenuItem key={item.title}>
                       <SidebarMenuButton asChild isActive={location === item.url}>
-                        <Link href={item.url} data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, "-")}`}>
+                        <Link href={item.url} onClick={closeMobileMenu} data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, "-")}`}>
                           <item.icon />
                           <span>{t(item.title)}</span>
                         </Link>
@@ -338,6 +348,7 @@ export function AppSidebar() {
                     >
                       <Link
                         href={item.url}
+                        onClick={closeMobileMenu}
                         data-testid={`nav-admin-${item.title.toLowerCase().replace(/\s/g, "-")}`}
                       >
                         <item.icon />

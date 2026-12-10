@@ -101,16 +101,6 @@ function WorkspaceSession({ userId, accessToken, children }: {
   const activeWorkspace = selectedWorkspace ?? personal;
 
   useEffect(() => {
-    if (!selection || selectedWorkspace || !data?.schemaReady || !isFetchedAfterMount || isError) return;
-    setSelection(null);
-    try {
-      window.localStorage.removeItem(`${ACTIVE_WORKSPACE_KEY}:${userId}`);
-    } catch {
-      // The invalid workspace is already cleared from the current session.
-    }
-  }, [data?.schemaReady, isError, isFetchedAfterMount, selectedWorkspace, selection, userId]);
-
-  useEffect(() => {
     if (!accessToken || !userId) return;
     const controller = new AbortController();
     void workspaceRequest<{ accepted?: number }>(accessToken, "POST", "/api/workspaces/accept-invites", {
@@ -142,7 +132,7 @@ function WorkspaceSession({ userId, accessToken, children }: {
       activeWorkspace,
       workspaces,
       loading: Boolean(userId) && (isPending || Boolean(selection && !isFetchedAfterMount && !isError)),
-      loadFailed: Boolean(selection) && !data && isError,
+      loadFailed: Boolean(selection) && !selectedWorkspace && (isError || isFetchedAfterMount),
       schemaReady: data?.schemaReady ?? false,
       isPlatformAdmin: data?.isPlatformAdmin === true,
       canCreateCompany: data?.canCreateCompany === true,
