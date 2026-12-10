@@ -1,0 +1,129 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { PGlite } = require(process.env.XAREABLE_PGLITE_MODULE || "@electric-sql/pglite");
+
+const admin = "024e6d3c-7a43-4a46-b5d7-67dc053a4ba7";
+const other = "aece0569-90bd-419d-b8d6-f440122a67f5";
+const viewer = "c415ab93-d7c9-47d3-b77a-700f49db7ff9";
+const unconfirmed = "fb4d5fd8-86d8-4795-9c92-fc7d99382992";
+const adminEmail = "studio-admin@example.invalid";
+const otherEmail = "other-owner@example.invalid";
+const db = new PGlite();
+
+async function asRole(role, user, callback) {
+  assert.ok(["service_role", "authenticated", "anon"].includes(role));
+  return db.transaction(async (tx) => {
+    await tx.exec("set local role " + role);
+    if (user) await tx.query("select set_config('request.jwt.claim.sub', $1, true)", [user]);
+    return callback(tx);
+  });
+}
+
+function provision(tx, actor, owner, name, slug) {
+  return tx.query(
+    "select * from public.provision_company_workspace($1,$2,$3,$4,$5,$6)",
+    [actor, name, slug, "pt", "America/Sao_Paulo", owner],
+  );
+}
+
+function updateBrand(tx, workspaceId, actor, website) {
+  return tx.query(
+    "select public.update_company_workspace_settings($1,$2,$3,$4,$5,$6,$7,$8,$9) as settings",
+    [workspaceId, actor, "SimulaGol", "pt", "America/Sao_Paulo", website,
+      "Football management game", ["#42A14A"], "Brazilian football and matchday coverage"],
+  );
+}
+
+const isSqlError = (code) => (error) => error?.code === code;
+
+try {
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create role service_role bypassrls;
+    create schema auth;
+    grant usage on schema auth to anon, authenticated, service_role;
+    create table auth.users (id uuid primary key, email text, email_confirmed_at timestamptz);
+    create function auth.uid() returns uuid language sql stable as
+      $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    create table public.profiles (
+      id uuid primary key references auth.users on delete cascade, email text, is_admin boolean
+    );
+    create table public.brands (
+      id uuid default gen_random_uuid() primary key, user_id uuid not null references auth.users on delete cascade,
+      company_name text
+    );
+  `);
+  for (const [id, email, isAdmin, confirmed] of [
+    [admin, adminEmail, true, true],
+    [other, otherEmail, false, true],
+    [viewer, "viewer@example.invalid", false, true],
+    [unconfirmed, "unconfirmed@example.invalid", false, false],
+  ]) {
+    await db.query("insert into auth.users values ($1,$2,case when $3 then now() end)", [id, email, confirmed]);
+    await db.query("insert into public.profiles values ($1,$2,$3)", [id, email, isAdmin]);
+  }
+  await db.query("insert into public.brands (user_id, company_name) values ($1,'Existing Studio'), ($2,'B')", [admin, other]);
+
+  for (const filename of [
+    "20261115000000_workspace_foundation.sql",
+    "20261117000000_workspace_platform_admin.sql",
+    "20261209003000_workspace_provisioning.sql",
+    "20261209004000_workspace_brand_settings.sql",
+  ]) {
+    const SQL = await readFile(new URL("../supabase/migrations/" + filename, import.meta.url), "utf8");
+    await db.exec(SQL);
+  }
+
+  const legacy = await db.query("select b.company_name, w.kind, w.name, w.id from public.brands b join public.workspaces w on w.id = b.workspace_id where b.user_id=$1", [admin]);
+  assert.equal(legacy.rows[0].kind, "personal");
+  assert.equal(legacy.rows[0].name, "Existing Studio");
+
+  await assert.rejects(asRole("authenticated", other, tx => provision(tx, admin, adminEmail, "Forged", "forged")), isSqlError("42501"));
+  await assert.rejects(asRole("service_role", null, tx => provision(tx, other, adminEmail, "Forbidden", "forbidden")), isSqlError("42501"));
+  await db.query("insert into public.platform_admins (user_id,role) values ($1,'platform_member')", [viewer]);
+  await assert.rejects(asRole("service_role", null, tx => provision(tx, viewer, adminEmail, "Staff", "staff")), isSqlError("42501"));
+  await assert.rejects(asRole("service_role", null, tx => provision(tx, admin, "missing@example.invalid", "Missing", "missing")), isSqlError("P0002"));
+  await assert.rejects(asRole("service_role", null, tx => provision(tx, admin, "unconfirmed@example.invalid", "Unconfirmed", "unconfirmed")), isSqlError("P0002"));
+
+  const first = await asRole("service_role", null, tx => provision(tx, admin, adminEmail.toUpperCase(), "SimulaGol", "simulagol"));
+  const company = first.rows[0].workspace;
+  assert.equal(first.rows[0].created, true);
+  assert.equal(company.kind, "company");
+  assert.equal(company.timezone, "America/Sao_Paulo");
+  const retry = await asRole("service_role", null, tx => provision(tx, admin, adminEmail, "SimulaGol", "simulagol"));
+  assert.deepEqual(retry.rows[0], { workspace: company, created: false });
+  await assert.rejects(asRole("service_role", null, tx => provision(tx, admin, otherEmail, "Wrong Owner", "simulagol")), isSqlError("23505"));
+
+  const unrelated = await asRole("service_role", null, tx => provision(tx, admin, otherEmail, "Other Company", "other-company"));
+  const unrelatedId = unrelated.rows[0].workspace.id;
+  const mine = await asRole("authenticated", admin, tx => tx.query("select name from public.workspaces order by kind desc"));
+  assert.deepEqual(new Set(mine.rows.map(row => row.name)), new Set(["Existing Studio", "SimulaGol"]));
+  await assert.rejects(asRole("service_role", null, tx => tx.query("select public.record_platform_workspace_entry($1,$2)", [admin, unrelatedId])), isSqlError("42501"));
+
+  const changed = await asRole("service_role", null, tx => updateBrand(tx, company.id, admin, "https://simulagol.example.invalid"));
+  assert.equal(changed.rows[0].settings.company_type, "Football management game");
+  await assert.rejects(asRole("service_role", null, tx => updateBrand(tx, company.id, other, "https://other.example.invalid")), isSqlError("P0002"));
+  await assert.rejects(asRole("service_role", null, tx => updateBrand(tx, legacy.rows[0].id, admin, "https://personal.example.invalid")), isSqlError("P0002"));
+  await assert.rejects(asRole("authenticated", admin, tx => updateBrand(tx, company.id, admin, "https://direct.example.invalid")), isSqlError("42501"));
+
+  const visible = await asRole("authenticated", admin, tx => tx.query("select website_url, brand_colors from public.workspace_brand_settings"));
+  assert.deepEqual(visible.rows, [{ website_url: "https://simulagol.example.invalid", brand_colors: ["#42A14A"] }]);
+  const hidden = await asRole("authenticated", other, tx => tx.query("select * from public.workspace_brand_settings where workspace_id = $1", [company.id]));
+  assert.equal(hidden.rows.length, 0);
+  await assert.rejects(asRole("authenticated", admin, tx => tx.query("update public.workspaces set is_skale_club = true where id=$1", [company.id])), isSqlError("42501"));
+  await assert.rejects(asRole("service_role", null, tx => tx.query("delete from public.workspace_members where workspace_id=$1 and user_id=$2", [company.id, admin])), isSqlError("23514"));
+
+  await db.query("delete from auth.users where id=$1", [unconfirmed]);
+  assert.equal((await db.query("select id from auth.users where id=$1", [unconfirmed])).rows.length, 0);
+  const audit = await db.query("select count(*)::int as count from public.platform_audit_events where workspace_id=$1 and action='workspace.create'", [company.id]);
+  assert.equal(audit.rows[0].count, 1);
+  const ownBrand = await db.query("select company_name from public.brands where user_id=$1", [admin]);
+  assert.deepEqual(ownBrand.rows, [{ company_name: "Existing Studio" }]);
+  console.log("PASS workspace migrations, role and exact-owner checks, retry, two workspaces, brand isolation, last owner, and legacy account deletion");
+} finally {
+  await db.close();
+}
