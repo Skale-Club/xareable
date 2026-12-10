@@ -255,18 +255,22 @@ export async function publishPost(
     userId: string,
     req: SocialPublishRequest,
     credentials: ZernioCredentials,
+    editorialRequestId?: string,
 ): Promise<PostPublication[]> {
     const sb = createAdminSupabase();
 
     const { data: post, error: postError } = await sb
         .from("posts")
-        .select("id, user_id, content_type, image_url, caption")
+        .select("id, user_id, content_type, image_url, caption, generation_params")
         .eq("id", req.post_id)
         .eq("user_id", userId)
         .is("trashed_at", null)
         .maybeSingle();
     if (postError) throw new Error(`publishPost(${req.post_id}) [load post]: ${postError.message}`);
     if (!post) throw new NotFoundError("Post");
+    if (post.generation_params?.simulagol_editorial && !editorialRequestId) {
+        throw new ValidationError("Use the SimulaGol editorial queue to publish this post.");
+    }
 
     let slides: PublishSourceSlide[] = [];
     if (post.content_type === "carousel") {
@@ -308,7 +312,7 @@ export async function publishPost(
         instagram_options: req.instagram_options,
     });
 
-    const requestId = randomUUID();
+    const requestId = editorialRequestId ?? randomUUID();
     const response = await createZernioPost(credentials.apiKey, payload, requestId);
 
     const zernioPost = response.post;
