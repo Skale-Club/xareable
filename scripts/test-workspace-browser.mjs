@@ -41,6 +41,7 @@ const company = {
   id: "0d453aa8-f21d-4ea2-a0d4-bba42cd2ce9c", name: "SimulaGol", kind: "company",
   slug: "simulagol", language: "pt", timezone: "America/Sao_Paulo", is_skale_club: false, role: "owner",
 };
+const logoUrl = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 let created = false;
 let saves = 0;
 let settings = { name: "SimulaGol", language: "pt", timezone: company.timezone, website_url: "",
@@ -84,7 +85,7 @@ try {
         return json([{ id: user.id, email: user.email, is_admin: true, is_affiliate: false }]);
       }
       if (url.pathname === "/rest/v1/brands") {
-        return json([{ id: personal.id, user_id: user.id, company_name: personal.name, company_type: "Studio", mood: "clean" }]);
+        return json([{ id: personal.id, user_id: user.id, company_name: personal.name, company_type: "Studio", mood: "clean", logo_url: logoUrl }]);
       }
       return json([]);
     }
@@ -130,9 +131,28 @@ try {
   await page.locator("#workspace-owner").fill(user.email);
   await page.locator("#new-workspace-timezone").fill(company.timezone);
   await page.getByRole("button", { name: "Create company", exact: true }).click();
+  await page.getByRole("dialog", { name: "Create company" }).waitFor({ state: "hidden" });
   await page.getByTestId("workspace-card-simulagol").waitFor();
-  await page.getByTestId("button-workspace-switcher").click();
-  await page.getByTestId("switch-workspace-simulagol").click();
+  const switcher = page.getByRole("button", { name: `Switch company: ${personal.name}` });
+  const workspaceMenu = page.getByTestId("menu-workspace-switcher");
+  const closeWorkspaceMenu = async () => {
+    await page.getByTestId("switch-all-workspaces").click();
+    await workspaceMenu.waitFor({ state: "hidden" });
+  };
+  for (const target of [switcher.getByTestId("sidebar-brand-logo"), switcher.getByText(personal.name)]) {
+    await target.click();
+    await workspaceMenu.waitFor({ state: "visible" });
+    assert.ok(page.url().endsWith("/workspaces"));
+    await closeWorkspaceMenu();
+  }
+  const switcherBounds = await switcher.boundingBox();
+  assert.ok(switcherBounds);
+  await switcher.click({ position: { x: switcherBounds.width - 4, y: 4 } });
+  await workspaceMenu.waitFor({ state: "visible" });
+  await closeWorkspaceMenu();
+  await switcher.press("Enter");
+  await workspaceMenu.waitFor({ state: "visible" });
+  await page.getByTestId("switch-workspace-simulagol").press("Enter");
   await page.waitForURL("**/workspace-settings");
   await page.getByTestId("workspace-settings-page").waitFor();
   await page.locator("#workspace-settings-website").fill("https://simulagol.example.invalid");
@@ -147,12 +167,12 @@ try {
   await page.locator("#workspace-settings-website").waitFor();
   assert.equal(await page.locator("#workspace-settings-website").inputValue(), "https://simulagol.example.invalid");
   assert.equal(await page.getByTestId("nav-new-post").count(), 0);
-  await page.getByTestId("button-workspace-switcher").click();
+  await page.getByRole("button", { name: `Switch company: ${company.name}` }).getByText(company.name).click();
   await page.getByTestId("switch-workspace-personal-test").click();
   await page.waitForURL("**/dashboard");
   await page.getByTestId("nav-new-post").waitFor();
   assert.equal(await page.getByTestId("workspace-settings-page").count(), 0);
-  console.log("PASS browser: admin creates SimulaGol, one session switches, company settings persist, legacy pages stay behind the personal scope");
+  console.log("PASS browser: the logo, labels, and button padding open the switcher, Enter opens and selects, admins can create SimulaGol, and company settings stay isolated");
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

@@ -115,47 +115,46 @@ export function AppSidebar() {
           : adminPageSegment
       );
 
+  const workspaceName = company?.name || brand?.company_name || activeWorkspace?.name;
+  const sidebarIdentity = (
+    <span className="flex min-w-0 flex-1 items-center gap-2.5">
+      {brand?.logo_url ? (
+        <img
+          src={brand.logo_url}
+          alt={brand.company_name}
+          className="max-w-16 max-h-10 h-10 rounded-lg object-contain flex-shrink-0"
+          data-testid="sidebar-brand-logo"
+        />
+      ) : (
+        <span className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: "linear-gradient(45deg, #c4b5fd, #fbcfe8, #fed7aa)" }}>
+          <Sparkles className="w-4 h-4 text-violet-800" aria-hidden="true" />
+        </span>
+      )}
+      <span className="min-w-0">
+        <span className="block font-bold text-sm tracking-tight truncate">
+          {isAdminMode ? t("Admin Panel") : appName}
+        </span>
+        {!isAdminMode && workspaceName && (
+          <span className="block text-xs text-muted-foreground truncate">{workspaceName}</span>
+        )}
+      </span>
+    </span>
+  );
+
   return (
     <Sidebar>
-      <SidebarHeader className="p-4">
-        <div className="flex items-center gap-1">
-        <Link href={isAdminMode ? "/admin/dashboard" : home} className="min-w-0 flex-1">
-          <div className="flex items-center gap-2.5 cursor-pointer" data-testid="link-home">
-            {brand?.logo_url ? (
-              <img
-                src={brand.logo_url}
-                alt={brand.company_name}
-                className="max-w-16 max-h-10 h-10 rounded-lg object-contain flex-shrink-0"
-                data-testid="sidebar-brand-logo"
-              />
-            ) : (
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: "linear-gradient(45deg, #c4b5fd, #fbcfe8, #fed7aa)" }}>
-                <Sparkles className="w-4 h-4 text-violet-800" />
-              </div>
-            )}
-            <div className="min-w-0">
-              <div className="font-bold text-sm tracking-tight truncate">
-                {isAdminMode ? t("Admin Panel") : appName}
-              </div>
-              {!isAdminMode && (activeWorkspace || brand) && (
-                <div className="text-xs text-muted-foreground truncate">
-                  {company?.name || brand?.company_name || activeWorkspace?.name}
-                </div>
-              )}
-            </div>
-          </div>
-        </Link>
-        {showSwitcher && (
+      <SidebarHeader className={showSwitcher ? "p-2" : "p-4"}>
+        {showSwitcher ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                size="icon"
-                className="h-8 w-8 flex-shrink-0"
-                aria-label={t("Switch company")}
+                className="w-full cursor-pointer justify-start px-2 py-2 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring data-[state=open]:bg-sidebar-accent"
+                aria-label={workspaceName ? `${t("Switch company")}: ${workspaceName}` : t("Switch company")}
                 data-testid="button-workspace-switcher"
               >
-                <ChevronsUpDown className="h-4 w-4" />
+                {sidebarIdentity}
+                <ChevronsUpDown className="mr-2 h-4 w-4" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-64" data-testid="menu-workspace-switcher">
@@ -226,8 +225,11 @@ export function AppSidebar() {
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+        ) : (
+          <Link href={isAdminMode ? "/admin/dashboard" : home} className="min-w-0" data-testid="link-home">
+            {sidebarIdentity}
+          </Link>
         )}
-        </div>
       </SidebarHeader>
 
       <SidebarContent>
