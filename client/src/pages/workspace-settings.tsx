@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Plus, Users, X } from "lucide-react";
+import { Building2, ImageIcon, ImagePlus, Palette, Plus, Share2, Users, X } from "lucide-react";
+import { useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
+import { WorkspaceLogoSettings } from "@/components/workspace-logo-settings";
 import { WorkspaceMembersDialog } from "@/components/workspace-members-dialog";
+import { WorkspaceZernioSettings } from "@/components/workspace-zernio-settings";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -17,10 +21,21 @@ import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from "@shared/schema";
 import { roleCan } from "@shared/workspace-permissions";
 import { workspaceSettingsSchema, type WorkspaceSettings } from "@shared/workspace-settings";
 
+const settingsTabs = [
+  { value: "info", title: "Info", icon: Building2 },
+  { value: "colors", title: "Colors", icon: Palette },
+  { value: "logo", title: "Logo", icon: ImageIcon },
+  { value: "style", title: "Style", icon: ImagePlus },
+  { value: "social", title: "Social", icon: Share2 },
+];
+
 export default function WorkspaceSettingsPage({ workspace }: { workspace: WorkspaceSummary }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const { user, session } = useAuth();
+  const search = useSearch();
+  const [, navigate] = useLocation();
+  const tab = settingsTabs.find(item => item.value === new URLSearchParams(search).get("tab"))?.value ?? "info";
   const [draft, setDraft] = useState<WorkspaceSettings>();
   const [peopleOpen, setPeopleOpen] = useState(false);
   const userId = user?.id ?? "";
@@ -86,7 +101,26 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
             </Button>
           )}
         </header>
-        {isPending ? (
+        <Tabs value={tab} onValueChange={value => navigate(value === "info" ? "/settings" : `/settings?tab=${value}`)}>
+          <TabsList className="grid h-auto w-full grid-cols-3 sm:grid-cols-5">
+            {settingsTabs.map(item => (
+              <TabsTrigger key={item.value} value={item.value} className="gap-2">
+                <item.icon className="h-4 w-4" aria-hidden="true" />
+                {t(item.title)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          {tab === "logo" ? (
+            <TabsContent value="logo"><WorkspaceLogoSettings workspace={workspace} canEdit={canEdit} /></TabsContent>
+          ) : tab === "social" ? (
+            <TabsContent value="social">
+              {canEdit ? <WorkspaceZernioSettings workspaceId={workspace.id} /> : (
+                <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+                  {t("Workspace owners and managers can configure Zernio.")}
+                </p>
+              )}
+            </TabsContent>
+          ) : isPending ? (
           <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>
         ) : error || !settings ? (
           <div className="space-y-3">
@@ -108,6 +142,7 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
             }
             save.mutate(parsed.data);
           }}>
+            <TabsContent value="info" className="space-y-5">
             <Card>
               <CardHeader><CardTitle>{t("Company details")}</CardTitle></CardHeader>
               <CardContent className="grid gap-4 sm:grid-cols-2">
@@ -126,10 +161,31 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
               </CardContent>
             </Card>
             <Card>
-              <CardHeader><CardTitle>{t("Brand settings")}</CardTitle></CardHeader>
-              <CardContent className="space-y-5">
+              <CardHeader><CardTitle>{t("Preferences")}</CardTitle></CardHeader>
+              <CardContent className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
-                  <Label>{t("Brand colors")}</Label>
+                  <Label htmlFor="workspace-settings-language">{t("Content Language")}</Label>
+                  <select id="workspace-settings-language"
+                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-60"
+                    value={settings.language}
+                    onChange={event => setField("language", event.target.value as WorkspaceSettings["language"])}
+                    disabled={!canEdit || save.isPending}>
+                    {SUPPORTED_LANGUAGES.map(language => (
+                      <option key={language} value={language}>{LANGUAGE_NAMES[language]}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="workspace-settings-timezone">{t("Time zone")}</Label>
+                  <Input id="workspace-settings-timezone" value={settings.timezone} onChange={event => setField("timezone", event.target.value)} maxLength={100} readOnly={!canEdit || save.isPending} required />
+                </div>
+              </CardContent>
+            </Card>
+            </TabsContent>
+            <TabsContent value="colors">
+              <Card>
+                <CardHeader><CardTitle>{t("Brand colors")}</CardTitle></CardHeader>
+                <CardContent>
                   <div className="flex flex-wrap gap-3">
                     {settings.brand_colors.map((color, index) => (
                       <div key={index} className="flex items-center gap-1">
@@ -165,36 +221,20 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
                       </Button>
                     )}
                   </div>
-                </div>
+                </CardContent>
+              </Card>
+            </TabsContent>
+            <TabsContent value="style">
+              <Card>
+                <CardHeader><CardTitle>{t("Style")}</CardTitle></CardHeader>
+                <CardContent>
                 <div className="space-y-2">
                   <Label htmlFor="workspace-settings-style">{t("Style description")}</Label>
                   <Textarea id="workspace-settings-style" value={settings.style_description} onChange={(event) => setField("style_description", event.target.value)} maxLength={1400} readOnly={!canEdit || save.isPending} rows={4} />
                 </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader><CardTitle>{t("Preferences")}</CardTitle></CardHeader>
-              <CardContent className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="workspace-settings-language">{t("Content Language")}</Label>
-                  <select
-                    id="workspace-settings-language"
-                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-60"
-                    value={settings.language}
-                    onChange={(event) => setField("language", event.target.value as WorkspaceSettings["language"])}
-                    disabled={!canEdit || save.isPending}
-                  >
-                    {SUPPORTED_LANGUAGES.map((language) => (
-                      <option key={language} value={language}>{LANGUAGE_NAMES[language]}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="workspace-settings-timezone">{t("Time zone")}</Label>
-                  <Input id="workspace-settings-timezone" value={settings.timezone} onChange={(event) => setField("timezone", event.target.value)} maxLength={100} readOnly={!canEdit || save.isPending} required />
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            </TabsContent>
             {canEdit && (
               <div className="flex justify-end">
                 <Button type="submit" disabled={!draft || save.isPending} data-testid="button-save-workspace-settings">
@@ -204,6 +244,7 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
             )}
           </form>
         )}
+        </Tabs>
       </div>
       <WorkspaceMembersDialog workspaceId={peopleOpen ? workspace.id : null}
         workspaceName={settings?.name ?? workspace.name} onClose={() => setPeopleOpen(false)} />

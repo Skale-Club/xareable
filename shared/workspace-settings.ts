@@ -26,3 +26,14 @@ export const workspaceSettingsSchema = z.object({
 }).strict();
 
 export type WorkspaceSettings = z.infer<typeof workspaceSettingsSchema>;
+
+export const workspaceLogoSchema = z.object({
+  logo_url: z.string().max(2048).url().startsWith("https://").refine(value => {
+    try {
+      const url = new URL(value);
+      return !url.username && !url.password;
+    } catch {
+      return false;
+    }
+  }).nullable(),
+}).strict();

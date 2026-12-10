@@ -42,7 +42,7 @@ router.get("/api/workspaces", requireAuth as any, async (req, res) => {
   const authReq = req as unknown as AuthenticatedRequest;
   const { data, error } = await authReq.supabase
     .from("workspace_members")
-    .select(`role, workspace:workspaces(${WORKSPACE_COLUMNS})`)
+    .select(`role, workspace:workspaces(${WORKSPACE_COLUMNS}, workspace_brand_settings(logo_url))`)
     .eq("user_id", authReq.user.id)
     .order("created_at", { ascending: true });
 
@@ -56,7 +56,12 @@ router.get("/api/workspaces", requireAuth as any, async (req, res) => {
   }
 
   const workspaces = (data || [])
-    .map((membership: any) => membership.workspace ? { ...membership.workspace, role: membership.role } : null)
+    .map((membership: any) => {
+      if (!membership.workspace) return null;
+      const { workspace_brand_settings: brandSettings, ...workspace } = membership.workspace;
+      const brand = Array.isArray(brandSettings) ? brandSettings[0] : brandSettings;
+      return { ...workspace, logo_url: brand?.logo_url ?? null, role: membership.role };
+    })
     .filter(Boolean);
   const platformAdmin = await isPlatformAdmin(authReq.user.id);
   return res.json({

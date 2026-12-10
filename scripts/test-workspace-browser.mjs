@@ -46,6 +46,8 @@ let created = false;
 let saves = 0;
 let companyDraft = null;
 let companyDraftTrashed = false;
+let companyLogo = null;
+let companyProfile = null;
 let companyRole = "owner";
 let companyAvailable = true;
 let legacyWorkspaceRequests = 0;
@@ -118,13 +120,44 @@ try {
       return route.fulfill({ status: 201, json: { workspace: company, created: true, ownerStatus: "added" } });
     }
     if (url.pathname === "/api/workspaces") {
-      return json({ workspaces: created && companyAvailable ? [personal, { ...company, role: companyRole }] : [personal],
+      return json({ workspaces: created && companyAvailable ? [personal, { ...company, role: companyRole, logo_url: companyLogo }] : [personal],
         schemaReady: true, isPlatformAdmin: true, canCreateCompany: true });
     }
     if (url.pathname === "/api/admin/workspaces") {
       return json({ workspaces: created ? [{ ...company, member_count: 1, owners: [user.email] }] : [], schemaReady: true });
     }
     if (url.pathname === "/api/workspaces/accept-invites") return json({ accepted: 0 });
+    const zernioPath = "/api/workspaces/" + company.id + "/zernio";
+    const zernioProfile = { id: "simula-fixture-profile", name: "SimulaGol profile" };
+    if (url.pathname === zernioPath || url.pathname.startsWith(zernioPath + "/")) {
+      assert.equal(companyRole, "owner");
+      if (url.pathname === zernioPath + "/profiles" && req.method() === "POST") {
+        assert.equal(req.postDataJSON().api_key, "fixture-company-key");
+        return json({ profiles: [zernioProfile, { id: "other-fixture-profile", name: "Other profile" }] });
+      }
+      if (url.pathname === zernioPath && req.method() === "PUT") {
+        assert.equal(req.postDataJSON().profile_id, zernioProfile.id);
+        assert.equal(req.postDataJSON().api_key, "fixture-company-key");
+        companyProfile = zernioProfile;
+      }
+      if (url.pathname === zernioPath + "/accounts") {
+        return json({ profile_id: zernioProfile.id, accounts: [{ id: "company-ig", platform: "instagram", name: "simula.gol.fixture", active: true }] });
+      }
+      return json({ profile: companyProfile, can_save: true });
+    }
+    if (url.pathname === "/api/uploads/sign" && req.method() === "POST") {
+      assert.equal(req.postDataJSON().kind, "workspace-logo");
+      assert.equal(req.postDataJSON().workspaceId, company.id);
+      return json({ mode: "proxy", uploadPath: "/api/uploads/direct" });
+    }
+    if (url.pathname === "/api/uploads/direct" && req.method() === "POST") {
+      assert.equal(req.postDataJSON().workspaceId, company.id);
+      return json({ publicUrl: "https://assets.example.invalid/company.png" });
+    }
+    if (url.pathname === "/api/workspaces/" + company.id + "/settings/logo" && req.method() === "PUT") {
+      companyLogo = req.postDataJSON().logo_url;
+      return json({ logo_url: companyLogo });
+    }
     const postsPath = "/api/workspaces/" + company.id + "/posts";
     if (url.pathname === postsPath) {
       assert.ok(created);
@@ -231,6 +264,25 @@ try {
     page.getByTestId("button-save-workspace-settings").click(),
   ]);
   assert.equal(saves, 1);
+  await page.getByRole("tab", { name: "Colors", exact: true }).click();
+  await page.getByRole("button", { name: "Add color" }).waitFor();
+  await page.getByRole("tab", { name: "Style", exact: true }).click();
+  await page.getByLabel("Style description").waitFor();
+  await page.getByRole("tab", { name: "Logo", exact: true }).click();
+  await page.getByLabel("Upload logo").setInputFiles({
+    name: "company.gif", mimeType: "image/gif", buffer: Buffer.from(logoUrl.split(",")[1], "base64"),
+  });
+  await page.getByRole("button", { name: "Save logo" }).click();
+  await page.getByTestId("sidebar-brand-logo").waitFor();
+  assert.equal(await page.getByTestId("sidebar-brand-logo").getAttribute("src"), "https://assets.example.invalid/company.png");
+  await page.getByTestId("nav-integrations").click();
+  await page.getByLabel("Zernio API Key", { exact: true }).fill("fixture-company-key");
+  await page.getByRole("button", { name: "Find Zernio profiles" }).click();
+  await page.getByLabel("Zernio profile", { exact: true }).selectOption("simula-fixture-profile");
+  await page.getByRole("button", { name: "Save key", exact: true }).click();
+  await page.getByText("simula.gol.fixture", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Connect Instagram" }).waitFor();
+  assert.equal(await page.getByLabel("Zernio API Key", { exact: true }).count(), 0);
 
   await page.goto(origin + "/workspace-settings");
   await page.waitForURL("**/settings");
@@ -253,6 +305,8 @@ try {
   await page.setViewportSize({ width: 1280, height: 800 });
 
   companyRole = "viewer";
+  await page.goto(origin + "/settings?tab=social");
+  await page.getByText("Workspace owners and managers can configure Zernio.").waitFor();
   await page.goto(origin + "/trash");
   await page.getByTestId("workspace-trash-page").waitFor();
   assert.equal(await page.getByTestId("nav-new-draft").count(), 0);
@@ -283,7 +337,7 @@ try {
   await page.getByTestId("card-post-" + personalPostId).waitFor();
   assert.equal(await page.getByText("SimulaGol updated draft", { exact: true }).count(), 0);
   assert.equal(await page.getByTestId("workspace-settings-page").count(), 0);
-  console.log("PASS browser: admin directory, desktop and mobile sidebar, draft flow, trash and restore, viewer permissions, and workspace recovery without mixing data");
+  console.log("PASS browser: scoped admin, posts, trash, logo, settings tabs, Zernio key and accounts, viewer rights, and mobile navigation");
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => {

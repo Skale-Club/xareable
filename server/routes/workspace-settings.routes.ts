@@ -1,6 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
-import { workspaceSettingsSchema } from "../../shared/workspace-settings.js";
+import { workspaceLogoSchema, workspaceSettingsSchema } from "../../shared/workspace-settings.js";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import { createAdminSupabase } from "../supabase.js";
 
@@ -65,6 +65,22 @@ router.put(path, authenticate, async (req, res) => {
   }
   if (error || !data) return res.status(503).json(unavailable);
   return res.set("Cache-Control", "no-store").json(data);
+});
+
+router.put(path + "/logo", authenticate, async (req, res) => {
+  const workspaceId = uuid.safeParse(req.params.id);
+  if (!workspaceId.success) return res.status(404).json(notFound);
+  const body = workspaceLogoSchema.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ message: "Invalid company logo." });
+  const { user } = req as AuthenticatedRequest;
+  const { data, error } = await createAdminSupabase().rpc("save_workspace_logo", {
+    p_workspace_id: workspaceId.data,
+    p_actor_id: user.id,
+    p_logo_url: body.data.logo_url,
+  });
+  if (error) return res.status(503).json(unavailable);
+  if (data !== true) return res.status(404).json(notFound);
+  return res.set("Cache-Control", "no-store").json(body.data);
 });
 
 export default router;

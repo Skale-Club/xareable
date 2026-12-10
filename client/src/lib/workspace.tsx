@@ -11,6 +11,7 @@ export type WorkspaceSummary = {
   kind: "personal" | "company";
   language: string;
   timezone: string;
+  logo_url?: string | null;
   is_skale_club: boolean;
   role: WorkspaceRole;
 };

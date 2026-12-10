@@ -1,4 +1,4 @@
-import { useLocation, Link } from "wouter";
+import { useLocation, useSearch, Link } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { useAdminMode } from "@/lib/admin-mode";
 import { usePostCreator } from "@/lib/post-creator";
@@ -40,6 +40,7 @@ const workspaceContentNavItems = [
   { title: "Trash", url: "/trash", icon: Trash2 },
 ];
 const settingsNavItem = { title: "Settings", url: "/settings", icon: Settings };
+const socialNavItem = { title: "Integrations", url: "/settings?tab=social", icon: Link2 };
 const userNavItems: Array<typeof settingsNavItem & { requiresAffiliate?: boolean }> = [
   ...workspaceContentNavItems,
   { title: "Billing", url: "/billing", icon: CreditCard },
@@ -85,6 +86,7 @@ function NewPostButton({ workspaceDraft = false, onNavigate }: { workspaceDraft?
 
 export function AppSidebar() {
   const [location, setLocation] = useLocation();
+  const search = useSearch();
   const { isMobile, setOpenMobile } = useSidebar();
   const appName = useAppName();
   const { user, profile, brand: personalBrand, signOut } = useAuth();
@@ -110,7 +112,7 @@ export function AppSidebar() {
     setAdminMode(false);
     setLocation("/dashboard");
   };
-  const visibleUserNavItems = company ? [...workspaceContentNavItems, settingsNavItem]
+  const visibleUserNavItems = company ? [...workspaceContentNavItems, settingsNavItem, socialNavItem]
     : !brand ? [workspaceSetupNavItem]
     : userNavItems.filter(
         (item) => (!item.requiresAffiliate || isAffiliate) && !(item.title === "Billing" && (isAdmin || isAffiliate))
@@ -132,12 +134,15 @@ export function AppSidebar() {
       );
 
   const workspaceName = company?.name || brand?.company_name || activeWorkspace?.name;
+  const logoUrl = isAdminMode ? null : company?.logo_url ?? brand?.logo_url;
+  const socialActive = Boolean(company && location === "/settings" && new URLSearchParams(search).get("tab") === "social");
   const sidebarIdentity = (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
-      {brand?.logo_url ? (
+      {logoUrl ? (
         <img
-          src={brand.logo_url}
-          alt={brand.company_name}
+          src={logoUrl}
+          alt={workspaceName ?? appName}
+          referrerPolicy="no-referrer"
           className="max-w-16 max-h-10 h-10 rounded-lg object-contain flex-shrink-0"
           data-testid="sidebar-brand-logo"
         />
@@ -264,7 +269,7 @@ export function AppSidebar() {
                   {company && roleCan(company.role, "create_content") && <NewPostButton workspaceDraft onNavigate={closeMobileMenu} />}
                   {visibleUserNavItems.map((item) => (
                     <SidebarMenuItem key={item.title}>
-                      <SidebarMenuButton asChild isActive={location === item.url}>
+                      <SidebarMenuButton asChild isActive={socialActive ? item === socialNavItem : location === item.url}>
                         <Link href={item.url} onClick={closeMobileMenu} data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, "-")}`}>
                           <item.icon />
                           <span>{t(item.title)}</span>

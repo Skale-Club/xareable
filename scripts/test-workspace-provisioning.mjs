@@ -56,6 +56,11 @@ try {
       id uuid default gen_random_uuid() primary key, user_id uuid not null references auth.users on delete cascade,
       company_name text
     );
+    create table public.user_zernio_settings (
+      user_id uuid primary key references auth.users on delete cascade,
+      zernio_profile_id text,
+      global_zernio_profile_id text
+    );
   `);
   for (const [id, email, isAdmin, confirmed] of [
     [admin, adminEmail, true, true],
@@ -75,6 +80,8 @@ try {
     "20261209004000_workspace_brand_settings.sql",
     "20261209005000_workspace_posts.sql",
     "20261209006000_workspace_post_trash.sql",
+    "20261209007000_workspace_zernio_settings.sql",
+    "20261209008000_workspace_logos.sql",
   ]) {
     const SQL = await readFile(new URL("../supabase/migrations/" + filename, import.meta.url), "utf8");
     await db.exec(SQL);
@@ -180,7 +187,42 @@ try {
   const restored = await asRole("authenticated", admin, tx =>
     tx.query("select caption from public.workspace_posts where trashed_at is null"));
   assert.deepEqual(restored.rows, [{ caption: "SimulaGol updated" }]);
-  console.log("PASS workspace provisioning, role and settings isolation, and workspace draft trash and restore");
+
+  const bindZernio = (tx, workspace, actor, key, profileId) => tx.query(
+    "select public.save_workspace_zernio_settings($1,$2,$3,$4,$5) as saved",
+    [workspace, actor, key, profileId, profileId],
+  );
+  await db.query("insert into public.user_zernio_settings (user_id, zernio_profile_id) values ($1, 'skale-personal-profile')", [admin]);
+  await assert.rejects(asRole("authenticated", admin, tx =>
+    bindZernio(tx, company.id, admin, "enc:v1:fixture", "simula-profile")), isSqlError("42501"));
+  const viewerBind = await asRole("service_role", null, tx =>
+    bindZernio(tx, company.id, viewer, "enc:v1:fixture", "simula-profile"));
+  assert.equal(viewerBind.rows[0].saved, false);
+  await assert.rejects(asRole("service_role", null, tx =>
+    bindZernio(tx, company.id, admin, "enc:v1:fixture", "skale-personal-profile")), isSqlError("23505"));
+  await assert.rejects(asRole("service_role", null, tx =>
+    bindZernio(tx, company.id, admin, "fixture-not-encrypted", "simula-profile")), isSqlError("23514"));
+  const stored = await asRole("service_role", null, tx =>
+    bindZernio(tx, company.id, admin, "enc:v1:fixture", "simula-profile"));
+  assert.equal(stored.rows[0].saved, true);
+  await assert.rejects(db.query(
+    "insert into public.user_zernio_settings (user_id, zernio_profile_id) values ($1, 'simula-profile')", [other],
+  ), isSqlError("23505"));
+  await assert.rejects(asRole("service_role", null, tx =>
+    bindZernio(tx, unrelatedId, other, "enc:v1:other-fixture", "simula-profile")), isSqlError("23505"));
+  await assert.rejects(asRole("authenticated", admin, tx =>
+    tx.query("select api_key_ciphertext from public.workspace_zernio_settings")), isSqlError("42501"));
+
+  const logoUrl = "https://assets.example.invalid/simulagol.png";
+  const saveLogo = (tx, actor) => tx.query("select public.save_workspace_logo($1,$2,$3) as saved", [company.id, actor, logoUrl]);
+  assert.equal((await asRole("service_role", null, tx => saveLogo(tx, other))).rows[0].saved, false);
+  assert.equal((await asRole("service_role", null, tx => saveLogo(tx, admin))).rows[0].saved, true);
+  const logo = await asRole("authenticated", viewer, tx => tx.query(
+    "select logo_url, website_url from public.workspace_brand_settings where workspace_id=$1", [company.id],
+  ));
+  assert.equal(logo.rows[0].logo_url, logoUrl);
+  assert.equal(logo.rows[0].website_url, "https://simulagol.example.invalid");
+  console.log("PASS workspace provisioning, draft isolation, reversible trash, company logos, and protected Zernio bindings");
 } finally {
   await db.close();
 }

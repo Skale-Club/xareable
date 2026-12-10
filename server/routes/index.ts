@@ -35,6 +35,7 @@ import autopostRoutes from "./autopost.routes.js";
 import workspacesRoutes from "./workspaces.routes.js";
 import workspaceSettingsRoutes from "./workspace-settings.routes.js";
 import workspacePostsRoutes from "./workspace-posts.routes.js";
+import workspaceZernioRoutes from "./workspace-zernio.routes.js";
 
 // New route modules
 import adminRoutes from "./admin.routes.js";
@@ -144,6 +145,7 @@ export function createApiRouter(): Router {
     router.use(workspacesRoutes);
     router.use(workspaceSettingsRoutes);
     router.use(workspacePostsRoutes);
+    router.use(workspaceZernioRoutes);
 
     // Brand references (Phase 18) + platform style reference boards (Phase 25)
     router.use(brandReferencesRoutes);

@@ -13,6 +13,7 @@ import { apiRequest } from "./queryClient";
 
 export type UploadKind =
   | "brand-logo"
+  | "workspace-logo"
   | "brand-reference"
   | "scenery-preview"
   | "style-board";
@@ -52,6 +53,7 @@ export interface UploadOptions {
   file: File;
   /** Required when kind === "scenery-preview". */
   sceneryId?: string;
+  workspaceId?: string;
   /** Both required when kind === "style-board". */
   scope?: string;
   styleId?: string;

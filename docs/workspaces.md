@@ -6,6 +6,8 @@ Selecting a workspace opens its posts. The existing personal workspace retains i
 
 The company sidebar offers New draft, Posts, Autopilot, Trash, and Settings. Members with draft editing permission can open the editor from the sidebar, move drafts to Trash, and restore them. The mobile sidebar closes on navigation. If the selected workspace cannot be loaded, the page offers a retry or an explicit return to the personal workspace. The company Autopilot page shows its availability independently of the personal workspace.
 
+Company Settings has Info, Colors, Logo, Style, and Social tabs. The Integrations shortcut opens Social directly. An owner or manager enters a Zernio API key, selects a profile, and can view its social accounts or open the Instagram and Facebook connection flows. The app stores the key encrypted for the company and rejects a profile assigned to a different workspace. Saving the key does not publish posts or start Autopilot.
+
 ## Create or verify SimulaGol
 
 Use **Add or manage companies** in the workspace selector to open the platform administration directory. Choose **New company**, enter SimulaGol, choose Portuguese and America/Sao_Paulo, and supply the verified Xareable sign-in as the owner account. The operation reuses that person and does not send an invitation email. Repeating the same slug and owner returns the existing company. A slug owned by a different account returns a conflict. The owner can then select the existing Skale Club workspace or the SimulaGol workspace with the same login.
@@ -24,6 +26,8 @@ Apply the four migrations in this order in one transaction and record their vers
 After the four foundation migrations are recorded, apply `20261209005000_workspace_posts.sql` with the standard migration operator. This creates an empty table protected by workspace membership, without moving or copying any personal posts or activating the SimulaGol editorial queue.
 
 Apply `20261209006000_workspace_post_trash.sql` before deploying the company sidebar. It adds reversible trash to company drafts. Existing company drafts remain visible in Posts.
+
+Apply `20261209007000_workspace_zernio_settings.sql` and `20261209008000_workspace_logos.sql` before publishing the company settings changes. The Zernio connection requires the deployment's existing `CREDENTIALS_ENCRYPTION_KEY` and an `APP_URL` for the OAuth return. The deployment does not seed any social credentials.
 
 The offline browser smoke test is available after building. Set `XAREABLE_PLAYWRIGHT_MODULE` to an installed Playwright package and run `node scripts/test-workspace-browser.mjs`. Set `XAREABLE_CHROME_PATH` if using a local Chrome executable. It verifies the admin directory, workspace landing pages, isolated posts and settings, draft creation and editing, and legacy route handling. All backend requests are simulated.
 
