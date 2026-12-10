@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { workspacePublicationStatusSchema, type WorkspacePublicationStatus } from "../../shared/workspace-posts.js";
-import { createZernioPost, getZernioPost, type ZernioPost } from "../lib/zernio.js";
+import { createZernioPost, getZernioPost, ZernioApiError, type ZernioPost } from "../lib/zernio.js";
 import { createAdminSupabase } from "../supabase.js";
 import { getWorkspaceZernioConnection, listWorkspacePublishingAccounts } from "./workspace-zernio.service.js";
 
@@ -9,6 +9,8 @@ const reservationSchema = z.discriminatedUnion("reserved", [
   z.object({ reserved: z.literal(false), status: workspacePublicationStatusSchema }),
 ]);
 const providerIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+/** Zernio answered and refused the post: it was not accepted, so the attempt is a confirmed failure. */
+const refusedStatuses = new Set([400, 401, 403, 404, 405, 413, 415, 422, 429]);
 
 function publicationStatus(post: ZernioPost): WorkspacePublicationStatus {
   switch (post.status) {
@@ -74,9 +76,10 @@ export async function submitWorkspacePublication(input: {
       providerPostId = id.data;
       status = publicationStatus(reply.post);
     }
-  } catch {
-    // A transport failure can occur after Zernio has accepted the post.
-    // Leave the reservation in place and surface the uncertainty.
+  } catch (error) {
+    // A refusal is final. Any other failure can occur after Zernio has accepted
+    // the post: leave the reservation in place and surface the uncertainty.
+    if (error instanceof ZernioApiError && refusedStatuses.has(error.status)) status = "failed";
   }
   const saved = await db.from("workspace_post_publications").update({ status, provider_post_id: providerPostId })
     .eq("workspace_id", workspaceId).eq("id", reservation.id).eq("status", "sending");
