@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Building2, ChevronDown, ImageIcon, ImagePlus, ListTree, Palette, Plug, Share2, Sparkles, type LucideIcon } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -111,8 +111,15 @@ export function SettingsPageLayout({ title, description, eyebrow, headerAction, 
       if (desktop.matches) setMenuOpen(false);
     };
     desktop.addEventListener("change", closeOnDesktop);
+    closeOnDesktop();
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, [menuOpen]);
+  function closeWithEscape(event: KeyboardEvent<HTMLElement>) {
+    if (!menuOpen || event.key !== "Escape") return;
+    event.preventDefault();
+    setMenuOpen(false);
+  }
+
   const activeTitle = groups.flatMap(group => group.items).find(item => item.section === activeSection)?.title ?? "Info";
 
   return (
@@ -136,13 +143,13 @@ export function SettingsPageLayout({ title, description, eyebrow, headerAction, 
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
               <SheetTrigger asChild>
                 <Button variant="outline" data-testid="settings-navigation-trigger" aria-label={t("Settings sections")}
-                  className="w-full justify-start gap-2.5 sm:w-auto">
+                  className="w-full justify-start gap-2.5 sm:w-auto" onKeyDown={closeWithEscape}>
                   <ListTree aria-hidden="true" className="size-4" />
                   <span className="min-w-0 flex-1 text-left">{t(activeTitle)}</span>
                   <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" aria-describedby={undefined}
+              <SheetContent side="left" aria-describedby={undefined} onKeyDownCapture={closeWithEscape}
                 className="w-[min(19rem,85vw)] overflow-y-auto bg-card p-0"
                 data-testid="settings-navigation-mobile">
                 <SheetTitle className="border-b py-4 pl-5 pr-12 text-sm font-semibold">{t("Settings sections")}</SheetTitle>
