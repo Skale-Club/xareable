@@ -4,6 +4,8 @@ One Xareable login can belong to multiple companies. The company picker lists th
 
 Selecting a workspace opens its posts. The existing personal workspace retains its original content and settings. A company has its own draft posts and general and brand settings. Members can view its drafts, and owners, managers, and creators can create and edit them. Company settings are editable by owners and managers. Company AI generation and social publishing require separate integrations.
 
+The company sidebar offers New draft, Posts, Autopilot, Trash, and Settings. Members with draft editing permission can open the editor from the sidebar, move drafts to Trash, and restore them. The company Autopilot page shows its availability independently of the personal workspace.
+
 ## Create or verify SimulaGol
 
 Use **Add or manage companies** in the workspace selector to open the platform administration directory. Choose **New company**, enter SimulaGol, choose Portuguese and America/Sao_Paulo, and supply the verified Xareable sign-in as the owner account. The operation reuses that person and does not send an invitation email. Repeating the same slug and owner returns the existing company. A slug owned by a different account returns a conflict. The owner can then select the existing Skale Club workspace or the SimulaGol workspace with the same login.
@@ -20,6 +22,8 @@ Apply the four migrations in this order in one transaction and record their vers
 4. `20261209004000_workspace_brand_settings.sql`
 
 After the four foundation migrations are recorded, apply `20261209005000_workspace_posts.sql` with the standard migration operator. This creates an empty table protected by workspace membership, without moving or copying any personal posts or activating the SimulaGol editorial queue.
+
+Apply `20261209006000_workspace_post_trash.sql` before deploying the company sidebar. It adds reversible trash to company drafts. Existing company drafts remain visible in Posts.
 
 The offline browser smoke test is available after building. Set `XAREABLE_PLAYWRIGHT_MODULE` to an installed Playwright package and run `node scripts/test-workspace-browser.mjs`. Set `XAREABLE_CHROME_PATH` if using a local Chrome executable. It verifies the admin directory, workspace landing pages, isolated posts and settings, draft creation and editing, and legacy route handling. All backend requests are simulated.
 

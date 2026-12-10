@@ -74,6 +74,7 @@ try {
     "20261209003000_workspace_provisioning.sql",
     "20261209004000_workspace_brand_settings.sql",
     "20261209005000_workspace_posts.sql",
+    "20261209006000_workspace_post_trash.sql",
   ]) {
     const SQL = await readFile(new URL("../supabase/migrations/" + filename, import.meta.url), "utf8");
     await db.exec(SQL);
@@ -151,7 +152,35 @@ try {
   const ownerEdit = await asRole("authenticated", admin, tx =>
     tx.query("update public.workspace_posts set caption = 'SimulaGol updated' where id = $1 returning caption", [companyPost.id]));
   assert.deepEqual(ownerEdit.rows, [{ caption: "SimulaGol updated" }]);
-  console.log("PASS workspace provisioning, last-owner protection, isolated company settings, and company draft read/write isolation");
+  const setTrash = async (role, user, workspaceId, shouldTrash) => (await asRole(role, user, tx =>
+    tx.query("select public.set_workspace_post_trashed($1,$2,$3) as changed", [workspaceId, companyPost.id, shouldTrash]),
+  )).rows[0].changed;
+  assert.equal(await setTrash("authenticated", viewer, company.id, true), false);
+  assert.equal(await setTrash("authenticated", other, company.id, true), false);
+  assert.equal(await setTrash("authenticated", other, unrelatedId, true), false);
+  await assert.rejects(setTrash("anon", null, company.id, true), isSqlError("42501"));
+  await assert.rejects(asRole("authenticated", admin, tx =>
+    tx.query("update public.workspace_posts set trashed_at = now() where id = $1", [companyPost.id])), isSqlError("42501"));
+  assert.equal(await setTrash("authenticated", admin, company.id, true), true);
+  const active = await asRole("authenticated", admin, tx =>
+    tx.query("select id from public.workspace_posts where trashed_at is null"));
+  assert.deepEqual(active.rows, []);
+  const getTrashTime = async () => (await asRole("authenticated", admin, tx =>
+    tx.query("select trashed_at from public.workspace_posts where id = $1", [companyPost.id]),
+  )).rows[0].trashed_at;
+  const trashedAt = await getTrashTime();
+  assert.ok(trashedAt);
+  assert.equal(await setTrash("authenticated", admin, company.id, true), true);
+  assert.deepEqual(await getTrashTime(), trashedAt);
+  const editTrashed = await asRole("authenticated", admin, tx =>
+    tx.query("update public.workspace_posts set caption = 'Changed while in trash' where id = $1 returning caption", [companyPost.id]));
+  assert.deepEqual(editTrashed.rows, []);
+  assert.equal(await setTrash("authenticated", admin, company.id, false), true);
+  assert.equal(await getTrashTime(), null);
+  const restored = await asRole("authenticated", admin, tx =>
+    tx.query("select caption from public.workspace_posts where trashed_at is null"));
+  assert.deepEqual(restored.rows, [{ caption: "SimulaGol updated" }]);
+  console.log("PASS workspace provisioning, role and settings isolation, and workspace draft trash and restore");
 } finally {
   await db.close();
 }

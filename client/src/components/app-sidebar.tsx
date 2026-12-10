@@ -29,17 +29,21 @@ import {
 import { PlusCircle, Image, Settings, LogOut, Sparkles, Users, Home, CreditCard, Star, Banknote, Link2, LayoutDashboard, Trash2, ThumbsUp, Bot, Building2, ChevronsUpDown, Check, Shield } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { DEFAULT_STYLE_CATALOG, type StyleCatalog } from "@shared/schema";
+import { roleCan } from "@shared/workspace-permissions";
 
-const postsNavItem = { title: "Posts", url: "/dashboard", icon: Image };
 const workspaceSetupNavItem = { title: "Workspaces", url: "/workspaces", icon: Building2 };
 const companyDirectoryNavItem = { title: "Workspaces", url: "/admin/workspaces", icon: Building2, page: "workspaces" };
-const userNavItems: Array<typeof postsNavItem & { requiresAffiliate?: boolean }> = [
-  postsNavItem,
+const workspaceContentNavItems = [
+  { title: "Posts", url: "/dashboard", icon: Image },
   { title: "Autopilot", url: "/autopilot", icon: Bot },
   { title: "Trash", url: "/trash", icon: Trash2 },
+];
+const settingsNavItem = { title: "Settings", url: "/settings", icon: Settings };
+const userNavItems: Array<typeof settingsNavItem & { requiresAffiliate?: boolean }> = [
+  ...workspaceContentNavItems,
   { title: "Billing", url: "/billing", icon: CreditCard },
   { title: "Affiliate", url: "/affiliate", icon: Star, requiresAffiliate: true },
-  { title: "Settings", url: "/settings", icon: Settings },
+  settingsNavItem,
 ];
 
 const adminNavItems = [
@@ -55,19 +59,23 @@ const adminNavItems = [
   { title: "Integrations", url: "/admin/integrations", icon: Link2, page: "integrations" },
 ];
 
-function NewPostButton() {
+function NewPostButton({ workspaceDraft = false }: { workspaceDraft?: boolean }) {
   const { openCreator, isOpen } = usePostCreator();
+  const [, navigate] = useLocation();
   const { t } = useTranslation();
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={isOpen}
-        onClick={() => openCreator()}
-        data-testid="nav-new-post"
+        onClick={() => {
+          if (workspaceDraft) navigate("/dashboard");
+          openCreator();
+        }}
+        data-testid={workspaceDraft ? "nav-new-draft" : "nav-new-post"}
         className="text-white hover:text-white border-0 [background:linear-gradient(45deg,#8b5cf6,#f472b6,#fb923c)] hover:[background:linear-gradient(45deg,#9d7af7,#f589c3,#fca355)] transition-all"
       >
         <PlusCircle />
-        <span>{t("New Post")}</span>
+        <span>{t(workspaceDraft ? "New draft" : "New Post")}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -95,7 +103,7 @@ export function AppSidebar() {
     setAdminMode(false);
     setLocation("/dashboard");
   };
-  const visibleUserNavItems = company ? [postsNavItem, { title: "Settings", url: "/settings", icon: Settings }]
+  const visibleUserNavItems = company ? [...workspaceContentNavItems, settingsNavItem]
     : !brand ? [workspaceSetupNavItem]
     : userNavItems.filter(
         (item) => (!item.requiresAffiliate || isAffiliate) && !(item.title === "Billing" && (isAdmin || isAffiliate))
@@ -243,6 +251,7 @@ export function AppSidebar() {
               <SidebarGroupContent>
                 <SidebarMenu>
                   {!company && brand && <NewPostButton />}
+                  {company && roleCan(company.role, "create_content") && <NewPostButton workspaceDraft />}
                   {visibleUserNavItems.map((item) => (
                     <SidebarMenuItem key={item.title}>
                       <SidebarMenuButton asChild isActive={location === item.url}>

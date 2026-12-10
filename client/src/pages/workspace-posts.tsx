@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ImageIcon, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useAuth } from "@/lib/auth";
+import { usePostCreator } from "@/lib/post-creator";
 import { queryClient } from "@/lib/queryClient";
 import { workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { roleCan } from "@shared/workspace-permissions";
@@ -19,10 +20,11 @@ import {
 
 type DraftEditor = { id: string; isNew: boolean; caption: string; imageUrl: string };
 
-export default function WorkspacePostsPage({ workspace }: { workspace: WorkspaceSummary }) {
+export default function WorkspacePostsPage({ workspace, trash = false }: { workspace: WorkspaceSummary; trash?: boolean }) {
   const { t, language } = useTranslation();
   const { session, user } = useAuth();
   const { toast } = useToast();
+  const { isOpen: draftRequested, closeCreator } = usePostCreator();
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<DraftEditor | null>(null);
   const [preview, setPreview] = useState<WorkspacePost | null>(null);
@@ -33,9 +35,9 @@ export default function WorkspacePostsPage({ workspace }: { workspace: Workspace
   const queryKey = [url, user?.id] as const;
 
   const posts = useQuery({
-    queryKey: [...queryKey, page],
+    queryKey: [...queryKey, trash, page],
     queryFn: async ({ signal }) => workspacePostsPageSchema.parse(
-      await workspaceRequest(accessToken, "GET", `${url}?page=${page}`, { signal }),
+      await workspaceRequest(accessToken, "GET", `${url}?page=${page}&view=${trash ? "trash" : "active"}`, { signal }),
     ),
     enabled: Boolean(accessToken),
     gcTime: 0,
@@ -60,7 +62,19 @@ export default function WorkspacePostsPage({ workspace }: { workspace: Workspace
     onError: (error: Error) => setFormError(error.message),
   });
 
-  function openDraft(post?: WorkspacePost) {
+  const changeTrash = useMutation({
+    mutationFn: (id: string) => workspaceRequest(accessToken, "PATCH", `${url}/${id}/trash`, {
+      body: { trashed: !trash },
+    }),
+    onSuccess: () => {
+      if (posts.data?.posts.length === 1) setPage((current) => Math.max(1, current - 1));
+      void queryClient.invalidateQueries({ queryKey });
+      toast({ title: t(trash ? "Draft restored." : "Draft moved to trash.") });
+    },
+    onError: (error: Error) => toast({ title: t("Could not update draft."), description: error.message, variant: "destructive" }),
+  });
+
+  const openDraft = useCallback((post?: WorkspacePost) => {
     setFormError("");
     setEditor({
       id: post?.id ?? crypto.randomUUID(),
@@ -68,7 +82,13 @@ export default function WorkspacePostsPage({ workspace }: { workspace: Workspace
       caption: post?.caption ?? "",
       imageUrl: post?.image_url ?? "",
     });
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!draftRequested || trash || !canWrite) return;
+    openDraft();
+    closeCreator();
+  }, [draftRequested, trash, canWrite, openDraft, closeCreator]);
 
   function submitDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -86,14 +106,14 @@ export default function WorkspacePostsPage({ workspace }: { workspace: Workspace
   const totalPages = Math.ceil((posts.data?.totalCount ?? 0) / WORKSPACE_POST_PAGE_SIZE);
 
   return (
-    <div className="flex-1 overflow-auto" data-testid="workspace-posts-page">
+    <div className="flex-1 overflow-auto" data-testid={trash ? "workspace-trash-page" : "workspace-posts-page"}>
       <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm text-muted-foreground">{workspace.name}</p>
-            <h1 className="text-2xl font-bold tracking-tight">{t("Posts")}</h1>
+            <h1 className="text-2xl font-bold tracking-tight">{t(trash ? "Trash" : "Posts")}</h1>
           </div>
-          {canWrite && (
+          {canWrite && !trash && (
             <Button onClick={() => openDraft()} className="gap-2" data-testid="workspace-new-draft">
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t("New draft")}
@@ -109,7 +129,9 @@ export default function WorkspacePostsPage({ workspace }: { workspace: Workspace
             <Button variant="outline" onClick={() => void posts.refetch()}>{t("Retry")}</Button>
           </div>
         ) : posts.data.posts.length === 0 ? (
-          <Card><CardContent className="p-6 text-muted-foreground">{t("This workspace has no posts yet.")}</CardContent></Card>
+          <Card><CardContent className="p-6 text-muted-foreground">
+            {t(trash ? "This workspace's trash is empty." : "This workspace has no posts yet.")}
+          </CardContent></Card>
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {posts.data.posts.map((post) => (
@@ -125,9 +147,16 @@ export default function WorkspacePostsPage({ workspace }: { workspace: Workspace
                     <span>{t("Draft")}</span>
                   </div>
                   <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm">{post.caption}</p>
-                  <Button variant="outline" size="sm" onClick={() => canWrite ? openDraft(post) : setPreview(post)}>
-                    {t(canWrite ? "Edit draft" : "View draft")}
-                  </Button>
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="outline" size="sm" onClick={() => canWrite && !trash ? openDraft(post) : setPreview(post)}>
+                      {t(canWrite && !trash ? "Edit draft" : "View draft")}
+                    </Button>
+                    {canWrite && (
+                      <Button variant="ghost" size="sm" disabled={changeTrash.isPending} onClick={() => changeTrash.mutate(post.id)}>
+                        {t(trash ? "Restore" : "Move to trash")}
+                      </Button>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
             ))}
@@ -135,10 +164,10 @@ export default function WorkspacePostsPage({ workspace }: { workspace: Workspace
         )}
         {(page > 1 || totalPages > 1) && (
           <div className="flex justify-end gap-2">
-            <Button variant="outline" disabled={page === 1 || posts.isPending} onClick={() => setPage(page - 1)}>
+            <Button variant="outline" disabled={page === 1 || posts.isPending || changeTrash.isPending} onClick={() => setPage(page - 1)}>
               {t("Previous")}
             </Button>
-            <Button variant="outline" disabled={page >= totalPages || posts.isPending} onClick={() => setPage(page + 1)}>
+            <Button variant="outline" disabled={page >= totalPages || posts.isPending || changeTrash.isPending} onClick={() => setPage(page + 1)}>
               {t("Next")}
             </Button>
           </div>

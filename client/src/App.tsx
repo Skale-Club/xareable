@@ -322,7 +322,7 @@ function AppContent() {
     );
   }
 
-  if (company && !["/dashboard", "/settings", "/workspace-settings"].includes(location)) {
+  if (company && !["/dashboard", "/trash", "/autopilot", "/settings", "/workspace-settings"].includes(location)) {
     return <Redirect to="/dashboard" replace />;
   }
   if (brand && location === "/workspaces") {
@@ -366,8 +366,20 @@ function AppContent() {
               <Suspense fallback={<ContentSuspenseFallback />}>
                 {company && (location === "/workspace-settings" || location === "/settings") ? (
                   <WorkspaceSettingsPage key={company.id} workspace={company} />
+                ) : company && location === "/autopilot" ? (
+                  <div className="flex-1 overflow-auto" data-testid="workspace-autopilot-page">
+                    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
+                      <header>
+                        <p className="text-sm text-muted-foreground">{company.name}</p>
+                        <h1 className="text-2xl font-bold tracking-tight">{t("Autopilot")}</h1>
+                      </header>
+                      <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
+                        {t("Autopilot is unavailable for this workspace.")}
+                      </p>
+                    </div>
+                  </div>
                 ) : company ? (
-                  <WorkspacePostsPage key={company.id} workspace={company} />
+                  <WorkspacePostsPage key={`${company.id}:${location}`} workspace={company} trash={location === "/trash"} />
                 ) : location === "/workspaces" ? (
                   <WorkspacesPage />
                 ) : (
@@ -400,6 +412,7 @@ function AppContent() {
     </>
   );
 
+  if (company) return <PostCreatorProvider key={company.id}>{layout}</PostCreatorProvider>;
   if (workspaceOnly) return layout;
 
   return (
