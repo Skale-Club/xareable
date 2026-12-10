@@ -4,6 +4,8 @@
  * Also handles POST /api/carousel/slide/edit for editing individual carousel slides.
  */
 
+import type { AuthResult } from "../middleware/auth.middleware.js";
+import { getSelectedOpenAIKey, withGenerationProvider } from "../services/generation-settings.service.js";
 import { Router, Request, Response } from "express";
 import { randomUUID } from "crypto";
 import { createServerSupabase, createAdminSupabase } from "../supabase.js";
@@ -252,7 +254,10 @@ router.post("/api/carousel/generate", async (req: Request, res: Response) => {
         res.status(authResult.statusCode).json({ message: authResult.message });
         return;
     }
-    const { user, supabase } = authResult;
+    return withGenerationProvider(authResult.user.id, () => handleCarouselGeneration(req, res, authResult));
+});
+
+async function handleCarouselGeneration(req: Request, res: Response, { user, supabase }: AuthResult) {
 
     // 2. Fetch profile
     const { data: profile } = await supabase
@@ -274,7 +279,8 @@ router.post("/api/carousel/generate", async (req: Request, res: Response) => {
         return;
     }
 
-    const ownApiKey = usesOwnApiKey(profile);
+    const usesOpenAI = Boolean(getSelectedOpenAIKey());
+    const ownApiKey = usesOpenAI || usesOwnApiKey(profile);
 
     // 3. Resolve AI key — Phase 21.1 (GATE-06) affiliate-aware gate. A BARE
     // getGeminiApiKey() hard gate here would 400 every affiliate who configured
@@ -284,7 +290,7 @@ router.post("/api/carousel/generate", async (req: Request, res: Response) => {
     // config.OPENROUTER_API_KEY.
     let geminiApiKey = "";
     let openRouterApiKey = "";
-    if (ownApiKey) {
+    if (ownApiKey && !usesOpenAI) {
         const { key, error } = await getOpenRouterApiKey(profile);
         if (error) {
             await logGenerationError({
@@ -296,7 +302,7 @@ router.post("/api/carousel/generate", async (req: Request, res: Response) => {
             return res.status(400).json({ message: error });
         }
         openRouterApiKey = key;
-    } else {
+    } else if (!usesOpenAI) {
         const { key, error } = await getGeminiApiKey(profile);
         if (error) {
             await logGenerationError({
@@ -684,7 +690,7 @@ router.post("/api/carousel/generate", async (req: Request, res: Response) => {
     } finally {
         clearTimeout(safetyTimer);
     }
-});
+}
 
 /**
  * Log a slide edit error to the database
@@ -826,267 +832,269 @@ router.post("/api/carousel/slide/edit", async (req: Request, res: Response) => {
             return res.status(400).json({ message: "Not a carousel slide" });
         }
 
-        // 5. Profile + key resolution
-        const { data: editProfile } = await supabase
-            .from("profiles")
-            .select("is_admin, is_affiliate, api_key, openai_api_key, image_provider, openrouter_api_key")
-            .eq("id", user.id)
-            .single();
+        return await withGenerationProvider(user.id, async () => {
+            // 5. Profile + key resolution
+            const { data: editProfile } = await supabase
+                .from("profiles")
+                .select("is_admin, is_affiliate, api_key, openai_api_key, image_provider, openrouter_api_key")
+                .eq("id", user.id)
+                .single();
 
-        const ownApiKey = usesOwnApiKey(editProfile);
+            const usesOpenAI = Boolean(getSelectedOpenAIKey());
+            const ownApiKey = usesOpenAI || usesOwnApiKey(editProfile);
 
-        // Phase 21.1 (GATE-06) affiliate-aware gate — see the generate handler above.
-        // Slide edits are pure image + caption work: no video, and no AI text
-        // verify/repair pass is applied to carousel slides (that loop was removed
-        // entirely in Phase 23 — TYPO-06), so geminiApiKey legitimately stays ""
-        // for affiliates.
-        let geminiApiKey = "";
-        let openRouterApiKey = "";
-        if (ownApiKey) {
-            const { key, error } = await getOpenRouterApiKey(editProfile);
-            if (error) {
-                return res.status(400).json({ message: error });
+            // Phase 21.1 (GATE-06) affiliate-aware gate — see the generate handler above.
+            // Slide edits are pure image + caption work: no video, and no AI text
+            // verify/repair pass is applied to carousel slides (that loop was removed
+            // entirely in Phase 23 — TYPO-06), so geminiApiKey legitimately stays ""
+            // for affiliates.
+            let geminiApiKey = "";
+            let openRouterApiKey = "";
+            if (ownApiKey && !usesOpenAI) {
+                const { key, error } = await getOpenRouterApiKey(editProfile);
+                if (error) {
+                    return res.status(400).json({ message: error });
+                }
+                openRouterApiKey = key;
+            } else if (!usesOpenAI) {
+                const { key, error } = await getGeminiApiKey(editProfile);
+                if (error) {
+                    return res.status(500).json({ message: error });
+                }
+                geminiApiKey = key;
             }
-            openRouterApiKey = key;
-        } else {
-            const { key, error } = await getGeminiApiKey(editProfile);
-            if (error) {
-                return res.status(500).json({ message: error });
+
+            // 6. Brand fetch
+            const { data: brand } = await supabase
+                .from("brands")
+                .select("*")
+                .eq("user_id", user.id)
+                .single();
+            if (!brand) {
+                return res.status(400).json({ message: "No brand profile found" });
             }
-            geminiApiKey = key;
-        }
 
-        // 6. Brand fetch
-        const { data: brand } = await supabase
-            .from("brands")
-            .select("*")
-            .eq("user_id", user.id)
-            .single();
-        if (!brand) {
-            return res.status(400).json({ message: "No brand profile found" });
-        }
+            // Phase 25 (CRSL2-02): resolve what the AI actually edits — the slide's
+            // pre-typography base image for Phase-25 slides, or the LEGACY
+            // (base_image_url IS NULL) flattened slide for anything generated earlier.
+            const adminSb = createAdminSupabase();
+            const { data: slideVersions } = await adminSb
+                .from("post_slide_versions")
+                .select("version_number, image_url, base_image_url, typography_meta")
+                .eq("post_slide_id", slide_id)
+                .order("version_number", { ascending: false })
+                .limit(1);
+            const latestSlideVersion = slideVersions?.[0];
+            const nextVersionNumber = (latestSlideVersion?.version_number || 0) + 1;
+            const editTarget = resolveSlideEditTarget(slide, latestSlideVersion);
+            if (!editTarget) {
+                return res.status(400).json({ message: "No slide image found to edit" });
+            }
 
-        // Phase 25 (CRSL2-02): resolve what the AI actually edits — the slide's
-        // pre-typography base image for Phase-25 slides, or the LEGACY
-        // (base_image_url IS NULL) flattened slide for anything generated earlier.
-        const adminSb = createAdminSupabase();
-        const { data: slideVersions } = await adminSb
-            .from("post_slide_versions")
-            .select("version_number, image_url, base_image_url, typography_meta")
-            .eq("post_slide_id", slide_id)
-            .order("version_number", { ascending: false })
-            .limit(1);
-        const latestSlideVersion = slideVersions?.[0];
-        const nextVersionNumber = (latestSlideVersion?.version_number || 0) + 1;
-        const editTarget = resolveSlideEditTarget(slide, latestSlideVersion);
-        if (!editTarget) {
-            return res.status(400).json({ message: "No slide image found to edit" });
-        }
-
-        // 7. Credits gate — 1× edit cost, NO slideCount multiplier (CRSL-EDIT-04 / RESEARCH.md Pitfall 2)
-        const creditStatus = !ownApiKey ? await checkCredits(user.id, "edit") : null;
-        if (creditStatus && !creditStatus.allowed) {
-            const denialReason = creditStatus.denial_reason || null;
-            const isBudgetReached = denialReason === "usage_budget_reached";
-            const isUpgradeRequired = denialReason === "upgrade_required";
-            const isSubscriptionMissing = denialReason === "inactive_subscription";
-            const error = isBudgetReached
-                ? "usage_budget_reached"
-                : isUpgradeRequired
-                    ? "upgrade_required"
-                    : isSubscriptionMissing
-                        ? "subscription_required"
-                        : "insufficient_credits";
-            const message = isBudgetReached
-                ? "Additional usage budget reached. Increase your budget in Billing to continue."
-                : isUpgradeRequired
-                    ? "Your free generations have been used. Upgrade to a paid plan to continue."
-                    : isSubscriptionMissing
-                        ? "An active subscription is required to continue."
-                        : "Insufficient credits. Add credits to continue.";
-            return res.status(402).json({
-                error,
-                message,
-                balance_micros: creditStatus.balance_micros,
-                estimated_cost_micros: creditStatus.estimated_cost_micros,
-                usage_budget_micros: creditStatus.usage_budget_micros ?? null,
-                usage_budget_remaining_micros: creditStatus.usage_budget_remaining_micros ?? null,
-                additional_usage_this_month_micros: creditStatus.additional_usage_this_month_micros ?? null,
-            });
-        }
-
-        // 8. Quick remake quota gate (mirrors edit.routes.ts lines 200–209)
-        if (source === "quick_remake" && !ownApiKey) {
-            const quickRemakeCheck = await canUseQuickRemake(user.id);
-            if (!quickRemakeCheck.allowed) {
+            // 7. Credits gate — 1× edit cost, NO slideCount multiplier (CRSL-EDIT-04 / RESEARCH.md Pitfall 2)
+            const creditStatus = !ownApiKey ? await checkCredits(user.id, "edit") : null;
+            if (creditStatus && !creditStatus.allowed) {
+                const denialReason = creditStatus.denial_reason || null;
+                const isBudgetReached = denialReason === "usage_budget_reached";
+                const isUpgradeRequired = denialReason === "upgrade_required";
+                const isSubscriptionMissing = denialReason === "inactive_subscription";
+                const error = isBudgetReached
+                    ? "usage_budget_reached"
+                    : isUpgradeRequired
+                        ? "upgrade_required"
+                        : isSubscriptionMissing
+                            ? "subscription_required"
+                            : "insufficient_credits";
+                const message = isBudgetReached
+                    ? "Additional usage budget reached. Increase your budget in Billing to continue."
+                    : isUpgradeRequired
+                        ? "Your free generations have been used. Upgrade to a paid plan to continue."
+                        : isSubscriptionMissing
+                            ? "An active subscription is required to continue."
+                            : "Insufficient credits. Add credits to continue.";
                 return res.status(402).json({
-                    error: "quick_remake_limit_reached",
-                    message: "You have reached your quick remake limit. Upgrade to a paid plan for unlimited quick remakes.",
-                    quick_remake_remaining: 0,
+                    error,
+                    message,
+                    balance_micros: creditStatus.balance_micros,
+                    estimated_cost_micros: creditStatus.estimated_cost_micros,
+                    usage_budget_micros: creditStatus.usage_budget_micros ?? null,
+                    usage_budget_remaining_micros: creditStatus.usage_budget_remaining_micros ?? null,
+                    additional_usage_this_month_micros: creditStatus.additional_usage_this_month_micros ?? null,
                 });
             }
-        }
 
-        // 9. Style catalog
-        const styleCatalog = await getStyleCatalogPayload();
-        const imageModel =
-            styleCatalog.ai_models?.image_generation || "gemini-3.1-flash-image-preview";
-
-        // ── Initialize SSE stream ──
-        const sse = initSSE(res);
-        sse.startHeartbeat();
-        sse.sendProgress("auth", "Verified. Starting slide edit...", 10);
-
-        const safetyTimer = setTimeout(async () => {
-            await logSlideEditError({
-                userId: currentUserId,
-                errorMessage: "Slide edit timed out (exceeded maximum allowed duration)",
-                errorType: "unknown",
-                requestParams: requestContext,
-            });
-            sse.sendError({ message: "Slide edit timed out. Please try again.", statusCode: 504 });
-        }, GENERATION_SAFETY_TIMEOUT_MS);
-
-        try {
-            // 10. Download brand logo for edit if available
-            let editLogoData: { mimeType: string; data: string } | null = null;
-            if (brand.logo_url) {
-                editLogoData = await downloadImageAsBase64(brand.logo_url);
-            }
-
-            // 11. Fetch current slide image + slide-1 anchor for slides 2..N (CRSL-EDIT-05)
-            sse.sendProgress("image_generation", "Loading slide images...", 20);
-
-            // Phase 25: one query serves both the slide-1 style anchor AND the carousel-level
-            // archetype. The anchor is slide 1's BASE image (pre-typography, pre-logo) so the
-            // edit model never sees another slide's composited text and never tries to
-            // reproduce or "clean up" it. LEGACY carousels fall back to the flattened image,
-            // exactly as before.
-            const { data: siblingSlides } = await adminSb
-                .from("post_slides")
-                .select("slide_number, image_url, base_image_url, typography_meta")
-                .eq("post_id", post_id)
-                .order("slide_number", { ascending: true });
-
-            const carouselArchetype = resolveCarouselLayoutArchetype([
-                editTarget.priorTypographyMeta,
-                ...(siblingSlides ?? []).map((s: { typography_meta: TypographyMeta | null }) => s.typography_meta),
-            ]);
-
-            const editAspectRatio = resolveSlideEditAspectRatio(
-                effectiveEditContext?.aspect_ratio,
-                slide.posts.generation_params,
-            );
-            const textOnly = isSlideTextOnlyEdit({
-                textOnlyFlag: effectiveEditContext?.text_only,
-                target: editTarget,
-                source,
-            });
-
-            const currentResp = await fetch(editTarget.url);
-            if (!currentResp.ok) {
-                throw new Error("Failed to fetch slide edit source image");
-            }
-            const currentBuf = Buffer.from(await currentResp.arrayBuffer());
-            const currentBase64 = currentBuf.toString("base64");
-            const currentMime =
-                currentResp.headers.get("content-type")?.split(";")[0] || "image/png";
-
-            // Slide-1 style anchor — pass as additionalRefs[0] for slides 2..N. Prefers
-            // slide 1's BASE image (pre-typography) — see the comment above.
-            let slide1Ref: { mimeType: string; data: string } | undefined;
-            if (slide.slide_number > 1) {
-                const slide1Row = (siblingSlides ?? []).find(
-                    (s: { slide_number: number }) => s.slide_number === 1,
-                );
-                const anchorUrl = slide1Row?.base_image_url ?? slide1Row?.image_url;
-                if (anchorUrl) {
-                    const r = await fetch(anchorUrl);
-                    if (r.ok) {
-                        const buf = Buffer.from(await r.arrayBuffer());
-                        slide1Ref = {
-                            mimeType: r.headers.get("content-type")?.split(";")[0] || "image/png",
-                            data: buf.toString("base64"),
-                        };
-                    }
+            // 8. Quick remake quota gate (mirrors edit.routes.ts lines 200–209)
+            if (source === "quick_remake" && !ownApiKey) {
+                const quickRemakeCheck = await canUseQuickRemake(user.id);
+                if (!quickRemakeCheck.allowed) {
+                    return res.status(402).json({
+                        error: "quick_remake_limit_reached",
+                        message: "You have reached your quick remake limit. Upgrade to a paid plan for unlimited quick remakes.",
+                        quick_remake_remaining: 0,
+                    });
                 }
             }
 
-            // 12. Build edit prompt (mirrors edit.routes.ts image branch, lines 348–413)
-            const selectedFocusAreas = effectiveEditContext?.focus_areas?.length
-                ? effectiveEditContext.focus_areas.join(", ")
-                : "No specific focus areas provided.";
-            const selectedTextStyleIds = effectiveEditContext?.text_style_ids?.length
-                ? effectiveEditContext.text_style_ids
-                : effectiveEditContext?.text_style_id
-                    ? [effectiveEditContext.text_style_id]
-                    // Phase 25 (CRSL2-04): fall back to what the carousel was GENERATED with,
-                    // so an edit never silently drops the creator's type treatment.
-                    : (slide.posts.generation_params?.text_style_ids ?? []);
-            const selectedTextStyles =
-                styleCatalog.text_styles?.filter((item: { id: string }) =>
-                    selectedTextStyleIds.includes(item.id)
-                ) || [];
-            const typographyTreatment = resolveTypographyTreatment(selectedTextStyles);
+            // 9. Style catalog
+            const styleCatalog = await getStyleCatalogPayload();
+            const imageModel =
+                styleCatalog.ai_models?.image_generation || "gemini-3.1-flash-image-preview";
 
-            const effectiveGoal = effectiveEditContext?.goal_text || edit_prompt;
-            const promptSourceLabel = source === "quick_remake" ? "quick_remake" : "manual";
+            // ── Initialize SSE stream ──
+            const sse = initSSE(res);
+            sse.startHeartbeat();
+            sse.sendProgress("auth", "Verified. Starting slide edit...", 10);
 
-            const languageInstruction =
-                content_language !== "en"
-                    ? `\n\nCRITICAL: Any text that appears in the edited image must be in ${LANGUAGE_NAMES[content_language]}.`
-                    : "";
+            const safetyTimer = setTimeout(async () => {
+                await logSlideEditError({
+                    userId: currentUserId,
+                    errorMessage: "Slide edit timed out (exceeded maximum allowed duration)",
+                    errorType: "unknown",
+                    requestParams: requestContext,
+                });
+                sse.sendError({ message: "Slide edit timed out. Please try again.", statusCode: 504 });
+            }, GENERATION_SAFETY_TIMEOUT_MS);
 
-            // Phase 25 (CRSL2-02) reverses the old "carousels have no on-slide text"
-            // assumption: carousel slides DO carry on-slide text now, but it is
-            // composited server-side after this call, exactly like the single-image
-            // path. The image model must therefore render none of it.
-            const TEXT_FREE_EDIT_RULE =
-                "CRITICAL: Do NOT render, add, keep, or recreate any text, letters, numbers, or typographic marks in the image. All on-image copy is composited server-side after this edit. Preserve calm, uncluttered negative space where a text overlay can sit.";
+            try {
+                // 10. Download brand logo for edit if available
+                let editLogoData: { mimeType: string; data: string } | null = null;
+                if (brand.logo_url) {
+                    editLogoData = await downloadImageAsBase64(brand.logo_url);
+                }
 
-            const structuredEditInstructions = [
-                `Request source: ${promptSourceLabel}.`,
-                `Primary edit goal: ${effectiveGoal}.`,
-                `Focus areas: ${selectedFocusAreas}`,
-                effectiveEditContext?.focus_details
-                    ? `Focus details: ${effectiveEditContext.focus_details}`
-                    : "",
-                TEXT_FREE_EDIT_RULE,
-                selectedTextStyles.length > 0
-                    ? `Text style presets: ${selectedTextStyles.map((style: { label: string; description: string }) => `${style.label} (${style.description})`).join(", ")}. Use them as a coordinated typography system.`
-                    : "",
-                source === "quick_remake"
-                    ? "Preserve the recognizable subject and core commercial meaning from the current image."
-                    : "",
-                effectiveEditContext?.preserve_brand_colors === true
-                    ? "Preserve brand colors."
-                    : "",
-                effectiveEditContext?.preserve_brand_colors === false
-                    ? "Color updates allowed, but stay on-brand."
-                    : "",
-                effectiveEditContext?.preserve_layout === true
-                    ? "Preserve layout and element placement as much as possible."
-                    : "",
-                effectiveEditContext?.preserve_layout === false
-                    ? "Layout can be improved if it benefits the result."
-                    : "",
-                effectiveEditContext?.extra_notes
-                    ? `Additional notes: ${effectiveEditContext.extra_notes}`
-                    : "",
-                // For quick_remake: inject the original carousel prompt as regeneration seed
-                source === "quick_remake" && slide.posts.ai_prompt_used
-                    ? `Original carousel intent (regeneration seed): ${slide.posts.ai_prompt_used}`
-                    : slide.posts.ai_prompt_used
-                        ? `Original carousel generation intent context: ${slide.posts.ai_prompt_used}`
+                // 11. Fetch current slide image + slide-1 anchor for slides 2..N (CRSL-EDIT-05)
+                sse.sendProgress("image_generation", "Loading slide images...", 20);
+
+                // Phase 25: one query serves both the slide-1 style anchor AND the carousel-level
+                // archetype. The anchor is slide 1's BASE image (pre-typography, pre-logo) so the
+                // edit model never sees another slide's composited text and never tries to
+                // reproduce or "clean up" it. LEGACY carousels fall back to the flattened image,
+                // exactly as before.
+                const { data: siblingSlides } = await adminSb
+                    .from("post_slides")
+                    .select("slide_number, image_url, base_image_url, typography_meta")
+                    .eq("post_id", post_id)
+                    .order("slide_number", { ascending: true });
+
+                const carouselArchetype = resolveCarouselLayoutArchetype([
+                    editTarget.priorTypographyMeta,
+                    ...(siblingSlides ?? []).map((s: { typography_meta: TypographyMeta | null }) => s.typography_meta),
+                ]);
+
+                const editAspectRatio = resolveSlideEditAspectRatio(
+                    effectiveEditContext?.aspect_ratio,
+                    slide.posts.generation_params,
+                );
+                const textOnly = isSlideTextOnlyEdit({
+                    textOnlyFlag: effectiveEditContext?.text_only,
+                    target: editTarget,
+                    source,
+                });
+
+                const currentResp = await fetch(editTarget.url);
+                if (!currentResp.ok) {
+                    throw new Error("Failed to fetch slide edit source image");
+                }
+                const currentBuf = Buffer.from(await currentResp.arrayBuffer());
+                const currentBase64 = currentBuf.toString("base64");
+                const currentMime =
+                    currentResp.headers.get("content-type")?.split(";")[0] || "image/png";
+
+                // Slide-1 style anchor — pass as additionalRefs[0] for slides 2..N. Prefers
+                // slide 1's BASE image (pre-typography) — see the comment above.
+                let slide1Ref: { mimeType: string; data: string } | undefined;
+                if (slide.slide_number > 1) {
+                    const slide1Row = (siblingSlides ?? []).find(
+                        (s: { slide_number: number }) => s.slide_number === 1,
+                    );
+                    const anchorUrl = slide1Row?.base_image_url ?? slide1Row?.image_url;
+                    if (anchorUrl) {
+                        const r = await fetch(anchorUrl);
+                        if (r.ok) {
+                            const buf = Buffer.from(await r.arrayBuffer());
+                            slide1Ref = {
+                                mimeType: r.headers.get("content-type")?.split(";")[0] || "image/png",
+                                data: buf.toString("base64"),
+                            };
+                        }
+                    }
+                }
+
+                // 12. Build edit prompt (mirrors edit.routes.ts image branch, lines 348–413)
+                const selectedFocusAreas = effectiveEditContext?.focus_areas?.length
+                    ? effectiveEditContext.focus_areas.join(", ")
+                    : "No specific focus areas provided.";
+                const selectedTextStyleIds = effectiveEditContext?.text_style_ids?.length
+                    ? effectiveEditContext.text_style_ids
+                    : effectiveEditContext?.text_style_id
+                        ? [effectiveEditContext.text_style_id]
+                        // Phase 25 (CRSL2-04): fall back to what the carousel was GENERATED with,
+                        // so an edit never silently drops the creator's type treatment.
+                        : (slide.posts.generation_params?.text_style_ids ?? []);
+                const selectedTextStyles =
+                    styleCatalog.text_styles?.filter((item: { id: string }) =>
+                        selectedTextStyleIds.includes(item.id)
+                    ) || [];
+                const typographyTreatment = resolveTypographyTreatment(selectedTextStyles);
+
+                const effectiveGoal = effectiveEditContext?.goal_text || edit_prompt;
+                const promptSourceLabel = source === "quick_remake" ? "quick_remake" : "manual";
+
+                const languageInstruction =
+                    content_language !== "en"
+                        ? `\n\nCRITICAL: Any text that appears in the edited image must be in ${LANGUAGE_NAMES[content_language]}.`
+                        : "";
+
+                // Phase 25 (CRSL2-02) reverses the old "carousels have no on-slide text"
+                // assumption: carousel slides DO carry on-slide text now, but it is
+                // composited server-side after this call, exactly like the single-image
+                // path. The image model must therefore render none of it.
+                const TEXT_FREE_EDIT_RULE =
+                    "CRITICAL: Do NOT render, add, keep, or recreate any text, letters, numbers, or typographic marks in the image. All on-image copy is composited server-side after this edit. Preserve calm, uncluttered negative space where a text overlay can sit.";
+
+                const structuredEditInstructions = [
+                    `Request source: ${promptSourceLabel}.`,
+                    `Primary edit goal: ${effectiveGoal}.`,
+                    `Focus areas: ${selectedFocusAreas}`,
+                    effectiveEditContext?.focus_details
+                        ? `Focus details: ${effectiveEditContext.focus_details}`
                         : "",
-            ]
-                .filter(Boolean)
-                .join("\n");
+                    TEXT_FREE_EDIT_RULE,
+                    selectedTextStyles.length > 0
+                        ? `Text style presets: ${selectedTextStyles.map((style: { label: string; description: string }) => `${style.label} (${style.description})`).join(", ")}. Use them as a coordinated typography system.`
+                        : "",
+                    source === "quick_remake"
+                        ? "Preserve the recognizable subject and core commercial meaning from the current image."
+                        : "",
+                    effectiveEditContext?.preserve_brand_colors === true
+                        ? "Preserve brand colors."
+                        : "",
+                    effectiveEditContext?.preserve_brand_colors === false
+                        ? "Color updates allowed, but stay on-brand."
+                        : "",
+                    effectiveEditContext?.preserve_layout === true
+                        ? "Preserve layout and element placement as much as possible."
+                        : "",
+                    effectiveEditContext?.preserve_layout === false
+                        ? "Layout can be improved if it benefits the result."
+                        : "",
+                    effectiveEditContext?.extra_notes
+                        ? `Additional notes: ${effectiveEditContext.extra_notes}`
+                        : "",
+                    // For quick_remake: inject the original carousel prompt as regeneration seed
+                    source === "quick_remake" && slide.posts.ai_prompt_used
+                        ? `Original carousel intent (regeneration seed): ${slide.posts.ai_prompt_used}`
+                        : slide.posts.ai_prompt_used
+                            ? `Original carousel generation intent context: ${slide.posts.ai_prompt_used}`
+                            : "",
+                ]
+                    .filter(Boolean)
+                    .join("\n");
 
-            // Carousel-specific suffix — provides style-anchor context for slide N>1
-            const carouselContextSuffix = `\n\nCarousel context: this is slide ${slide.slide_number} of a multi-slide carousel for "${brand.company_name}". Preserve the carousel's overall visual language. ${slide1Ref ? "A reference image showing slide 1 is provided — match its visual style, color palette, lighting and texture — but do NOT copy its composition, and keep the frame completely text-free." : "This IS slide 1 — your output sets the visual language for the rest of the carousel."}`;
+                // Carousel-specific suffix — provides style-anchor context for slide N>1
+                const carouselContextSuffix = `\n\nCarousel context: this is slide ${slide.slide_number} of a multi-slide carousel for "${brand.company_name}". Preserve the carousel's overall visual language. ${slide1Ref ? "A reference image showing slide 1 is provided — match its visual style, color palette, lighting and texture — but do NOT copy its composition, and keep the frame completely text-free." : "This IS slide 1 — your output sets the visual language for the rest of the carousel."}`;
 
-            const editPrompt = `You are a PROFESSIONAL BRAND DESIGNER editing an existing social media carousel image for "${brand.company_name}".${languageInstruction}
+                const editPrompt = `You are a PROFESSIONAL BRAND DESIGNER editing an existing social media carousel image for "${brand.company_name}".${languageInstruction}
 
 Brand context:
 - Brand name: ${brand.company_name}
@@ -1100,275 +1108,276 @@ ${structuredEditInstructions}
 
 Modify the image according to the request while maintaining the brand's visual identity and colors.${editLogoData ? " If the logo needs to appear or be updated, use the EXACT logo provided." : ""}${carouselContextSuffix}`;
 
-            // 13. Provider edit call (never call Gemini/OpenAI directly — RESEARCH.md Pitfall 1)
-            // Real gateway cost (GATE-05): only populated when the AI image call actually
-            // runs; a text-only edit has no gateway image cost, so `undefined` correctly
-            // falls through to recordUsageEvent's flat estimate.
-            let slideEditCostUsdMicros: number | undefined;
-            let newBaseBuffer: Buffer;
-            if (textOnly) {
-                // Phase 25 (CRSL2-02, mirrors TYPO-07): re-render type over the existing
-                // base image. NO AI image call, NO re-crop — the base is already correct.
-                sse.sendProgress("typography", "Recomposing slide text...", 45);
-                newBaseBuffer = currentBuf;
-            } else {
-                sse.sendProgress("image_generation", "Editing slide...", 35);
-                // getActiveImageProvider/selectImageApiKey/openaiKeyForImage resolution
-                // lives inside this branch (not shared with the text-only path) because
-                // it can early-return the whole request on an OpenAI key error.
-                const provider = await getActiveImageProvider(editProfile);
-                let openaiKeyForImage: string | undefined;
-                if (provider.name === "openai") {
-                    const openaiKeyRes = await getOpenAIApiKey(editProfile);
-                    if (openaiKeyRes.error) {
-                        clearTimeout(safetyTimer);
-                        sse.sendError({ message: openaiKeyRes.error, statusCode: 400 });
-                        return;
+                // 13. Provider edit call (never call Gemini/OpenAI directly — RESEARCH.md Pitfall 1)
+                // Real gateway cost (GATE-05): only populated when the AI image call actually
+                // runs; a text-only edit has no gateway image cost, so `undefined` correctly
+                // falls through to recordUsageEvent's flat estimate.
+                let slideEditCostUsdMicros: number | undefined;
+                let newBaseBuffer: Buffer;
+                if (textOnly) {
+                    // Phase 25 (CRSL2-02, mirrors TYPO-07): re-render type over the existing
+                    // base image. NO AI image call, NO re-crop — the base is already correct.
+                    sse.sendProgress("typography", "Recomposing slide text...", 45);
+                    newBaseBuffer = currentBuf;
+                } else {
+                    sse.sendProgress("image_generation", "Editing slide...", 35);
+                    // getActiveImageProvider/selectImageApiKey/openaiKeyForImage resolution
+                    // lives inside this branch (not shared with the text-only path) because
+                    // it can early-return the whole request on an OpenAI key error.
+                    const provider = await getActiveImageProvider(editProfile);
+                    let openaiKeyForImage: string | undefined;
+                    if (provider.name === "openai") {
+                        const openaiKeyRes = await getOpenAIApiKey(editProfile);
+                        if (openaiKeyRes.error) {
+                            clearTimeout(safetyTimer);
+                            sse.sendError({ message: openaiKeyRes.error, statusCode: 400 });
+                            return;
+                        }
+                        openaiKeyForImage = openaiKeyRes.key;
                     }
-                    openaiKeyForImage = openaiKeyRes.key;
-                }
-                // Phase 21.1 (GATE-06) — RESEARCH Pitfall 3.
-                const imageApiKey = selectImageApiKey({
-                    providerName: provider.name,
-                    geminiApiKey,
-                    openRouterApiKey,
-                    openaiApiKey: openaiKeyForImage,
-                });
-
-                const result = await provider.edit({
-                    prompt: editPrompt,
-                    currentImage: { mimeType: currentMime, data: currentBase64 },
-                    apiKey: imageApiKey,
-                    model: imageModel,
-                    logoImageData: editLogoData,
-                    // CRSL-EDIT-05: pass slide-1 as style anchor for slides 2..N only
-                    additionalRefs: slide1Ref ? [slide1Ref] : undefined,
-                });
-                slideEditCostUsdMicros = result.costUsdMicros;
-
-                // LEGACY (base_image_url IS NULL): never re-crop a flattened legacy slide.
-                newBaseBuffer = editTarget.isBaseImage
-                    ? await cropToExactAspectRatio(result.buffer, editAspectRatio)
-                    : result.buffer;
-            }
-
-            // Phase 25 (CRSL2-02/CRSL2-04): re-composite pipeline. Mirrors
-            // edit.routes.ts's base-image branch exactly — crop already happened
-            // above; from here it's persist-base -> typography -> logo.
-            // nextVersionNumber was resolved earlier (Phase 25, alongside editTarget);
-            // versionId is needed here (base image path) as well as by step 14 below.
-            const versionId = randomUUID();
-            let newBaseImageUrl: string | null = null;
-            let newTypographyMeta: TypographyMeta | null = null;
-            let newImageBuffer: Buffer = newBaseBuffer;
-
-            if (editTarget.isBaseImage) {
-                // Persist the new pre-typography base image (lossless PNG) so the NEXT edit
-                // of this slide also starts from a clean, text-free frame.
-                try {
-                    newBaseImageUrl = await putObject({
-                        key: `${user.id}/carousel/${post_id}/slide-${slide.slide_number}-v${nextVersionNumber}-${versionId}-base.png`,
-                        body: newBaseBuffer,
-                        contentType: "image/png",
+                    // Phase 21.1 (GATE-06) — RESEARCH Pitfall 3.
+                    const imageApiKey = selectImageApiKey({
+                        providerName: provider.name,
+                        geminiApiKey,
+                        openRouterApiKey,
+                        openaiApiKey: openaiKeyForImage,
                     });
-                } catch (baseUploadError) {
-                    // Non-fatal, exactly like 25-12's slide base upload: the slide still
-                    // ships; the NEXT edit of it just falls back to the LEGACY branch.
-                    console.warn("Slide base image upload failed (non-critical):", baseUploadError);
-                }
 
-                const blocks = resolveEditTextBlocks(
-                    effectiveEditContext?.text_mode,
-                    effectiveEditContext?.replacement_text,
-                    editTarget.priorTypographyMeta,
-                );
-                if (blocks.length > 0) {
-                    sse.sendProgress("typography", "Composing slide text...", 60);
-                    const composed = await compositeTypography({
-                        baseImageBuffer: newBaseBuffer,
-                        textBlocks: blocks,
-                        layoutArchetypeId: carouselArchetype,   // SC1: the CAROUSEL-level archetype, never a per-slide one
-                        aspectRatio: editAspectRatio,
-                        treatment: typographyTreatment,          // CRSL2-04
+                    const result = await provider.edit({
+                        prompt: editPrompt,
+                        currentImage: { mimeType: currentMime, data: currentBase64 },
+                        apiKey: imageApiKey,
+                        model: imageModel,
+                        logoImageData: editLogoData,
+                        // CRSL-EDIT-05: pass slide-1 as style anchor for slides 2..N only
+                        additionalRefs: slide1Ref ? [slide1Ref] : undefined,
                     });
-                    newImageBuffer = composed.buffer;
-                    newTypographyMeta = composed.meta;
+                    slideEditCostUsdMicros = result.costUsdMicros;
+
+                    // LEGACY (base_image_url IS NULL): never re-crop a flattened legacy slide.
+                    newBaseBuffer = editTarget.isBaseImage
+                        ? await cropToExactAspectRatio(result.buffer, editAspectRatio)
+                        : result.buffer;
                 }
 
-                // Logo overlay — positional only (contrast-aware treatment is Phase 26).
-                // logoImageData: editLogoData ALSO stays on the provider.edit() call above —
-                // edit.routes.ts does the same (passes the logo to the model AND composites
-                // it deterministically afterwards). Mirroring is the point — this asymmetry
-                // is intentional, not a bug to "fix" here.
-                const effectiveUseLogo =
-                    effectiveEditContext?.use_logo ?? slide.posts.generation_params?.use_logo ?? false;
-                if (effectiveUseLogo && editLogoData?.data) {
-                    sse.sendProgress("logo_overlay", "Applying logo overlay...", 68);
+                // Phase 25 (CRSL2-02/CRSL2-04): re-composite pipeline. Mirrors
+                // edit.routes.ts's base-image branch exactly — crop already happened
+                // above; from here it's persist-base -> typography -> logo.
+                // nextVersionNumber was resolved earlier (Phase 25, alongside editTarget);
+                // versionId is needed here (base image path) as well as by step 14 below.
+                const versionId = randomUUID();
+                let newBaseImageUrl: string | null = null;
+                let newTypographyMeta: TypographyMeta | null = null;
+                let newImageBuffer: Buffer = newBaseBuffer;
+
+                if (editTarget.isBaseImage) {
+                    // Persist the new pre-typography base image (lossless PNG) so the NEXT edit
+                    // of this slide also starts from a clean, text-free frame.
                     try {
-                        const logoBuffer = Buffer.from(editLogoData.data, "base64");
-                        const effectiveLogoPosition =
-                            effectiveEditContext?.logo_position ??
-                            slide.posts.generation_params?.logo_position ??
-                            "bottom-right";
-                        newImageBuffer = await applyLogoOverlay(newImageBuffer, logoBuffer, effectiveLogoPosition);
-                    } catch (logoError) {
-                        console.warn("Logo overlay failed during slide edit, continuing without overlay:", logoError);
+                        newBaseImageUrl = await putObject({
+                            key: `${user.id}/carousel/${post_id}/slide-${slide.slide_number}-v${nextVersionNumber}-${versionId}-base.png`,
+                            body: newBaseBuffer,
+                            contentType: "image/png",
+                        });
+                    } catch (baseUploadError) {
+                        // Non-fatal, exactly like 25-12's slide base upload: the slide still
+                        // ships; the NEXT edit of it just falls back to the LEGACY branch.
+                        console.warn("Slide base image upload failed (non-critical):", baseUploadError);
+                    }
+
+                    const blocks = resolveEditTextBlocks(
+                        effectiveEditContext?.text_mode,
+                        effectiveEditContext?.replacement_text,
+                        editTarget.priorTypographyMeta,
+                    );
+                    if (blocks.length > 0) {
+                        sse.sendProgress("typography", "Composing slide text...", 60);
+                        const composed = await compositeTypography({
+                            baseImageBuffer: newBaseBuffer,
+                            textBlocks: blocks,
+                            layoutArchetypeId: carouselArchetype,   // SC1: the CAROUSEL-level archetype, never a per-slide one
+                            aspectRatio: editAspectRatio,
+                            treatment: typographyTreatment,          // CRSL2-04
+                        });
+                        newImageBuffer = composed.buffer;
+                        newTypographyMeta = composed.meta;
+                    }
+
+                    // Logo overlay — positional only (contrast-aware treatment is Phase 26).
+                    // logoImageData: editLogoData ALSO stays on the provider.edit() call above —
+                    // edit.routes.ts does the same (passes the logo to the model AND composites
+                    // it deterministically afterwards). Mirroring is the point — this asymmetry
+                    // is intentional, not a bug to "fix" here.
+                    const effectiveUseLogo =
+                        effectiveEditContext?.use_logo ?? slide.posts.generation_params?.use_logo ?? false;
+                    if (effectiveUseLogo && editLogoData?.data) {
+                        sse.sendProgress("logo_overlay", "Applying logo overlay...", 68);
+                        try {
+                            const logoBuffer = Buffer.from(editLogoData.data, "base64");
+                            const effectiveLogoPosition =
+                                effectiveEditContext?.logo_position ??
+                                slide.posts.generation_params?.logo_position ??
+                                "bottom-right";
+                            newImageBuffer = await applyLogoOverlay(newImageBuffer, logoBuffer, effectiveLogoPosition);
+                        } catch (logoError) {
+                            console.warn("Logo overlay failed during slide edit, continuing without overlay:", logoError);
+                        }
                     }
                 }
-            }
-            // LEGACY slides (editTarget.isBaseImage === false) fall through with
-            // newImageBuffer === the AI-edited flattened slide, exactly as before Phase 25 —
-            // no crop, no compositor, no logo re-overlay, no lockout.
+                // LEGACY slides (editTarget.isBaseImage === false) fall through with
+                // newImageBuffer === the AI-edited flattened slide, exactly as before Phase 25 —
+                // no crop, no compositor, no logo re-overlay, no lockout.
 
-            // 14. Optimize + upload
-            sse.sendProgress("optimization", "Optimizing slide image...", 65);
+                // 14. Optimize + upload
+                sse.sendProgress("optimization", "Optimizing slide image...", 65);
 
-            const originalSize = newImageBuffer.length;
-            const { image: optimizedImage, thumbnail } = await processImageWithThumbnail(newImageBuffer);
-            console.log(`[Slide Edit Optimization] slide ${slide.slide_number}: ${formatBytes(originalSize)} → ${formatBytes(optimizedImage.sizeBytes)}`);
+                const originalSize = newImageBuffer.length;
+                const { image: optimizedImage, thumbnail } = await processImageWithThumbnail(newImageBuffer);
+                console.log(`[Slide Edit Optimization] slide ${slide.slide_number}: ${formatBytes(originalSize)} → ${formatBytes(optimizedImage.sizeBytes)}`);
 
-            // Storage key: mirrors carousel-generation.service.ts convention
-            const imageKey = `${user.id}/carousel/${post_id}/slide-${slide.slide_number}-v${nextVersionNumber}-${versionId}.webp`;
-            const thumbnailKey = `${user.id}/thumbnails/carousel/${post_id}/slide-${slide.slide_number}-v${nextVersionNumber}-${versionId}.webp`;
+                // Storage key: mirrors carousel-generation.service.ts convention
+                const imageKey = `${user.id}/carousel/${post_id}/slide-${slide.slide_number}-v${nextVersionNumber}-${versionId}.webp`;
+                const thumbnailKey = `${user.id}/thumbnails/carousel/${post_id}/slide-${slide.slide_number}-v${nextVersionNumber}-${versionId}.webp`;
 
-            const publicUrl = await putObject({
-                key: imageKey,
-                body: optimizedImage.buffer,
-                contentType: "image/webp",
-            });
-
-            let thumbnailUrl: string | null = null;
-            try {
-                thumbnailUrl = await putObject({
-                    key: thumbnailKey,
-                    body: thumbnail.buffer,
+                const publicUrl = await putObject({
+                    key: imageKey,
+                    body: optimizedImage.buffer,
                     contentType: "image/webp",
                 });
-            } catch (thumbError) {
-                console.warn("Thumbnail upload failed (non-critical):", thumbError);
-            }
 
-            if (sse.isClosed()) throw new Error("Client disconnected");
+                let thumbnailUrl: string | null = null;
+                try {
+                    thumbnailUrl = await putObject({
+                        key: thumbnailKey,
+                        body: thumbnail.buffer,
+                        contentType: "image/webp",
+                    });
+                } catch (thumbError) {
+                    console.warn("Thumbnail upload failed (non-critical):", thumbError);
+                }
 
-            // 15. Insert post_slide_versions row (CRSL-EDIT-03)
-            // Use createAdminSupabase() to bypass RLS — consistent with carousel-generation.service.ts (RESEARCH.md Pitfall 4)
-            sse.sendProgress("saving", "Saving slide version...", 90);
-            const { data: newVersion, error: insErr } = await adminSb
-                .from("post_slide_versions")
-                .insert({
-                    post_slide_id: slide_id,
-                    version_number: nextVersionNumber,
-                    image_url: publicUrl,
-                    thumbnail_url: thumbnailUrl,
-                    edit_prompt: edit_prompt,
-                    base_image_url: newBaseImageUrl,
-                    typography_meta: newTypographyMeta,
-                })
-                .select()
-                .single();
-            if (insErr || !newVersion) {
-                throw new Error("Failed to save slide version");
-            }
+                if (sse.isClosed()) throw new Error("Client disconnected");
 
-            // 16. Update post_slides.image_url to new version URL (latest-wins for gallery display)
-            // Prior URL is preserved in the post_slide_versions row, maintaining full history.
-            await adminSb
-                .from("post_slides")
-                .update({
-                    image_url: publicUrl,
-                    thumbnail_url: thumbnailUrl,
-                    // Phase 25: only for base-image slides. A LEGACY slide keeps its NULLs so
-                    // resolveSlideEditTarget keeps routing it down the LEGACY branch forever.
-                    ...(editTarget.isBaseImage
-                        ? { base_image_url: newBaseImageUrl, typography_meta: newTypographyMeta }
-                        : {}),
-                })
-                .eq("id", slide_id);
+                // 15. Insert post_slide_versions row (CRSL-EDIT-03)
+                // Use createAdminSupabase() to bypass RLS — consistent with carousel-generation.service.ts (RESEARCH.md Pitfall 4)
+                sse.sendProgress("saving", "Saving slide version...", 90);
+                const { data: newVersion, error: insErr } = await adminSb
+                    .from("post_slide_versions")
+                    .insert({
+                        post_slide_id: slide_id,
+                        version_number: nextVersionNumber,
+                        image_url: publicUrl,
+                        thumbnail_url: thumbnailUrl,
+                        edit_prompt: edit_prompt,
+                        base_image_url: newBaseImageUrl,
+                        typography_meta: newTypographyMeta,
+                    })
+                    .select()
+                    .single();
+                if (insErr || !newVersion) {
+                    throw new Error("Failed to save slide version");
+                }
 
-            // 17. Record usage + deduct credits
-            const usageEvent = await recordUsageEvent(
-                user.id,
-                post_id,
-                "edit",
-                {},
-                { image_model: imageModel },
-                slideEditCostUsdMicros,                   // realCostUsdMicros — undefined for text-only edits (no gateway image call)
-                creditStatus?.estimated_cost_micros,     // estimatedCostMicros
-            );
-            if (!ownApiKey) {
-                await deductCredits(
+                // 16. Update post_slides.image_url to new version URL (latest-wins for gallery display)
+                // Prior URL is preserved in the post_slide_versions row, maintaining full history.
+                await adminSb
+                    .from("post_slides")
+                    .update({
+                        image_url: publicUrl,
+                        thumbnail_url: thumbnailUrl,
+                        // Phase 25: only for base-image slides. A LEGACY slide keeps its NULLs so
+                        // resolveSlideEditTarget keeps routing it down the LEGACY branch forever.
+                        ...(editTarget.isBaseImage
+                            ? { base_image_url: newBaseImageUrl, typography_meta: newTypographyMeta }
+                            : {}),
+                    })
+                    .eq("id", slide_id);
+
+                // 17. Record usage + deduct credits
+                const usageEvent = await recordUsageEvent(
                     user.id,
-                    usageEvent.id,
-                    usageEvent.cost_usd_micros,
-                    usageEvent.charged_amount_micros,
-                );
-            }
-            if (source === "quick_remake" && !ownApiKey) {
-                await incrementQuickRemakeCount(user.id);
-            }
-
-            // 18. Marketing tracking
-            void trackMarketingEvent({
-                event_name: "edit",
-                event_key: `edit:slide:${newVersion.id}`,
-                event_source: "app",
-                user_id: user.id,
-                email: user.email || null,
-                event_payload: {
-                    slide_id,
-                    slide_number: slide.slide_number,
                     post_id,
+                    "edit",
+                    {},
+                    { image_model: imageModel },
+                    slideEditCostUsdMicros,                   // realCostUsdMicros — undefined for text-only edits (no gateway image call)
+                    creditStatus?.estimated_cost_micros,     // estimatedCostMicros
+                );
+                if (!ownApiKey) {
+                    await deductCredits(
+                        user.id,
+                        usageEvent.id,
+                        usageEvent.cost_usd_micros,
+                        usageEvent.charged_amount_micros,
+                    );
+                }
+                if (source === "quick_remake" && !ownApiKey) {
+                    await incrementQuickRemakeCount(user.id);
+                }
+
+                // 18. Marketing tracking
+                void trackMarketingEvent({
+                    event_name: "edit",
+                    event_key: `edit:slide:${newVersion.id}`,
+                    event_source: "app",
+                    user_id: user.id,
+                    email: user.email || null,
+                    event_payload: {
+                        slide_id,
+                        slide_number: slide.slide_number,
+                        post_id,
+                        version_number: newVersion.version_number,
+                        content_type: "carousel-slide",
+                    },
+                    event_source_url: req.get("referer") || getSiteOrigin(req),
+                    ip_address: getRequestIp(req),
+                    user_agent: req.get("user-agent") || null,
+                }).catch((trackingError) => {
+                    console.error("Marketing tracking failed (slide edit):", trackingError);
+                });
+
+                // 19. SSE complete
+                // Slide-level edits do not regenerate the carousel-wide caption — caption is master-text scoped (CRSL-09).
+                clearTimeout(safetyTimer);
+                sse.sendComplete({
+                    slide_version_id: newVersion.id,
                     version_number: newVersion.version_number,
-                    content_type: "carousel-slide",
-                },
-                event_source_url: req.get("referer") || getSiteOrigin(req),
-                ip_address: getRequestIp(req),
-                user_agent: req.get("user-agent") || null,
-            }).catch((trackingError) => {
-                console.error("Marketing tracking failed (slide edit):", trackingError);
-            });
+                    image_url: publicUrl,
+                    thumbnail_url: thumbnailUrl,
+                    slide_id,
+                    post_id,
+                    slide_number: slide.slide_number,
+                });
+            } catch (error: any) {
+                clearTimeout(safetyTimer);
+                console.error("Slide edit error:", error);
 
-            // 19. SSE complete
-            // Slide-level edits do not regenerate the carousel-wide caption — caption is master-text scoped (CRSL-09).
-            clearTimeout(safetyTimer);
-            sse.sendComplete({
-                slide_version_id: newVersion.id,
-                version_number: newVersion.version_number,
-                image_url: publicUrl,
-                thumbnail_url: thumbnailUrl,
-                slide_id,
-                post_id,
-                slide_number: slide.slide_number,
-            });
-        } catch (error: any) {
-            clearTimeout(safetyTimer);
-            console.error("Slide edit error:", error);
+                const message = String(error?.message || "An unexpected error occurred during slide editing");
 
-            const message = String(error?.message || "An unexpected error occurred during slide editing");
+                if (message !== "Client disconnected") {
+                    const lower = message.toLowerCase();
+                    const errorType: "image_generation" | "upload" | "database" | "unknown" =
+                        lower.includes("image generation") || lower.includes("image edit error")
+                            ? "image_generation"
+                            : lower.includes("upload")
+                                ? "upload"
+                                : lower.includes("database") || lower.includes("save slide")
+                                    ? "database"
+                                    : "unknown";
 
-            if (message !== "Client disconnected") {
-                const lower = message.toLowerCase();
-                const errorType: "image_generation" | "upload" | "database" | "unknown" =
-                    lower.includes("image generation") || lower.includes("image edit error")
-                        ? "image_generation"
-                        : lower.includes("upload")
-                            ? "upload"
-                            : lower.includes("database") || lower.includes("save slide")
-                                ? "database"
-                                : "unknown";
+                    await logSlideEditError({
+                        userId: currentUserId,
+                        errorMessage: message,
+                        errorType,
+                        requestParams: requestContext,
+                    }).catch(() => {});
+                }
 
-                await logSlideEditError({
-                    userId: currentUserId,
-                    errorMessage: message,
-                    errorType,
-                    requestParams: requestContext,
-                }).catch(() => {});
+                if (!sse.isClosed()) {
+                    sse.sendError({ message, statusCode: 500 });
+                }
             }
-
-            if (!sse.isClosed()) {
-                sse.sendError({ message, statusCode: 500 });
-            }
-        }
+        });
     } catch (error: any) {
         // Outer catch handles pre-SSE errors (auth/validation/credits — already handled by early returns above)
         console.error("Slide edit pre-SSE error:", error);

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
+import { GenerationProviderSettingsCard } from "@/components/generation-provider-settings";
 import { supabase } from "@/lib/supabase";
 import { uploadViaPresign } from "@/lib/upload";
 import { Button } from "@/components/ui/button";
@@ -65,7 +66,7 @@ function usesOwnApiKey(profile: { is_admin?: boolean; is_affiliate?: boolean } |
 }
 
 export default function SettingsPage() {
-  const { user, profile, brand, refreshBrand, refreshProfile } = useAuth();
+  const { user, session, profile, brand, refreshBrand, refreshProfile } = useAuth();
   const { toast } = useToast();
   const { t } = useTranslation();
 
@@ -710,7 +711,7 @@ export default function SettingsPage() {
                       <CardHeader>
                         <CardTitle className="text-lg">{t("OpenRouter API Key")}</CardTitle>
                         <CardDescription>
-                          {t("Required for affiliate accounts. All AI generation is billed to your own OpenRouter account. Create a key at openrouter.ai/keys.")}
+                          {t("Used by affiliate accounts when Xareable is selected for image and caption generation. Create a key at openrouter.ai/keys.")}
                         </CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-4">
@@ -778,6 +779,10 @@ export default function SettingsPage() {
                         </div>
                       </CardContent>
                     </Card>
+                  )}
+
+                  {user && session?.user.id === user.id && (
+                    <GenerationProviderSettingsCard key={user.id} userId={user.id} accessToken={session.access_token} />
                   )}
 
                   <Card className="border-destructive/40">

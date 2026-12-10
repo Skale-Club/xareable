@@ -6,6 +6,8 @@
  * ENHC-08: No logo overlay, no caption post-processing.
  */
 
+import type { AuthResult } from "../middleware/auth.middleware.js";
+import { getSelectedOpenAIKey, withGenerationProvider } from "../services/generation-settings.service.js";
 import { Router, Request, Response } from "express";
 import { createAdminSupabase } from "../supabase.js";
 import { config } from "../config/index.js";
@@ -106,7 +108,10 @@ router.post("/api/enhance", async (req: Request, res: Response) => {
         res.status(authResult.statusCode).json({ message: authResult.message });
         return;
     }
-    const { user, supabase } = authResult;
+    return withGenerationProvider(authResult.user.id, () => enhancePost(req, res, authResult));
+});
+
+async function enhancePost(req: Request, res: Response, { user, supabase }: AuthResult) {
 
     // 2. Fetch profile
     const { data: profile } = await supabase
@@ -128,7 +133,8 @@ router.post("/api/enhance", async (req: Request, res: Response) => {
         return;
     }
 
-    const ownApiKey = usesOwnApiKey(profile);
+    const usesOpenAI = Boolean(getSelectedOpenAIKey());
+    const ownApiKey = usesOpenAI || usesOwnApiKey(profile);
 
     // 3. Resolve AI key — Phase 21.1 (GATE-06) affiliate-aware gate. A BARE
     // getGeminiApiKey() hard gate here would 400 every affiliate who configured
@@ -138,7 +144,7 @@ router.post("/api/enhance", async (req: Request, res: Response) => {
     // config.OPENROUTER_API_KEY.
     let geminiApiKey = "";
     let openRouterApiKey = "";
-    if (ownApiKey) {
+    if (ownApiKey && !usesOpenAI) {
         const { key, error } = await getOpenRouterApiKey(profile);
         if (error) {
             await logGenerationError({
@@ -150,7 +156,7 @@ router.post("/api/enhance", async (req: Request, res: Response) => {
             return res.status(400).json({ message: error });
         }
         openRouterApiKey = key;
-    } else {
+    } else if (!usesOpenAI) {
         const { key, error } = await getGeminiApiKey(profile);
         if (error) {
             await logGenerationError({
@@ -479,6 +485,6 @@ router.post("/api/enhance", async (req: Request, res: Response) => {
     } finally {
         clearTimeout(safetyTimer);
     }
-});
+}
 
 export default router;

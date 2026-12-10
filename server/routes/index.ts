@@ -14,6 +14,7 @@ import configRoutes from "./config.routes.js";
 import postsRoutes from "./posts.routes.js";
 import trashRoutes from "./trash.routes.js";
 import styleCatalogRoutes from "./style-catalog.routes.js";
+import generationSettingsRoutes from "./generation-settings.routes.js";
 import generateRoutes from "./generate.routes.js";
 import affiliateRoutes from "./affiliate.routes.js";
 import affiliatePublicRoutes from "./affiliate-public.routes.js";
@@ -104,6 +105,7 @@ export function createApiRouter(): Router {
     router.use(postsRoutes);
     router.use(trashRoutes);
     router.use(styleCatalogRoutes);
+    router.use(generationSettingsRoutes);
     router.use(generateRoutes);
     router.use(editRoutes);
     router.use(carouselRoutes);

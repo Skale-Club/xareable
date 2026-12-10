@@ -1,3 +1,4 @@
+import { isOpenAIGenerationFor } from "./services/generation-settings.service.js";
 import { createAdminSupabase } from "./supabase.js";
 import {
   chargeAutoRecharge,
@@ -593,11 +594,13 @@ export async function recordUsageEvent(
   const sb = createAdminSupabase();
   const isVideo = models?.image_model === "veo-3.1-generate-preview";
 
-  // INVARIANT: pricing (what the user is charged) derives ONLY from realCostUsdMicros /
-  // tokens / the fallback table. extraMetadata is write-only into the `metadata` JSON
-  // column below — a future editor must NOT "helpfully" fold re-roll cost into pricing.
-  const pricing =
-    typeof realCostUsdMicros === "number" && realCostUsdMicros > 0
+  // Platform-priced requests use provider cost, token cost, or the fallback
+  // table. An account using its own OpenAI key incurs no Xareable charge.
+  // Observability metadata never affects pricing.
+  const billedByOpenAI = isOpenAIGenerationFor(userId);
+  const pricing = billedByOpenAI
+    ? { rawCostMicros: 0, chargedCostMicros: 0 }
+    : typeof realCostUsdMicros === "number" && realCostUsdMicros > 0
       ? {
           rawCostMicros: realCostUsdMicros,
           chargedCostMicros: Math.round(realCostUsdMicros * (await getMarkupMultiplier(userId))),
@@ -606,7 +609,7 @@ export async function recordUsageEvent(
         ? await calculateCostMicros(tokens, eventType, isVideo)
         : await getOperationFallbackCostMicros(eventType, isVideo);
 
-  const hasGatewayMeta = typeof realCostUsdMicros === "number" ||
+  const hasGatewayMeta = billedByOpenAI || typeof realCostUsdMicros === "number" ||
     typeof estimatedCostMicros === "number" ||
     (extraMetadata != null && Object.keys(extraMetadata).length > 0);
 
@@ -631,6 +634,7 @@ export async function recordUsageEvent(
             // Phase 24 (CRIT-03): informational, platform-side only. Callers namespace
             // their keys (reroll_*, critic_*) and must never reuse the two above.
             ...extraMetadata,
+            ...(billedByOpenAI && { billing_source: "openai_api" }),
           }
         : null,
     })

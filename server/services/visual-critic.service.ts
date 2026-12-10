@@ -15,6 +15,7 @@
 // gateway call.
 
 import { chatCompletion, toOpenRouterInputReference, type ChatMessageContent } from "./ai-gateway.service.js";
+import { getSelectedOpenAIKey } from "./generation-settings.service.js";
 
 /** 3 total generations: 1 initial + MAX_REROLL_ATTEMPTS re-rolls (24-CONTEXT.md locked). */
 export const MAX_REROLL_ATTEMPTS = 2;
@@ -342,7 +343,7 @@ export async function runVisualCritic(params: {
 }): Promise<CriticOutcome> {
   // An affiliate or a rollback window without an OpenRouter key must not
   // break generation — fail open immediately, no call, no throw.
-  if (!params.apiKey) {
+  if (!params.apiKey && !getSelectedOpenAIKey()) {
     return unavailableCriticOutcome();
   }
 

@@ -3,6 +3,7 @@
  * Handles post retrieval and management
  */
 
+import { getSelectedOpenAIKey, withGenerationProvider } from "../services/generation-settings.service.js";
 import { Router, Request, Response } from "express";
 import { cleanupExpiredPostsResponseSchema, postFeedbackRequestSchema, postsPageResponseSchema } from "../../shared/schema.js";
 import { authenticateUser, AuthenticatedRequest, getOpenRouterApiKey } from "../middleware/auth.middleware.js";
@@ -336,79 +337,82 @@ router.post("/api/posts/:id/remake-caption", async (req: Request, res: Response)
         versionEditPrompt = version?.edit_prompt || null;
     }
 
-    // Phase 21.1 (GATE-06) affiliate-aware key gate. Affiliates resolve their own
-    // OpenRouter key (profiles.openrouter_api_key); everyone else keeps the
-    // platform_settings Gemini key for the GATE-07 "direct" rollback path.
-    // Caption remake is 100% gateway work with no video or direct-Google leg, so
-    // a Gemini-only gate here would block every affiliate who left the
-    // (now optional, video-scoped) Settings Gemini field empty.
-    const isAffiliate = profile?.is_affiliate === true;
-    let apiKey = "";
-    let openRouterApiKey = "";
-    if (isAffiliate) {
-        const { key, error } = await getOpenRouterApiKey(profile);
-        if (error) {
-            res.status(400).json({ message: error });
+    return withGenerationProvider(user.id, async () => {
+        // Phase 21.1 (GATE-06) affiliate-aware key gate. Affiliates resolve their own
+        // OpenRouter key (profiles.openrouter_api_key); everyone else keeps the
+        // platform_settings Gemini key for the GATE-07 "direct" rollback path.
+        // Caption remake is 100% gateway work with no video or direct-Google leg, so
+        // a Gemini-only gate here would block every affiliate who left the
+        // (now optional, video-scoped) Settings Gemini field empty.
+        const isAffiliate = profile?.is_affiliate === true;
+        let apiKey = "";
+        let openRouterApiKey = "";
+        const usesOpenAI = Boolean(getSelectedOpenAIKey());
+        if (isAffiliate && !usesOpenAI) {
+            const { key, error } = await getOpenRouterApiKey(profile);
+            if (error) {
+                res.status(400).json({ message: error });
+                return;
+            }
+            openRouterApiKey = key;
+        } else if (!usesOpenAI) {
+            const { getPlatformSetting } = await import("../services/app-settings.service.js");
+            const platformKey = await getPlatformSetting("gemini_api_key");
+            apiKey = platformKey && platformKey.trim().length > 0 ? platformKey.trim() : "";
+            if (!apiKey) {
+                res.status(400).json({
+                    message: "Gemini API key not configured. Ask the platform admin to set it in /admin → API Keys.",
+                });
+                return;
+            }
+        }
+
+        const subjectDefinition = extractPromptField(post.ai_prompt_used, "Subject") || versionEditPrompt || undefined;
+        const offerText = extractPromptField(post.ai_prompt_used, "Exact text") || undefined;
+        const scenarioType = extractPromptField(post.ai_prompt_used, "Scenario") || "caption-remake";
+
+        const remadeCaption = await ensureCaptionQuality({
+            apiKey,
+            openRouterApiKey,
+            brandName: brand.company_name,
+            companyType: brand.company_type,
+            contentLanguage,
+            scenarioType,
+            subjectDefinition,
+            offerText,
+            promptContext: [
+                "Goal: Refresh the caption while preserving the visible subject, offer, and brand tone.",
+                `Generation intent: ${post.ai_prompt_used || "none"}`,
+                `Current version edit context: ${versionEditPrompt || "none"}`,
+                versionNumber !== null ? `Visible version: v${versionNumber}` : "Visible version: original",
+            ].join("\n"),
+            candidateCaption: post.caption,
+            mode: "remake",
+            forceRewrite: true,
+        });
+
+        if (!remadeCaption) {
+            res.status(500).json({ message: "Could not remake caption right now" });
             return;
         }
-        openRouterApiKey = key;
-    } else {
-        const { getPlatformSetting } = await import("../services/app-settings.service.js");
-        const platformKey = await getPlatformSetting("gemini_api_key");
-        apiKey = platformKey && platformKey.trim().length > 0 ? platformKey.trim() : "";
-        if (!apiKey) {
-            res.status(400).json({
-                message: "Gemini API key not configured. Ask the platform admin to set it in /admin → API Keys.",
-            });
+
+        const adminSupabase = createAdminSupabase();
+        const { data: updatedPost, error: updateError } = await adminSupabase
+            .from("posts")
+            .update({ caption: remadeCaption })
+            .eq("id", postId)
+            .eq("user_id", user.id)
+            .select("id")
+            .single();
+
+        if (updateError || !updatedPost?.id) {
+            console.error("Failed to persist remade caption:", updateError);
+            res.status(500).json({ message: "Failed to save remade caption" });
             return;
         }
-    }
 
-    const subjectDefinition = extractPromptField(post.ai_prompt_used, "Subject") || versionEditPrompt || undefined;
-    const offerText = extractPromptField(post.ai_prompt_used, "Exact text") || undefined;
-    const scenarioType = extractPromptField(post.ai_prompt_used, "Scenario") || "caption-remake";
-
-    const remadeCaption = await ensureCaptionQuality({
-        apiKey,
-        openRouterApiKey,
-        brandName: brand.company_name,
-        companyType: brand.company_type,
-        contentLanguage,
-        scenarioType,
-        subjectDefinition,
-        offerText,
-        promptContext: [
-            "Goal: Refresh the caption while preserving the visible subject, offer, and brand tone.",
-            `Generation intent: ${post.ai_prompt_used || "none"}`,
-            `Current version edit context: ${versionEditPrompt || "none"}`,
-            versionNumber !== null ? `Visible version: v${versionNumber}` : "Visible version: original",
-        ].join("\n"),
-        candidateCaption: post.caption,
-        mode: "remake",
-        forceRewrite: true,
+        res.json({ caption: remadeCaption });
     });
-
-    if (!remadeCaption) {
-        res.status(500).json({ message: "Could not remake caption right now" });
-        return;
-    }
-
-    const adminSupabase = createAdminSupabase();
-    const { data: updatedPost, error: updateError } = await adminSupabase
-        .from("posts")
-        .update({ caption: remadeCaption })
-        .eq("id", postId)
-        .eq("user_id", user.id)
-        .select("id")
-        .single();
-
-    if (updateError || !updatedPost?.id) {
-        console.error("Failed to persist remade caption:", updateError);
-        res.status(500).json({ message: "Failed to save remade caption" });
-        return;
-    }
-
-    res.json({ caption: remadeCaption });
 });
 
 /**

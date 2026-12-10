@@ -14,6 +14,8 @@
  */
 
 import OpenAI from "openai";
+import { getSelectedOpenAIKey } from "./generation-settings.service.js";
+import { openAIChatCompletion } from "./openai-generation.service.js";
 import { createAdminSupabase } from "../supabase.js";
 import { getFallbackChain, type FallbackCallClass } from "./ai-gateway-settings.service.js";
 
@@ -157,6 +159,8 @@ export interface ChatCompletionResult {
  * re-throws immediately instead of burning the remaining fallback models.
  */
 export async function chatCompletion(params: ChatCompletionParams): Promise<ChatCompletionResult> {
+  const selectedOpenAIKey = getSelectedOpenAIKey();
+  if (selectedOpenAIKey) return openAIChatCompletion({ ...params, apiKey: selectedOpenAIKey });
   const callClass = params.callClass ?? "text";
   const fallbacks = params.fallbackModels ?? (await getFallbackChain(callClass));
   const client = getOpenRouterClient(params.apiKey);

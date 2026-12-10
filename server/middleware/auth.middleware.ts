@@ -274,6 +274,9 @@ export async function getGeminiApiKey(
 export async function getOpenAIApiKey(
     profile: { openai_api_key?: string | null; is_admin?: boolean; is_affiliate?: boolean } | null
 ): Promise<{ key: string; error?: string }> {
+    const { getSelectedOpenAIKey } = await import("../services/generation-settings.service.js");
+    const selectedOpenAIKey = getSelectedOpenAIKey();
+    if (selectedOpenAIKey) return { key: selectedOpenAIKey };
     const ownKey = usesOwnApiKey(profile);
 
     if (ownKey) {

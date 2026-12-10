@@ -15,7 +15,7 @@ import { downloadImageAsBase64, formatBrandColorsProportional } from "./prompt-b
 import type { Brand, StyleCatalog, SupportedLanguage, TextBlock, TypographyMeta, GenerationParams } from "../../shared/schema.js";
 import type { ImageProvider, ReferenceImage } from "./image-provider.js";
 import { chatCompletion, toOpenRouterInputReference, type ChatMessageContent } from "./ai-gateway.service.js";
-import { getCallRouting } from "./ai-gateway-settings.service.js";
+import { getCreativeChatRoute, getSelectedOpenAIKey } from "./generation-settings.service.js";
 import { config } from "../config/index.js";
 import { resolveCatalogEntries, buildStyleArtDirectionBlock, buildNegativePromptBlock } from "./style-art-direction.service.js";
 import type { LayoutArchetypeId } from "./planning-schema.service.js";
@@ -308,10 +308,9 @@ async function callCarouselTextPlan(
     // SAME strict structured-output transport (mirrors gemini.service.ts:790-793).
     const textModel = params.styleCatalog.ai_models?.planning || "gemini-2.5-pro";
 
-    const routing = await getCallRouting("planning");
-    if (routing === "openrouter") {
-        const orKey = params.openRouterApiKey || config.OPENROUTER_API_KEY;
-        if (!orKey) {
+    if (await getCreativeChatRoute()) {
+        const orKey = params.openRouterApiKey || config.OPENROUTER_API_KEY || "";
+        if (!orKey && !getSelectedOpenAIKey()) {
             throw new Error(
                 "OPENROUTER_API_KEY is not configured. Set it, or flip ai_gateway_routing.planning to \"direct\".",
             );

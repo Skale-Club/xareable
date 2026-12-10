@@ -2,7 +2,7 @@ import { LANGUAGE_NAMES } from "../../shared/config/defaults.js";
 import type { SupportedLanguage } from "../../shared/schema.js";
 import { logCaptionQuality } from "./observability.service.js";
 import { chatCompletion } from "./ai-gateway.service.js";
-import { getCallRouting } from "./ai-gateway-settings.service.js";
+import { getCreativeChatRoute, getSelectedOpenAIKey } from "./generation-settings.service.js";
 import { config } from "../config/index.js";
 
 const SUPPORTED_CONTENT_LANGUAGES = new Set(["en", "pt", "es"] as const);
@@ -66,9 +66,9 @@ async function callGeminiForCaption(params: {
     prompt: string;
     openRouterApiKey?: string; // Phase 21.1 (GATE-06): affiliate's own OpenRouter key
 }): Promise<string | null> {
-    const routing = await getCallRouting("planning");
-    const orKey = params.openRouterApiKey || config.OPENROUTER_API_KEY;
-    if (routing === "openrouter" && orKey) {
+    const useChat = await getCreativeChatRoute();
+    const orKey = params.openRouterApiKey || config.OPENROUTER_API_KEY || "";
+    if (useChat && (orKey || getSelectedOpenAIKey())) {
         try {
             const result = await chatCompletion({
                 apiKey: orKey,
