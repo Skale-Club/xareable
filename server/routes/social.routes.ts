@@ -481,6 +481,16 @@ router.post("/api/social/publications/:id/retry", async (req: Request, res: Resp
         res.status(404).json({ message: "Publication not found" });
         return;
     }
+    const editorial = await sb.from("posts").select("generation_params")
+        .eq("id", row.post_id).eq("user_id", user.id).maybeSingle();
+    if (editorial.error) {
+        res.status(500).json({ message: "Failed to load post" });
+        return;
+    }
+    if (editorial.data?.generation_params?.simulagol_editorial) {
+        res.status(409).json({ message: "Use the SimulaGol editorial queue to retry this publication." });
+        return;
+    }
     if (row.status !== "failed" || !row.zernio_post_id) {
         res.status(400).json({ message: "Only failed publications with a Zernio post can be retried" });
         return;
