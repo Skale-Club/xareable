@@ -29,6 +29,7 @@ const TermsPage = lazy(() => import("@/pages/terms"));
 const SettingsPage = lazy(() => import("@/pages/settings"));
 const OnboardingPage = lazy(() => import("@/pages/onboarding"));
 const PostsPage = lazy(() => import("@/pages/posts"));
+const SimulaGolEditorialPage = lazy(() => import("@/pages/simulagol-editorial"));
 const TrashPage = lazy(() => import("@/pages/trash"));
 const AutopilotPage = lazy(() => import("@/pages/autopilot"));
 const WorkspaceAutopilotPage = lazy(() => import("@/pages/workspace-autopilot"));
@@ -185,7 +186,7 @@ function AppContent() {
           path={location}
           noindex
         />
-        <Redirect to={`/login?redirect=${encodeURIComponent(location)}`} />
+        <Redirect to={`/login?redirect=${encodeURIComponent(location + window.location.search)}`} />
       </>
     );
   }
@@ -383,6 +384,7 @@ function AppContent() {
                     <Route path="/dashboard" component={PostsPage} />
                     <Route path="/trash" component={TrashPage} />
                     <Route path="/autopilot" component={AutopilotPage} />
+                    <Route path="/simulagol" component={SimulaGolEditorialPage} />
                     <Route path="/posts">
                       <Redirect to="/dashboard" />
                     </Route>
@@ -524,6 +526,9 @@ function AppRouter() {
           <AppContent />
         </Route>
         <Route path="/autopilot">
+          <AppContent />
+        </Route>
+        <Route path="/simulagol">
           <AppContent />
         </Route>
         <Route path="/settings">

@@ -50,6 +50,7 @@ import { runPublicationStatusSweep } from "./social-publish.service.js";
 import { SWEEP_CRON as AUTOPOST_SWEEP_CRON } from "./autopost.service.js";
 import { runAutopilotSweep } from "./workspace-autopilot.service.js";
 import { runAndRecord, recordCronRun, purgeOldCronRuns } from "./cron-runs.service.js";
+import { editorialConfig, sweepEditorialChampions } from "./simulagol-editorial.service.js";
 
 /** Cap how many posts a single purge run may process to avoid unbounded batches. */
 const PURGE_BATCH_LIMIT = 50;
@@ -327,4 +328,13 @@ export async function startCronJobs(): Promise<void> {
   console.log(
     `[Cron] Jobs registered: trash-sweep (every 6h), purge-sweep (every 6h +30m), overage-batch (${overageCronExpr}), social-publication-status-sweep (every 15m), autopost-sweep (${AUTOPOST_SWEEP_CRON})`,
   );
+  if (editorialConfig()) {
+    cron.schedule("*/5 * * * *", async () => {
+      try {
+        await sweepEditorialChampions();
+      } catch (err) {
+        captureException(err, { job: "simulagol_editorial_sweep", trigger: "node-cron" });
+      }
+    });
+  }
 }

@@ -40,6 +40,7 @@ import workspaceZernioRoutes from "./workspace-zernio.routes.js";
 import workspacePublicationsRoutes from "./workspace-publications.routes.js";
 import workspaceGenerationRoutes from "./workspace-generation.routes.js";
 import workspaceAutopilotRoutes from "./workspace-autopilot.routes.js";
+import simulagolEditorialRoutes from "./simulagol-editorial.routes.js";
 
 // New route modules
 import adminRoutes from "./admin.routes.js";
@@ -154,6 +155,7 @@ export function createApiRouter(): Router {
     router.use(workspacePublicationsRoutes);
     router.use(workspaceGenerationRoutes);
     router.use(workspaceAutopilotRoutes);
+    router.use(simulagolEditorialRoutes);
 
     // Brand references (Phase 18) + platform style reference boards (Phase 25)
     router.use(brandReferencesRoutes);
