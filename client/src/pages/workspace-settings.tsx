@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Building2, ImageIcon, ImagePlus, Palette, Plus, Share2, Sparkles, Users, X } from "lucide-react";
+import { Building2, ImageIcon, ImagePlus, Palette, Plug, Plus, Share2, Sparkles, Users, X } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { WorkspaceLogoSettings } from "@/components/workspace-logo-settings";
 import { WorkspaceMembersDialog } from "@/components/workspace-members-dialog";
+import { WorkspaceMcpSettings } from "@/components/workspace-mcp-settings";
 import { WorkspaceZernioSettings } from "@/components/workspace-zernio-settings";
 import { useWorkspaceGeneration, WorkspaceGenerationPolicyPanel, WorkspaceGenerationSettingsPanel } from "@/components/workspace-generation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -28,6 +29,7 @@ const settingsTabs = [
   { value: "logo", title: "Logo", icon: ImageIcon },
   { value: "style", title: "Style", icon: ImagePlus },
   { value: "social", title: "Social", icon: Share2 },
+  { value: "mcp", title: "MCP", icon: Plug },
 ];
 
 export default function WorkspaceSettingsPage({ workspace }: { workspace: WorkspaceSummary }) {
@@ -107,7 +109,7 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
           )}
         </header>
         <Tabs value={tab} onValueChange={value => navigate(value === "info" ? "/settings" : `/settings?tab=${value}`)}>
-          <TabsList className={`grid h-auto w-full grid-cols-3 ${canSeeGeneration ? "sm:grid-cols-6" : "sm:grid-cols-5"}`}>
+          <TabsList className={`grid h-auto w-full grid-cols-3 ${canSeeGeneration ? "lg:grid-cols-7" : "sm:grid-cols-6"}`}>
             {tabs.map(item => (
               <TabsTrigger key={item.value} value={item.value} className="gap-2">
                 <item.icon className="h-4 w-4" aria-hidden="true" />
@@ -124,6 +126,8 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
             </TabsContent>
           ) : tab === "logo" ? (
             <TabsContent value="logo"><WorkspaceLogoSettings workspace={workspace} canEdit={canEdit} /></TabsContent>
+          ) : tab === "mcp" ? (
+            <TabsContent value="mcp"><WorkspaceMcpSettings key={workspace.id} workspaceId={workspace.id} canWrite={roleCan(workspace.role, "create_content")} /></TabsContent>
           ) : tab === "social" ? (
             <TabsContent value="social">
               {canEdit ? <WorkspaceZernioSettings workspaceId={workspace.id} /> : (

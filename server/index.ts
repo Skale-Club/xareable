@@ -6,6 +6,7 @@ import { createServer } from "http";
 import { logConfigStatus } from "./config/index.js";
 import { startCronJobs } from "./services/cleanup-cron.service.js";
 import { captureException, installProcessSafetyNets } from "./lib/observability.js";
+import { mcpBodyLimits } from "./middleware/mcp-body.middleware.js";
 
 const app = express();
 const httpServer = createServer(app);
@@ -19,6 +20,7 @@ declare module "http" {
   }
 }
 
+app.use(mcpBodyLimits);
 app.use(
   express.json({
     limit: "50mb",

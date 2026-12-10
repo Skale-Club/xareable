@@ -30,6 +30,18 @@
     },
     "rewrites": [
         {
+            "source": "/.well-known/oauth-protected-resource/api/mcp",
+            "destination": "/api/handler?rawPath=.well-known/oauth-protected-resource/api/mcp"
+        },
+        {
+            "source": "/.well-known/oauth-protected-resource",
+            "destination": "/api/handler?rawPath=.well-known/oauth-protected-resource"
+        },
+        {
+            "source": "/.well-known/oauth-authorization-server",
+            "destination": "/api/handler?rawPath=.well-known/oauth-authorization-server"
+        },
+        {
             "source": "/api",
             "destination": "/api/handler"
         },

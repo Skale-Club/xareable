@@ -263,6 +263,17 @@ export async function startCronJobs(): Promise<void> {
     if (deleted > 0) {
       console.log(`[Cron] cron_runs retention: purged ${deleted} row(s) older than 30d`);
     }
+
+    try {
+      const db = createAdminSupabase();
+      const time = new Date().toISOString();
+      const expired = await Promise.all(["mcp_authorizations", "mcp_codes", "mcp_connections"].map(table =>
+        db.from(table).delete().lt("expires_at", time),
+      ));
+      for (const item of expired) if (item.error && item.error.code !== "PGRST205") throw item.error;
+    } catch (error) {
+      captureException(error, { job: "mcp_expired_connections", trigger: "node-cron" });
+    }
   });
 
   const overageCronExpr = await resolveOverageCronExpression();
