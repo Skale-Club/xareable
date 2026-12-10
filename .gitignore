@@ -101,3 +101,5 @@ gitleaks-report.*
 tmp.txt
 secrets.txt
 secrets.local.*
+
+.worktrees/

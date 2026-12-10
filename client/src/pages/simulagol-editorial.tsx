@@ -125,12 +125,12 @@ export default function SimulaGolEditorialPage() {
     }
   }
   if (queue.isPending) return <p role="status" className="p-6">Carregando a redação...</p>;
-  if (queue.error || !queue.data) return <p role="alert" className="p-6">Entre com a conta editorial autorizada do SimulaGol para acessar esta fila.</p>;
+  if (queue.error || !queue.data) return <p role="alert" className="p-6">Entre com uma conta de dono ou gerente da área SimulaGol para acessar esta fila.</p>;
   const { drafts, mode, account, autoCompetitions } = queue.data;
   return <main className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
     <header>
       <h1 className="text-2xl font-semibold">Redação SimulaGol</h1>
-      <p className="text-sm text-muted-foreground">{account ? "Instagram oficial · " + account : "Conecte a conta oficial do Instagram para publicar."}</p>
+      <p className="text-sm text-muted-foreground">{account ? "Instagram oficial · " + account : "Conecte o Instagram oficial em Configurações, Social, na área SimulaGol para publicar."}</p>
     </header>
     <Card><CardContent className="space-y-4 pt-6">
       <form className="flex flex-wrap items-end gap-2" onSubmit={event => {

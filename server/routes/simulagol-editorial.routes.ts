@@ -2,30 +2,31 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { authenticateUser, type AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import {
-  editorialConfig, editorialQueue, editEditorialDraft, importEditorialArticle,
+  editorialConfig, editorialQueue, editEditorialDraft, importEditorialArticle, isEditor,
   retryEditorialDraft, sendEditorialDraft, setChampionMode,
 } from "../services/simulagol-editorial.service.js";
 import { articleIdFromUrl, EditorialError, loadSourceArticle, MAX_ARTWORK_BYTES } from "../services/simulagol-source.js";
 
 const router = Router();
 const root = "/api/simulagol-editorial";
-type Config = NonNullable<ReturnType<typeof editorialConfig>>;
+type Config = NonNullable<Awaited<ReturnType<typeof editorialConfig>>>;
 
-function editorRoute(action: (config: Config, req: Request, res: Response) => Promise<void>) {
+// Owners and managers of the SimulaGol company workspace run the newsroom.
+function editorRoute(action: (config: Config, req: Request, res: Response, actor: string) => Promise<void>) {
   return async (req: Request, res: Response) => {
-    const config = editorialConfig();
-    if (!config) {
-      res.status(404).json({ message: "Redação SimulaGol indisponível." });
-      return;
-    }
     res.set("Cache-Control", "no-store");
     try {
-      const auth = await authenticateUser(req as AuthenticatedRequest);
-      if (!auth.success || auth.user.id !== config.editor) {
-        res.status(auth.success ? 403 : auth.statusCode).json({ message: "Entre com a conta editorial do SimulaGol." });
+      const config = await editorialConfig();
+      if (!config) {
+        res.status(404).json({ message: "Redação SimulaGol indisponível." });
         return;
       }
-      await action(config, req, res);
+      const auth = await authenticateUser(req as AuthenticatedRequest);
+      if (!auth.success || !(await isEditor(config, auth.user.id))) {
+        res.status(auth.success ? 403 : auth.statusCode).json({ message: "Entre com uma conta de dono ou gerente da área SimulaGol." });
+        return;
+      }
+      await action(config, req, res, auth.user.id);
     } catch (error) {
       if (error instanceof EditorialError) {
         res.status(error.status).json({ message: error.message });
@@ -71,9 +72,9 @@ router.patch(root + "/drafts/:id", editorRoute(async (config, req, res) => {
   res.json(await editEditorialDraft(config, draftId.parse(req.params.id), updated_at, { caption, artwork: bytes, dismiss }));
 }));
 
-router.post(root + "/drafts/:id/publish", editorRoute(async (config, req, res) => {
+router.post(root + "/drafts/:id/publish", editorRoute(async (config, req, res, actor) => {
   const { updated_at } = revision.parse(req.body);
-  await sendEditorialDraft(config, draftId.parse(req.params.id), updated_at);
+  await sendEditorialDraft(config, actor, draftId.parse(req.params.id), updated_at);
   res.sendStatus(204);
 }));
 

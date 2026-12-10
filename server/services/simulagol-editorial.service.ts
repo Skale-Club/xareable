@@ -1,11 +1,12 @@
 import { deleteAssetsByUrl } from "../lib/r2.js";
-import { retryZernioPost, ZernioApiError } from "../lib/zernio.js";
 import { uploadFile } from "../storage.js";
 import { createAdminSupabase } from "../supabase.js";
-import { NotFoundError, ValidationError } from "../utils/errors.js";
 import type { ChampionMode, EditorialDraft, EditorialQueue } from "../../shared/simulagol-editorial.js";
-import { publishPost } from "./social-publish.service.js";
-import { resolveZernioCredentials } from "./zernio-credentials.service.js";
+import type { WorkspacePublicationStatus } from "../../shared/workspace-posts.js";
+import {
+  refreshWorkspacePublication, submitWorkspacePublication, WorkspacePublicationError,
+} from "./workspace-publication.service.js";
+import { getWorkspaceZernioConnection, listWorkspacePublishingAccounts } from "./workspace-zernio.service.js";
 import {
   articleArtwork, articleIdentity, EditorialError, loadChampionPage, loadSourceArticle,
   loadSourceArtwork, normalizeArtwork, type SourceArticle,
@@ -15,20 +16,37 @@ type Draft = EditorialDraft & { source_key: string; allow_auto: boolean };
 type Settings = { mode: ChampionMode; tracking_since: string; auto_since: string | null };
 const draftsTable = "simulagol_editorial_drafts";
 const settingsTable = "simulagol_editorial_settings";
-const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const editorRoles = ["owner", "manager"];
+const uncertainSend = "Envio sem confirmação. Confira o status no Instagram ou no Zernio antes de reenviar.";
 
-export function editorialConfig() {
-  const editor = process.env.SIMULAGOL_EDITOR_ID?.trim() ?? "";
-  if (!uuid.test(editor)) return null;
-  const account = process.env.SIMULAGOL_INSTAGRAM_ACCOUNT_ID?.trim() ?? "";
+/**
+ * The newsroom belongs to the SimulaGol company workspace (2026-12-10): its owners and managers edit,
+ * and posts go out through the workspace's own Zernio connection. Queue rows stay keyed by the
+ * workspace creator so existing drafts and settings keep their identity.
+ */
+export async function editorialConfig() {
+  const slug = process.env.SIMULAGOL_WORKSPACE_SLUG?.trim() || "simulagol";
+  const { data, error } = await createAdminSupabase().from("workspaces")
+    .select("id, created_by").eq("slug", slug).eq("kind", "company").maybeSingle();
+  if (error) throw error;
+  if (!data?.created_by) return null;
   return {
-    editor: editor.toLowerCase(),
-    account: uuid.test(account) ? account.toLowerCase() : null,
+    workspace: String(data.id),
+    editor: String(data.created_by).toLowerCase(),
+    /** optional Zernio account id, needed only when the workspace has more than one Instagram account */
+    account: process.env.SIMULAGOL_INSTAGRAM_ACCOUNT_ID?.trim() || null,
     autoCompetitions: new Set((process.env.SIMULAGOL_AUTO_COMPETITIONS ?? "")
       .split(",").map(value => value.trim()).filter(Boolean)),
   };
 }
-type Config = NonNullable<ReturnType<typeof editorialConfig>>;
+type Config = NonNullable<Awaited<ReturnType<typeof editorialConfig>>>;
+
+export async function isEditor(config: Config, userId: string) {
+  const { data, error } = await createAdminSupabase().from("workspace_members")
+    .select("role").eq("workspace_id", config.workspace).eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  return Boolean(data && editorRoles.includes(data.role));
+}
 
 async function settingsFor(config: Config): Promise<Settings | null> {
   const { data, error } = await createAdminSupabase().from(settingsTable)
@@ -37,41 +55,62 @@ async function settingsFor(config: Config): Promise<Settings | null> {
   return data;
 }
 
+/** The workspace's Instagram account in Zernio: the configured one, or the only one connected. */
 async function instagramAccount(config: Config) {
-  if (!config.account) return null;
-  const { data, error } = await createAdminSupabase().from("social_accounts")
-    .select("id, username, display_name, connection_mode").eq("id", config.account)
-    .eq("user_id", config.editor).eq("platform", "instagram").eq("is_active", true).maybeSingle();
-  if (error) throw error;
-  return data;
+  const connection = await getWorkspaceZernioConnection(config.workspace);
+  if (!connection) return null;
+  const accounts = (await listWorkspacePublishingAccounts(connection)).filter(account => account.platform === "instagram");
+  if (config.account) return accounts.find(account => account.id === config.account) ?? null;
+  return accounts.length === 1 ? accounts[0] : null;
+}
+
+async function instagramAccountOrNull(config: Config) {
+  try { return await instagramAccount(config); } catch { return null; }
+}
+
+function publicationView(status: WorkspacePublicationStatus): NonNullable<EditorialDraft["publication"]> {
+  switch (status) {
+    case "published":
+    case "partial": return { status: "published", platform_post_url: null, error_message: null };
+    case "failed": return { status: "failed", platform_post_url: null, error_message: "O Zernio recusou o envio. Revise o post e tente novamente." };
+    case "unknown": return { status: "pending", platform_post_url: null, error_message: uncertainSend };
+    default: return { status: "pending", platform_post_url: null, error_message: null };
+  }
 }
 
 export async function editorialQueue(config: Config): Promise<EditorialQueue> {
   const sb = createAdminSupabase();
   const [result, settings, account] = await Promise.all([
     sb.from(draftsTable).select("*").eq("user_id", config.editor).order("created_at", { ascending: false }).limit(100),
-    settingsFor(config), instagramAccount(config),
+    settingsFor(config), instagramAccountOrNull(config),
   ]);
   if (result.error) throw result.error;
   const drafts = result.data as EditorialDraft[];
   const sentIds = drafts.filter(draft => draft.state === "sending" || draft.state === "submitted").map(draft => draft.id);
   if (sentIds.length) {
-    const { data, error } = await sb.from("post_publications")
-      .select("post_id, status, platform_post_url, error_message")
-      .eq("user_id", config.editor).in("post_id", sentIds);
+    const { data, error } = await sb.from("workspace_post_publications")
+      .select("post_id, status").eq("workspace_id", config.workspace).in("post_id", sentIds);
     if (error) throw error;
-    const publications = new Map((data ?? []).map(row => [row.post_id, row]));
+    let refreshes = 0;
+    const statuses = new Map<string, WorkspacePublicationStatus>();
+    for (const row of data ?? []) {
+      let status = row.status as WorkspacePublicationStatus;
+      if ((status === "submitted" || status === "sending") && refreshes++ < 10) {
+        try { status = await refreshWorkspacePublication(config.workspace, row.post_id); } catch { /* keep the stored status */ }
+      }
+      statuses.set(row.post_id, status);
+    }
     for (const draft of drafts) {
-      const publication = publications.get(draft.id);
-      if (publication) draft.publication = publication;
+      const status = statuses.get(draft.id);
+      if (status) draft.publication = publicationView(status);
     }
   }
-  return { drafts, mode: settings?.mode ?? "off", account: account?.username || account?.display_name || account?.id || null,
+  return { drafts, mode: settings?.mode ?? "off", account: account?.name ?? null,
     autoCompetitions: account ? [...config.autoCompetitions] : [] };
 }
 
 export async function setChampionMode(config: Config, mode: ChampionMode) {
-  if (mode === "auto" && (!config.autoCompetitions.size || !(await instagramAccount(config)))) {
+  if (mode === "auto" && (!config.autoCompetitions.size || !(await instagramAccountOrNull(config)))) {
     throw new EditorialError(409, "Configure a conta oficial e as competições autorizadas antes de ativar o modo automático.");
   }
   const { error } = await createAdminSupabase().rpc("set_simulagol_editorial_mode", { p_user: config.editor, p_mode: mode });
@@ -158,7 +197,21 @@ export async function editEditorialDraft(
   return saved;
 }
 
-export async function sendEditorialDraft(config: Config, id: string, timestamp: string, automatic = false) {
+async function publicationStatus(config: Config, id: string) {
+  const { data, error } = await createAdminSupabase().from("workspace_post_publications")
+    .select("status").eq("workspace_id", config.workspace).eq("post_id", id).maybeSingle();
+  if (error) throw error;
+  return data ? data.status as WorkspacePublicationStatus : null;
+}
+
+/** A confirmed refusal sent nothing: drop that attempt so the same draft can be reviewed and sent again. */
+async function discardFailedAttempt(config: Config, id: string) {
+  const { error } = await createAdminSupabase().from("workspace_posts").delete()
+    .eq("id", id).eq("workspace_id", config.workspace);
+  if (error) throw error;
+}
+
+export async function sendEditorialDraft(config: Config, actor: string, id: string, timestamp: string, automatic = false) {
   const draft = await readDraft(config, id);
   if (draft.state !== "review" || draft.updated_at !== timestamp) {
     throw new EditorialError(409, "O rascunho mudou ou o envio já foi iniciado.");
@@ -174,10 +227,14 @@ export async function sendEditorialDraft(config: Config, id: string, timestamp: 
   if (automatic && !config.autoCompetitions.has(article.competition)) {
     throw new EditorialError(409, "A competição exige revisão manual.");
   }
-  const account = await instagramAccount(config);
-  const credentials = account && await resolveZernioCredentials(config.editor);
-  if (!account || !credentials || credentials.mode !== account.connection_mode) {
-    throw new EditorialError(409, "Conecte a conta oficial do Instagram nas configurações do Xareable.");
+  let account: Awaited<ReturnType<typeof instagramAccount>>;
+  try {
+    account = await instagramAccount(config);
+  } catch {
+    throw new EditorialError(502, "Não foi possível consultar o Instagram no Zernio. Tente novamente.");
+  }
+  if (!account) {
+    throw new EditorialError(409, "Conecte o Instagram oficial em Configurações, Social, na área SimulaGol do Xareable.");
   }
   const sourceArtwork = articleArtwork(article);
   if (!draft.custom_artwork_url && !sourceArtwork) {
@@ -195,10 +252,10 @@ export async function sendEditorialDraft(config: Config, id: string, timestamp: 
   let latest: SourceArticle | null = null;
   try {
     if (prepared) uploaded = await uploadFile(config.editor + "/simulagol/posts/" + id, prepared, "image/jpeg");
-    const post = await sb.from("posts").upsert({
-      id, user_id: config.editor, image_url: draft.custom_artwork_url ?? uploaded,
-      caption: draft.caption, content_type: "image", status: "completed", expires_at: null,
-      generation_params: { simulagol_editorial: true },
+    // The post also appears in the SimulaGol workspace gallery with its publication status.
+    const post = await sb.from("workspace_posts").upsert({
+      id, workspace_id: config.workspace, created_by: actor,
+      image_url: draft.custom_artwork_url ?? uploaded, caption: draft.caption,
     }, { onConflict: "id" });
     if (post.error) throw post.error;
     latest = await loadSourceArticle(draft.article_id, true);
@@ -215,64 +272,53 @@ export async function sendEditorialDraft(config: Config, id: string, timestamp: 
     }
     throw error;
   }
+  let status: WorkspacePublicationStatus;
   try {
-    await publishPost(config.editor, { post_id: id, account_ids: [account.id], caption: draft.caption }, credentials, id);
-    await updateDraft(config, claimed, { state: "submitted" });
+    status = await submitWorkspacePublication({ workspaceId: config.workspace, actorId: actor, postId: id, accountIds: [account.id] });
   } catch (error) {
-    if (error instanceof NotFoundError || error instanceof ValidationError ||
-        (error instanceof ZernioApiError && [400, 401, 403, 404, 405, 413, 415, 422, 429].includes(error.status))) {
-      const message = "O envio foi recusado. Revise a arte e a conexão do Instagram antes de tentar novamente.";
-      await updateDraft(config, claimed, { state: "review", allow_auto: false, error_message: message });
-      throw new EditorialError(409, message);
+    // Without a reservation nothing reached Zernio; with one, the provider may have received the post.
+    if (await publicationStatus(config, id).catch(() => "unknown" as const)) {
+      await updateDraft(config, claimed, { error_message: uncertainSend });
+      throw new EditorialError(502, "Envio sem confirmação. Verifique o status na fila.");
     }
-    await updateDraft(config, claimed, { error_message: "Envio sem confirmação. Confira o status no Instagram ou no Zernio antes de reenviar." });
+    const message = error instanceof WorkspacePublicationError && error.status < 500
+      ? "Não foi possível enviar com a conexão do Instagram. Revise a conta em Configurações, Social."
+      : "Não foi possível iniciar o envio. Tente novamente.";
+    await updateDraft(config, claimed, { state: "review", allow_auto: false, error_message: message });
+    throw new EditorialError(409, message);
+  }
+  if (status === "failed") {
+    await discardFailedAttempt(config, id);
+    const message = "O envio foi recusado. Revise a arte e a conexão do Instagram antes de tentar novamente.";
+    await updateDraft(config, claimed, { state: "review", allow_auto: false, error_message: message });
+    throw new EditorialError(409, message);
+  }
+  if (status === "unknown") {
+    await updateDraft(config, claimed, { error_message: uncertainSend });
     throw new EditorialError(502, "Envio sem confirmação. Verifique o status na fila.");
   }
+  await updateDraft(config, claimed, { state: "submitted" });
 }
 
+/** A send Zernio confirmed as failed returns to review; nothing was published, so it can be sent again. */
 export async function retryEditorialDraft(config: Config, id: string) {
   const draft = await readDraft(config, id);
-  const article = await loadSourceArticle(draft.article_id);
-  if (!matchesDraft(draft, article)) {
-    throw new EditorialError(409, "A matéria mudou. Revise a publicação com a redação.");
+  if ((draft.state !== "sending" && draft.state !== "submitted") ||
+      (await publicationStatus(config, id)) !== "failed") {
+    throw new EditorialError(409, "Não há um envio com falha confirmada para retomar.");
   }
-  const account = await instagramAccount(config);
-  const credentials = account && await resolveZernioCredentials(config.editor);
-  if (!account || !credentials || credentials.mode !== account.connection_mode) {
-    throw new EditorialError(409, "Conecte a conta oficial do Instagram antes de tentar novamente.");
-  }
-  const sb = createAdminSupabase();
-  const claimedAt = new Date().toISOString();
-  const claimed = await sb.from("post_publications")
-    .update({ status: "pending", updated_at: claimedAt, error_message: null, refresh_attempts: 0, last_refresh_at: null })
-    .eq("user_id", config.editor).eq("post_id", id).eq("social_account_id", account.id)
-    .eq("mode", credentials.mode).eq("status", "failed").not("zernio_post_id", "is", null)
-    .select("id, zernio_post_id").maybeSingle();
-  if (claimed.error) throw claimed.error;
-  if (!claimed.data) throw new EditorialError(409, "Não há um envio com falha confirmada para retomar.");
-  try {
-    if (!matchesDraft(draft, await loadSourceArticle(draft.article_id, true))) {
-      throw new EditorialError(409, "A matéria mudou. Revise a publicação com a redação.");
-    }
-  } catch (error) {
-    await sb.from("post_publications").update({ status: "failed", updated_at: new Date().toISOString(),
-      error_message: "Origem alterada ou indisponível. Nenhum reenvio foi solicitado." })
-      .eq("id", claimed.data.id).eq("status", "pending").eq("updated_at", claimedAt);
-    throw error;
-  }
-  try {
-    await retryZernioPost(credentials.apiKey, claimed.data.zernio_post_id);
-  } catch {
-    throw new EditorialError(502, "O provedor ainda não confirmou a tentativa. Aguarde a atualização do status.");
-  }
+  await discardFailedAttempt(config, id);
+  await updateDraft(config, draft, { state: "review", allow_auto: false,
+    error_message: "O envio anterior falhou. Revise o post e publique novamente." });
 }
 
 let sweeping = false;
 export async function sweepEditorialChampions() {
-  const config = editorialConfig();
-  if (!config || sweeping) return;
+  if (sweeping) return;
   sweeping = true;
   try {
+    const config = await editorialConfig();
+    if (!config) return;
     const settings = await settingsFor(config);
     if (!settings || settings.mode === "off") return;
     let cursor: string | undefined;
@@ -291,7 +337,7 @@ export async function sweepEditorialChampions() {
       const draft = await importEditorialArticle(config, article, automatic);
       if (automatic && draft.allow_auto && draft.state === "review") {
         try {
-          await sendEditorialDraft(config, draft.id, draft.updated_at, true);
+          await sendEditorialDraft(config, config.editor, draft.id, draft.updated_at, true);
         } catch {
           const current = await readDraft(config, draft.id);
           if (current.state === "review" && current.allow_auto && current.updated_at === draft.updated_at) {

@@ -4,12 +4,16 @@ The official SimulaGol editorial account uses `/simulagol` to import a public ne
 
 ## Enable
 
+The newsroom belongs to the SimulaGol company workspace (slug `simulagol`, override with `SIMULAGOL_WORKSPACE_SLUG`). Since 2026-12-10 it needs no editor or account UUIDs.
+
 1. Apply `supabase/migrations/20261208000000_simulagol_editorial.sql` through the deployment's normal database migration path.
-2. Connect the official SimulaGol Instagram through Settings, Social, as the Xareable user who will review posts. Confirm that its active Instagram account row belongs to that user and matches the configured Zernio credential mode.
-3. Set `SIMULAGOL_EDITOR_ID` to the editorial Xareable user UUID and `SIMULAGOL_INSTAGRAM_ACCOUNT_ID` to the connected Xareable `social_accounts.id` UUID. Configure these as private runtime settings. Without an editor UUID, the integration is disabled. Without an Instagram account UUID, the editor can prepare drafts.
-4. Deploy the Xareable build and the SimulaGol version with the article action and the championship feed filter. Confirm both public JSON paths and the Xareable queue while signed in as the editor.
+2. In the SimulaGol workspace, connect Zernio and the official Instagram through Settings, Social. Owners and managers of the workspace can open `/simulagol`; drafts and the champion trigger are stored under the workspace creator, so every editor sees the same queue.
+3. Posts are published through the workspace's Zernio connection as company posts, so each sent post also appears in the workspace Posts gallery with its publication status. When the workspace has exactly one Instagram account it is used; with more than one, set `SIMULAGOL_INSTAGRAM_ACCOUNT_ID` to the Zernio account id to use.
+4. Deploy the Xareable build and the SimulaGol version with the article action and the championship feed filter. Confirm both public JSON paths and the Xareable queue while signed in as a workspace owner or manager.
 5. In the queue, select **Prepare for review** for champions. Manual URL intake works while the trigger is off. The worker checks every five minutes on the long-running Xareable host. Enabling the trigger starts tracking newly published titles. Import older titles by URL as needed.
 6. Review an official title post and an illustrated news post. Publish only from the intended account and only after the editor approves each post.
+
+A send that Zernio refuses (4xx) is a confirmed failure: the attempt is discarded and the draft returns to review. A send without a provider answer stays pending; check Instagram and Zernio before sending a replacement.
 
 ## Automatic mode
 
@@ -19,6 +23,6 @@ For illustrated news, use the published SimulaGol art or upload a PNG, JPEG or W
 
 ## Recovery
 
-For an uncertain send with no provider receipt, check the Instagram feed and Zernio before attempting a replacement. The queue deliberately preserves the claim. A confirmed failed receipt can be retried from the queue. A held, withdrawn or revised article cannot be retried as the old post. Disabling the editor runtime setting stops intake and background preparation while retaining audit records.
+For an uncertain send with no provider receipt, check the Instagram feed and Zernio before attempting a replacement. The queue deliberately preserves the claim. A confirmed failed send returns to review from the queue (Tentar novamente) and can be published again. A held, withdrawn or revised article cannot be retried as the old post. Removing editors from the SimulaGol workspace, or turning the champion trigger off, stops intake and background preparation while retaining audit records.
 
 Run `node --import tsx --test tests/simulagol-source.test.ts tests/simulagol-editorial.test.ts` and `npm run check` from the Xareable repository.
