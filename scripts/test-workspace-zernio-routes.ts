@@ -50,7 +50,8 @@ globalThis.fetch = async (input, init) => {
     assert.equal(url.searchParams.get("profileId"), profile.id);
     if (url.pathname === "/api/v1/accounts") {
       return Response.json({ accounts: [
-        { _id: "company-instagram", platform: "instagram", displayName: "SimulaGol account", profileId: { _id: profile.id } },
+        { _id: "company-instagram", platform: "instagram", displayName: "SimulaGol account", username: "simula.gol", profileId: { _id: profile.id } },
+        { _id: "company-facebook", platform: "facebook", displayName: "SimulaGol page", isActive: false, profileId: profile.id },
         { _id: "personal-instagram", platform: "instagram", displayName: "Another account", profileId: "personal-profile" },
         { _id: "unknown-profile", platform: "instagram", displayName: "No profile" },
       ] });
@@ -140,7 +141,8 @@ try {
   assert.deepEqual(await status.json(), { profile, can_save: true });
   const connected = await request("GET", endpoint + "/accounts");
   assert.deepEqual((await connected.json()).accounts, [
-    { id: "company-instagram", platform: "instagram", name: "SimulaGol account", active: true },
+    { id: "company-instagram", platform: "instagram", name: "SimulaGol account", username: "simula.gol", active: true },
+    { id: "company-facebook", platform: "facebook", name: "SimulaGol page", active: false },
   ]);
   assert.equal((await request("POST", endpoint + "/connect", { platform: "instagram" })).status, 200);
   assert.equal((await request("POST", endpoint + "/connect", { platform: "unsupported" })).status, 400);

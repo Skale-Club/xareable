@@ -20,6 +20,7 @@ export const workspaceZernioAccountsSchema = z.object({
     id: z.string(),
     platform: z.string(),
     name: z.string(),
+    username: z.string().optional(),
     active: z.boolean(),
   })),
 });

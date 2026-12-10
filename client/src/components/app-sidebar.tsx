@@ -1,4 +1,4 @@
-import { useLocation, useSearch, Link } from "wouter";
+import { useLocation, Link } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { useAdminMode } from "@/lib/admin-mode";
 import { usePostCreator } from "@/lib/post-creator";
@@ -89,7 +89,6 @@ function NewPostButton({ company = false, draftOnly = false, onNavigate }: {
 
 export function AppSidebar() {
   const [location, setLocation] = useLocation();
-  const search = useSearch();
   const { isMobile, setOpenMobile } = useSidebar();
   const appName = useAppName();
   const { user, session, profile, brand: personalBrand, signOut } = useAuth();
@@ -139,7 +138,6 @@ export function AppSidebar() {
 
   const workspaceName = company?.name || brand?.company_name || activeWorkspace?.name;
   const logoUrl = isAdminMode ? null : company?.logo_url ?? brand?.logo_url;
-  const socialActive = Boolean(company && location === "/settings" && new URLSearchParams(search).get("tab") === "social");
   const sidebarIdentity = (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
       {logoUrl ? (
@@ -275,7 +273,7 @@ export function AppSidebar() {
                   )}
                   {visibleUserNavItems.map((item) => (
                     <SidebarMenuItem key={item.title}>
-                      <SidebarMenuButton asChild isActive={socialActive ? item === socialNavItem : location === item.url}>
+                      <SidebarMenuButton asChild isActive={location === item.url}>
                         <Link href={item.url} onClick={closeMobileMenu} data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, "-")}`}>
                           <item.icon />
                           <span>{t(item.title)}</span>
