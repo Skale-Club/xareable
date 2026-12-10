@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ImageIcon, Plus } from "lucide-react";
+import WorkspacePublishDialog from "@/components/workspace-publish-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,10 +16,19 @@ import { queryClient } from "@/lib/queryClient";
 import { workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { roleCan } from "@shared/workspace-permissions";
 import {
-  workspacePostDraftSchema, workspacePostSchema, workspacePostsPageSchema, WORKSPACE_POST_PAGE_SIZE, type WorkspacePost,
+  workspacePostDraftSchema, workspacePostSchema, workspacePostsPageSchema, WORKSPACE_POST_PAGE_SIZE,
+  workspacePublicationStatusSchema, type WorkspacePublicationStatus, type WorkspacePost,
 } from "@shared/workspace-posts";
 
 type DraftEditor = { id: string; isNew: boolean; caption: string; imageUrl: string };
+const publicationLabels: Record<WorkspacePublicationStatus, string> = {
+  sending: "Sending to Zernio",
+  submitted: "Awaiting Zernio confirmation",
+  published: "Published",
+  partial: "Partially published",
+  failed: "Publication failed",
+  unknown: "Publication unconfirmed",
+};
 
 export default function WorkspacePostsPage({ workspace, trash = false }: { workspace: WorkspaceSummary; trash?: boolean }) {
   const { t, language } = useTranslation();
@@ -28,8 +38,10 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   const [page, setPage] = useState(1);
   const [editor, setEditor] = useState<DraftEditor | null>(null);
   const [preview, setPreview] = useState<WorkspacePost | null>(null);
+  const [publishPost, setPublishPost] = useState<WorkspacePost | null>(null);
   const [formError, setFormError] = useState("");
   const canWrite = roleCan(workspace.role, "create_content");
+  const canPublish = roleCan(workspace.role, "publish");
   const accessToken = session?.access_token ?? "";
   const url = `/api/workspaces/${workspace.id}/posts`;
   const queryKey = [url, user?.id] as const;
@@ -74,6 +86,20 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
       toast({ title: t(trash ? "Draft restored." : "Draft moved to trash.") });
     },
     onError: (error: Error) => toast({ title: t("Could not update draft."), description: error.message, variant: "destructive" }),
+  });
+
+  const refreshPublication = useMutation({
+    mutationFn: async (postId: string) => {
+      const response = await workspaceRequest<{ status: unknown }>(
+        accessToken, "POST", `${url}/${postId}/refresh-publication`,
+      );
+      return workspacePublicationStatusSchema.parse(response.status);
+    },
+    onSuccess: status => {
+      void queryClient.invalidateQueries({ queryKey });
+      toast({ title: t(publicationLabels[status]) });
+    },
+    onError: (error: Error) => toast({ title: t(error.message), variant: "destructive" }),
   });
 
   const openDraft = useCallback((post?: WorkspacePost) => {
@@ -146,13 +172,20 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     {post.image_url && <ImageIcon className="h-4 w-4" aria-hidden="true" />}
                     <time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString(language)}</time>
-                    <span>{t("Draft")}</span>
+                    <span>{t(post.publication_status ? publicationLabels[post.publication_status] : "Draft")}</span>
                   </div>
                   <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm">{post.caption}</p>
                   <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" onClick={() => canWrite && !trash ? openDraft(post) : setPreview(post)}>
-                      {t(canWrite && !trash ? "Edit draft" : "View draft")}
+                    <Button variant="outline" size="sm" onClick={() => canWrite && !trash && !post.publication_status ? openDraft(post) : setPreview(post)}>
+                      {t(post.publication_status ? "View post" : canWrite && !trash ? "Edit draft" : "View draft")}
                     </Button>
+                    {canPublish && !trash && post.image_url && !post.publication_status && (
+                      <Button size="sm" onClick={() => setPublishPost(post)}>{t("Publish now")}</Button>
+                    )}
+                    {canPublish && !trash && (post.publication_status === "submitted" || post.publication_status === "sending") && (
+                      <Button size="sm" variant="outline" disabled={refreshPublication.isPending}
+                        onClick={() => refreshPublication.mutate(post.id)}>{t("Refresh status")}</Button>
+                    )}
                     {canWrite && (
                       <Button variant="ghost" size="sm" disabled={changeTrash.isPending} onClick={() => changeTrash.mutate(post.id)}>
                         {t(trash ? "Restore" : "Move to trash")}
@@ -175,6 +208,19 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
           </div>
         )}
       </div>
+
+      {publishPost && (
+        <WorkspacePublishDialog workspaceName={workspace.name} postId={publishPost.id} baseUrl={url} token={accessToken}
+          onClose={() => {
+            void queryClient.invalidateQueries({ queryKey });
+            setPublishPost(null);
+          }}
+          onPublish={status => {
+            void queryClient.invalidateQueries({ queryKey });
+            toast({ title: t(publicationLabels[status]) });
+            setPublishPost(null);
+          }} />
+      )}
 
       <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open && !save.isPending) setEditor(null); }}>
         {editor && (
@@ -206,7 +252,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
       <Dialog open={Boolean(preview)} onOpenChange={(open) => { if (!open) setPreview(null); }}>
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{t("View draft")}</DialogTitle>
+            <DialogTitle>{t(preview?.publication_status ? "View post" : "View draft")}</DialogTitle>
             <DialogDescription>{workspace.name}</DialogDescription>
           </DialogHeader>
           {preview?.image_url && (

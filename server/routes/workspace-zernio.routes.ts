@@ -6,10 +6,11 @@ import {
 } from "../../shared/workspace-zernio.js";
 import { isWorkspaceRole, roleCan } from "../../shared/workspace-permissions.js";
 import { config } from "../config/index.js";
-import { encryptSecret, decryptSecret } from "../lib/secret-crypto.js";
+import { encryptSecret } from "../lib/secret-crypto.js";
 import { getZernioConnectUrl, listZernioProfiles, listZernioAccounts, ZernioApiError } from "../lib/zernio.js";
 import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import { createAdminSupabase } from "../supabase.js";
+import { getWorkspaceZernioConnection } from "../services/workspace-zernio.service.js";
 
 const router = Router();
 const path = "/api/workspaces/:id/zernio";
@@ -110,20 +111,13 @@ router.put(path, authenticate, authorize, async (req, res) => {
 router.delete(path, authenticate, authorize, (req, res) => saveSettings(req as AuthenticatedRequest, res, null, null));
 
 async function getConnection(req: AuthenticatedRequest, res: Response) {
-  const { data, error } = await createAdminSupabase().from(table)
-    .select("api_key_ciphertext, profile_id").eq("workspace_id", req.params.id).maybeSingle();
-  if (error || !data) {
-    if (error) res.status(503).json(unavailable);
-    else res.status(404).json({ message: "Connect Zernio to this workspace first." });
-    return null;
-  }
   try {
-    const key = decryptSecret(data.api_key_ciphertext);
-    if (key) return { key, profileId: data.profile_id as string };
+    const connection = await getWorkspaceZernioConnection(req.params.id as string);
+    if (connection) return connection;
+    res.status(404).json({ message: "Connect Zernio to this workspace first." });
   } catch {
-    // An unreadable secret must not fall back to another connection.
+    res.status(503).json(unavailable);
   }
-  res.status(503).json(unavailable);
   return null;
 }
 

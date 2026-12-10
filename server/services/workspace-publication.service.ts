@@ -1,0 +1,109 @@
+import { z } from "zod";
+import { workspacePublicationStatusSchema, type WorkspacePublicationStatus } from "../../shared/workspace-posts.js";
+import { createZernioPost, getZernioPost, type ZernioPost } from "../lib/zernio.js";
+import { createAdminSupabase } from "../supabase.js";
+import { getWorkspaceZernioConnection, listWorkspacePublishingAccounts } from "./workspace-zernio.service.js";
+
+const reservationSchema = z.discriminatedUnion("reserved", [
+  z.object({ reserved: z.literal(true), id: z.string().uuid(), caption: z.string(), image_url: z.string() }),
+  z.object({ reserved: z.literal(false), status: workspacePublicationStatusSchema }),
+]);
+const providerIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
+
+function publicationStatus(post: ZernioPost): WorkspacePublicationStatus {
+  switch (post.status) {
+    case "published": return "published";
+    case "partial":
+    case "partially_published": return "partial";
+    case "failed":
+    case "cancelled":
+    case "canceled": return "failed";
+    default: return "submitted";
+  }
+}
+
+export class WorkspacePublicationError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
+
+export async function submitWorkspacePublication(input: {
+  workspaceId: string; actorId: string; postId: string; accountIds: string[];
+}): Promise<WorkspacePublicationStatus> {
+  const { workspaceId, actorId, postId, accountIds } = input;
+  const db = createAdminSupabase();
+  const existing = await db.from("workspace_post_publications").select("status")
+    .eq("workspace_id", workspaceId).eq("post_id", postId).maybeSingle();
+  if (existing.error) throw new WorkspacePublicationError(503, "Publication status is unavailable.");
+  if (existing.data) return workspacePublicationStatusSchema.parse(existing.data.status);
+
+  const connection = await getWorkspaceZernioConnection(workspaceId);
+  if (!connection) throw new WorkspacePublicationError(409, "Configure Zernio for this workspace first.");
+  const accounts = await listWorkspacePublishingAccounts(connection);
+  const platforms = accounts.filter(account => accountIds.includes(account.id))
+    .map(({ platform, id }) => ({ platform, accountId: id }));
+  if (platforms.length !== accountIds.length || new Set(platforms.map(account => account.accountId)).size !== accountIds.length) {
+    throw new WorkspacePublicationError(400, "Select active accounts from this workspace.");
+  }
+
+  const { data, error } = await db.rpc("reserve_workspace_publication", {
+    p_workspace_id: workspaceId, p_actor_id: actorId, p_post_id: postId, p_profile_id: connection.profileId,
+  });
+  if (error) throw new WorkspacePublicationError(503, "Could not reserve this publication.");
+  if (!data) throw new WorkspacePublicationError(409, "This draft or Zernio connection is no longer available.");
+  const reservation = reservationSchema.parse(data);
+  if (!reservation.reserved) return reservation.status;
+
+  let status: WorkspacePublicationStatus = "unknown";
+  let providerPostId: string | null = null;
+  try {
+    const reply = await createZernioPost(connection.key, {
+      content: reservation.caption,
+      mediaItems: [{ type: "image", url: reservation.image_url }],
+      platforms,
+      publishNow: true,
+    }, reservation.id);
+    const id = providerIdSchema.safeParse(reply.post?._id);
+    if (reply.post && id.success) {
+      providerPostId = id.data;
+      status = publicationStatus(reply.post);
+    }
+  } catch {
+    // A transport failure can occur after Zernio has accepted the post.
+    // Leave the reservation in place and surface the uncertainty.
+  }
+  const saved = await db.from("workspace_post_publications").update({ status, provider_post_id: providerPostId })
+    .eq("workspace_id", workspaceId).eq("id", reservation.id).eq("status", "sending");
+  if (saved.error) throw new WorkspacePublicationError(503, "Submission was attempted. Check its status before taking further action.");
+  return status;
+}
+
+export async function refreshWorkspacePublication(workspaceId: string, postId: string): Promise<WorkspacePublicationStatus> {
+  const db = createAdminSupabase();
+  const { data, error } = await db.from("workspace_post_publications")
+    .select("id, status, profile_id, provider_post_id, created_at")
+    .eq("workspace_id", workspaceId).eq("post_id", postId).maybeSingle();
+  if (error) throw new WorkspacePublicationError(503, "Publication status is unavailable.");
+  if (!data) throw new WorkspacePublicationError(404, "Publication not found.");
+  const status = workspacePublicationStatusSchema.parse(data.status);
+  if (status === "sending" && Date.now() - Date.parse(data.created_at) > 120_000) {
+    const result = await db.from("workspace_post_publications").update({ status: "unknown" })
+      .eq("id", data.id).eq("workspace_id", workspaceId).eq("status", "sending").select("id").maybeSingle();
+    if (result.error) throw new WorkspacePublicationError(503, "Publication status is unavailable.");
+    if (result.data) return "unknown";
+    return refreshWorkspacePublication(workspaceId, postId);
+  }
+  if (status !== "submitted") return status;
+  const connection = await getWorkspaceZernioConnection(workspaceId);
+  const providerId = providerIdSchema.safeParse(data.provider_post_id);
+  if (connection?.profileId !== data.profile_id || !connection || !providerId.success) {
+    throw new WorkspacePublicationError(409, "Restore the original Zernio profile to check this publication.");
+  }
+  const reply = await getZernioPost(connection.key, providerId.data);
+  if (!reply.post || reply.post._id !== providerId.data) return status;
+  const next = publicationStatus(reply.post);
+  if (status === next) return status;
+  const result = await db.from("workspace_post_publications").update({ status: next })
+    .eq("id", data.id).eq("workspace_id", workspaceId).eq("status", status);
+  if (result.error) throw new WorkspacePublicationError(503, "Publication status is unavailable.");
+  return next;
+}

@@ -82,6 +82,7 @@ try {
     "20261209006000_workspace_post_trash.sql",
     "20261209007000_workspace_zernio_settings.sql",
     "20261209008000_workspace_logos.sql",
+    "20261209009000_workspace_publications.sql",
   ]) {
     const SQL = await readFile(new URL("../supabase/migrations/" + filename, import.meta.url), "utf8");
     await db.exec(SQL);
@@ -222,7 +223,36 @@ try {
   ));
   assert.equal(logo.rows[0].logo_url, logoUrl);
   assert.equal(logo.rows[0].website_url, "https://simulagol.example.invalid");
-  console.log("PASS workspace provisioning, draft isolation, reversible trash, company logos, and protected Zernio bindings");
+
+  const reserve = async (role, actor, workspaceId = company.id, profileId = "simula-profile") =>
+    (await asRole(role, null, tx => tx.query(
+      "select public.reserve_workspace_publication($1,$2,$3,$4) as reservation",
+      [workspaceId, actor, companyPost.id, profileId],
+    ))).rows[0].reservation;
+  assert.equal(await reserve("service_role", admin), null);
+  await asRole("authenticated", admin, tx =>
+    tx.query("update public.workspace_posts set image_url = $1 where id = $2", [logoUrl, companyPost.id]));
+  assert.equal(await reserve("service_role", viewer), null);
+  assert.equal(await reserve("service_role", other, unrelatedId), null);
+  assert.equal(await reserve("service_role", admin, company.id, "skale-personal-profile"), null);
+  await assert.rejects(reserve("authenticated", admin), isSqlError("42501"));
+  const publication = await reserve("service_role", admin);
+  assert.equal(publication.reserved, true);
+  assert.equal(publication.image_url, logoUrl);
+  assert.deepEqual(await reserve("service_role", admin), { reserved: false, status: "sending" });
+  assert.deepEqual((await asRole("authenticated", other, tx => tx.query(
+    "select status from public.workspace_post_publications where post_id = $1", [companyPost.id],
+  ))).rows, []);
+  assert.deepEqual((await asRole("authenticated", viewer, tx => tx.query(
+    "select status from public.workspace_post_publications where post_id = $1", [companyPost.id],
+  ))).rows, [{ status: "sending" }]);
+  await assert.rejects(asRole("authenticated", admin, tx =>
+    tx.query("update public.workspace_posts set caption = 'Changed after reservation' where id = $1", [companyPost.id])),
+  isSqlError("23514"));
+  await assert.rejects(asRole("authenticated", admin, tx =>
+    tx.query("select provider_post_id from public.workspace_post_publications")), isSqlError("42501"));
+
+  console.log("PASS workspace provisioning, draft isolation, reversible trash, company logos, protected Zernio bindings, and publication reservations");
 } finally {
   await db.close();
 }

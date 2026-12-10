@@ -49,7 +49,7 @@ router.get(path, authenticate, authorize, async (req, res) => {
   const { supabase } = req as AuthenticatedRequest;
   const from = (page.data - 1) * WORKSPACE_POST_PAGE_SIZE;
   const query = supabase.from("workspace_posts")
-    .select(columns, { count: "exact" })
+    .select(`${columns}, workspace_post_publications(status)`, { count: "exact" })
     .eq("workspace_id", req.params.id);
   const visible = view.data === "trash"
     ? query.not("trashed_at", "is", null).order("trashed_at", { ascending: false })
@@ -58,7 +58,11 @@ router.get(path, authenticate, authorize, async (req, res) => {
     .order("id", { ascending: false })
     .range(from, from + WORKSPACE_POST_PAGE_SIZE - 1);
   if (error) return res.status(503).json(unavailable);
-  return res.json({ posts: data, totalCount: count ?? 0 });
+  const posts = (data ?? []).map(({ workspace_post_publications: publication, ...post }) => ({
+    ...post,
+    publication_status: (Array.isArray(publication) ? publication[0] : publication)?.status ?? null,
+  }));
+  return res.json({ posts, totalCount: count ?? 0 });
 });
 
 router.post(path, authenticate, authorize, async (req, res) => {
@@ -92,6 +96,7 @@ router.put(path + "/:postId", authenticate, authorize, async (req, res) => {
     .is("trashed_at", null)
     .select(columns).maybeSingle();
   if (error?.code === "42501") return res.status(403).json(notFound);
+  if (error?.code === "23514") return res.status(409).json({ message: "Publication has already started." });
   if (error) return res.status(503).json(unavailable);
   if (!data) return res.status(404).json({ message: "Company post not found." });
   return res.json(data);

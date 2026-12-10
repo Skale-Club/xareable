@@ -9,6 +9,8 @@ const owner = "30780215-5bc0-42b5-947e-5743884eb031";
 const viewer = "4d8c6590-f9f6-4245-82ff-69ce70ef0313";
 const fixtureKey = ["fixture", "company", "key"].join("-");
 const profile = { id: "simula-profile", name: "SimulaGol" };
+const postId = "4fd41c10-55f4-4695-8cd9-34d493904607";
+const reservationId = "0ac98e09-5901-4086-8146-e475422e282d";
 process.env.SUPABASE_URL = databaseOrigin;
 process.env.SUPABASE_ANON_KEY = "fixture-anon";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "fixture-service";
@@ -18,6 +20,8 @@ process.env.APP_URL = "https://workspace-app.invalid";
 const http = globalThis.fetch;
 let stored: { api_key_ciphertext: string; profile_id: string; profile_name: string } | null = null;
 let providerCalls = 0;
+let sends = 0;
+let publication: Record<string, unknown> | null = null;
 globalThis.fetch = async (input, init) => {
   const request = new Request(input, init);
   const url = new URL(request.url);
@@ -28,6 +32,20 @@ globalThis.fetch = async (input, init) => {
     if (bearer !== "Bearer " + fixtureKey) return Response.json({ message: "Rejected" }, { status: 401 });
     if (url.pathname === "/api/v1/profiles") {
       return Response.json({ profiles: [{ _id: profile.id, name: profile.name }] });
+    }
+    if (url.pathname === "/api/v1/posts") {
+      sends++;
+      assert.equal(request.headers.get("x-request-id"), reservationId);
+      assert.deepEqual(await request.json(), {
+        content: "Company caption",
+        mediaItems: [{ type: "image", url: "https://assets.invalid/post.png" }],
+        platforms: [{ platform: "instagram", accountId: "company-instagram" }],
+        publishNow: true,
+      });
+      return Response.json({ post: { _id: "provider-post-1", status: "pending" } });
+    }
+    if (url.pathname === "/api/v1/posts/provider-post-1") {
+      return Response.json({ post: { _id: "provider-post-1", status: "published" } });
     }
     assert.equal(url.searchParams.get("profileId"), profile.id);
     if (url.pathname === "/api/v1/accounts") {
@@ -56,6 +74,22 @@ globalThis.fetch = async (input, init) => {
     assert.equal(url.searchParams.get("workspace_id"), "eq." + company);
     return Response.json(stored);
   }
+  if (url.pathname === "/rest/v1/workspace_post_publications") {
+    assert.equal(url.searchParams.get("workspace_id"), "eq." + company);
+    if (request.method === "PATCH") {
+      assert.equal(url.searchParams.get("id"), "eq." + reservationId);
+      publication = { ...publication, ...await request.json() };
+      return new Response(null, { status: 204 });
+    }
+    assert.equal(url.searchParams.get("post_id"), "eq." + postId);
+    return Response.json(publication);
+  }
+  if (url.pathname === "/rest/v1/rpc/reserve_workspace_publication") {
+    assert.deepEqual(await request.json(), { p_workspace_id: company, p_actor_id: owner, p_post_id: postId, p_profile_id: profile.id });
+    if (publication) return Response.json({ reserved: false, status: publication.status });
+    publication = { id: reservationId, status: "sending", profile_id: profile.id };
+    return Response.json({ reserved: true, id: reservationId, caption: "Company caption", image_url: "https://assets.invalid/post.png" });
+  }
   assert.equal(url.pathname, "/rest/v1/rpc/save_workspace_zernio_settings");
   const inputRow = await request.json();
   assert.equal(inputRow.p_workspace_id, company);
@@ -75,8 +109,9 @@ globalThis.fetch = async (input, init) => {
 };
 
 const { default: workspaceZernio } = await import("../server/routes/workspace-zernio.routes.js");
+const { default: workspacePublications } = await import("../server/routes/workspace-publications.routes.js");
 const app = express();
-app.use(express.json(), workspaceZernio);
+app.use(express.json(), workspaceZernio, workspacePublications);
 const server = app.listen(0, "127.0.0.1");
 
 try {
@@ -109,9 +144,22 @@ try {
   ]);
   assert.equal((await request("POST", endpoint + "/connect", { platform: "instagram" })).status, 200);
   assert.equal((await request("POST", endpoint + "/connect", { platform: "unsupported" })).status, 400);
+  const postsEndpoint = `${base}/${company}/posts`;
+  const publish = postsEndpoint + "/" + postId + "/publish";
+  assert.deepEqual(await (await request("GET", postsEndpoint + "/publish-targets")).json(), [
+    { id: "company-instagram", platform: "instagram", name: "SimulaGol account" },
+  ]);
+  assert.equal((await request("POST", publish, { account_ids: ["company-instagram"] }, "viewer-session")).status, 403);
+  assert.equal((await request("POST", `${base}/${other}/posts/${postId}/publish`, { account_ids: ["company-instagram"] })).status, 404);
+  assert.equal((await request("POST", publish, { account_ids: ["personal-instagram"] })).status, 400);
+  assert.equal(sends, 0);
+  assert.deepEqual(await (await request("POST", publish, { account_ids: ["company-instagram"] })).json(), { status: "submitted" });
+  assert.deepEqual(await (await request("POST", publish, { account_ids: ["company-instagram"] })).json(), { status: "submitted" });
+  assert.deepEqual(await (await request("POST", postsEndpoint + "/" + postId + "/refresh-publication")).json(), { status: "published" });
+  assert.equal(sends, 1);
   assert.equal((await request("DELETE", endpoint)).status, 200);
   assert.equal((await request("GET", endpoint + "/accounts")).status, 404);
-  console.log("PASS company Zernio API: encrypted key, scoped profile and accounts, and guarded OAuth");
+  console.log("PASS company Zernio API: encrypted key, scoped accounts, guarded OAuth, and idempotent publication");
 } finally {
   globalThis.fetch = http;
   await new Promise<void>((resolve, reject) => {
