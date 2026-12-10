@@ -331,11 +331,11 @@ try {
     page.getByTestId("button-save-workspace-settings").click(),
   ]);
   assert.equal(saves, 1);
-  await page.getByRole("tab", { name: "Colors", exact: true }).click();
+  await page.getByTestId("settings-nav-colors").press("Enter");
   await page.getByRole("button", { name: "Add color" }).waitFor();
-  await page.getByRole("tab", { name: "Style", exact: true }).click();
+  await page.getByTestId("settings-nav-style").press("Enter");
   await page.getByLabel("Style description").waitFor();
-  await page.getByRole("tab", { name: "Logo", exact: true }).click();
+  await page.getByTestId("settings-nav-logo").press("Enter");
   await page.getByLabel("Upload logo").setInputFiles({
     name: "company.gif", mimeType: "image/gif", buffer: Buffer.from(logoUrl.split(",")[1], "base64"),
   });
@@ -345,7 +345,7 @@ try {
   await page.getByTestId("nav-integrations").click();
   await page.getByLabel("Zernio API Key", { exact: true }).fill("fixture-company-key");
   await page.getByRole("button", { name: "Find Zernio profiles" }).click();
-  await page.getByLabel("Zernio profile", { exact: true }).selectOption("simula-fixture-profile");
+  await page.getByRole("combobox", { name: "Zernio profile", exact: true }).selectOption("simula-fixture-profile");
   await page.getByRole("button", { name: "Save key", exact: true }).click();
   await page.getByText("simula.gol.fixture", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Connect Instagram" }).waitFor();
@@ -355,6 +355,13 @@ try {
   await page.waitForURL("**/settings");
   await page.getByTestId("workspace-settings-page").waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByTestId("settings-navigation-trigger").press("Enter");
+  const mobileSettingsNav = page.getByTestId("settings-navigation-mobile");
+  await mobileSettingsNav.waitFor();
+  await mobileSettingsNav.getByRole("link", { name: "Social", exact: true }).press("Enter");
+  await mobileSettingsNav.waitFor({ state: "hidden" });
+  await page.waitForURL("**/settings?tab=social");
+  await page.getByRole("button", { name: "Connect Instagram", exact: true }).waitFor();
   const mobileMenu = page.locator('[data-sidebar="sidebar"][data-mobile="true"]');
   await page.getByTestId("button-sidebar-toggle").click();
   await mobileMenu.waitFor();

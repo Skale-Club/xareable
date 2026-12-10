@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Building2, ImageIcon, ImagePlus, Palette, Plug, Plus, Share2, Sparkles, Users, X } from "lucide-react";
-import { useLocation, useSearch } from "wouter";
+import { Plus, Users, X } from "lucide-react";
+import { useSearch } from "wouter";
+import { getSettingsNavGroups, resolveSettingsSection, SettingsPageLayout } from "@/components/settings-page-layout";
 import { Button } from "@/components/ui/button";
 import { WorkspaceLogoSettings } from "@/components/workspace-logo-settings";
 import { WorkspaceMembersDialog } from "@/components/workspace-members-dialog";
@@ -12,7 +13,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -23,22 +23,12 @@ import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from "@shared/schema";
 import { roleCan } from "@shared/workspace-permissions";
 import { workspaceSettingsSchema, type WorkspaceSettings } from "@shared/workspace-settings";
 
-const settingsTabs = [
-  { value: "info", title: "Info", icon: Building2 },
-  { value: "colors", title: "Colors", icon: Palette },
-  { value: "logo", title: "Logo", icon: ImageIcon },
-  { value: "style", title: "Style", icon: ImagePlus },
-  { value: "social", title: "Social", icon: Share2 },
-  { value: "mcp", title: "MCP", icon: Plug },
-];
-
 export default function WorkspaceSettingsPage({ workspace }: { workspace: WorkspaceSummary }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const { user, session } = useAuth();
   const { isPlatformAdmin } = useWorkspace();
   const search = useSearch();
-  const [, navigate] = useLocation();
   const [draft, setDraft] = useState<WorkspaceSettings>();
   const [peopleOpen, setPeopleOpen] = useState(false);
   const userId = user?.id ?? "";
@@ -48,8 +38,8 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
   const canEdit = roleCan(workspace.role, "edit_settings");
   const generation = useWorkspaceGeneration(workspace.id, accessToken, userId);
   const canSeeGeneration = isPlatformAdmin || !!generation.data?.sources.length || (canEdit && generation.data?.own_key_enabled);
-  const tabs = canSeeGeneration ? [...settingsTabs, { value: "generation", title: "Generation", icon: Sparkles }] : settingsTabs;
-  const tab = tabs.find(item => item.value === new URLSearchParams(search).get("tab"))?.value ?? "info";
+  const groups = getSettingsNavGroups({ company: true, generation: canSeeGeneration });
+  const section = resolveSettingsSection(search, groups);
 
   const { data, error, isPending, refetch } = useQuery({
     queryKey,
@@ -94,49 +84,38 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
   };
 
   return (
-    <div className="flex-1 overflow-auto" data-testid="workspace-settings-page">
-      <div className="mx-auto max-w-4xl space-y-6 p-4 sm:p-6">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm text-muted-foreground">{t("Workspace settings")}</p>
-            <h1 className="text-2xl font-bold tracking-tight">{data?.name ?? workspace.name}</h1>
+    <>
+      <SettingsPageLayout
+        testId="workspace-settings-page"
+        eyebrow={t("Workspace settings")}
+        title={data?.name ?? workspace.name}
+        groups={groups}
+        activeSection={section}
+        headerAction={roleCan(workspace.role, "manage_members") && (
+          <Button variant="outline" onClick={() => setPeopleOpen(true)}>
+            <Users aria-hidden="true" />
+            {t("Manage people")}
+          </Button>
+        )}
+      >
+        {section === "generation" ? (
+          <div className="space-y-4">
+            {isPlatformAdmin && <WorkspaceGenerationPolicyPanel workspaceId={workspace.id} token={accessToken} userId={userId} />}
+            {generation.data && (generation.data.sources.length > 0 || generation.data.own_key_enabled) && (
+              <WorkspaceGenerationSettingsPanel workspaceId={workspace.id} token={accessToken} settings={generation.data} canEdit={canEdit} />
+            )}
           </div>
-          {roleCan(workspace.role, "manage_members") && (
-            <Button variant="outline" onClick={() => setPeopleOpen(true)}>
-              <Users aria-hidden="true" />
-              {t("Manage people")}
-            </Button>
-          )}
-        </header>
-        <Tabs value={tab} onValueChange={value => navigate(value === "info" ? "/settings" : `/settings?tab=${value}`)}>
-          <TabsList className={`grid h-auto w-full grid-cols-3 ${canSeeGeneration ? "lg:grid-cols-7" : "sm:grid-cols-6"}`}>
-            {tabs.map(item => (
-              <TabsTrigger key={item.value} value={item.value} className="gap-2">
-                <item.icon className="h-4 w-4" aria-hidden="true" />
-                {t(item.title)}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          {tab === "generation" ? (
-            <TabsContent value="generation" className="space-y-4">
-              {isPlatformAdmin && <WorkspaceGenerationPolicyPanel workspaceId={workspace.id} token={accessToken} userId={userId} />}
-              {generation.data && (generation.data.sources.length > 0 || generation.data.own_key_enabled) && (
-                <WorkspaceGenerationSettingsPanel workspaceId={workspace.id} token={accessToken} settings={generation.data} canEdit={canEdit} />
-              )}
-            </TabsContent>
-          ) : tab === "logo" ? (
-            <TabsContent value="logo"><WorkspaceLogoSettings workspace={workspace} canEdit={canEdit} /></TabsContent>
-          ) : tab === "mcp" ? (
-            <TabsContent value="mcp"><WorkspaceMcpSettings key={workspace.id} workspaceId={workspace.id} canWrite={roleCan(workspace.role, "create_content")} /></TabsContent>
-          ) : tab === "social" ? (
-            <TabsContent value="social">
-              {canEdit ? <WorkspaceZernioSettings key={workspace.id} workspaceId={workspace.id} /> : (
-                <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
-                  {t("Workspace owners and managers can configure Zernio.")}
-                </p>
-              )}
-            </TabsContent>
-          ) : isPending ? (
+        ) : section === "logo" ? (
+          <WorkspaceLogoSettings workspace={workspace} canEdit={canEdit} />
+        ) : section === "mcp" ? (
+          <WorkspaceMcpSettings key={workspace.id} workspaceId={workspace.id} canWrite={roleCan(workspace.role, "create_content")} />
+        ) : section === "social" ? (
+          canEdit ? <WorkspaceZernioSettings key={workspace.id} workspaceId={workspace.id} /> : (
+            <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+              {t("Workspace owners and managers can configure Zernio.")}
+            </p>
+          )
+        ) : isPending ? (
           <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>
         ) : error || !settings ? (
           <div className="space-y-3">
@@ -158,47 +137,49 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
             }
             save.mutate(parsed.data);
           }}>
-            <TabsContent value="info" className="space-y-5">
-            <Card>
-              <CardHeader><CardTitle>{t("Company details")}</CardTitle></CardHeader>
-              <CardContent className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="workspace-settings-name">{t("Company name")}</Label>
-                  <Input id="workspace-settings-name" value={settings.name} onChange={(event) => setField("name", event.target.value)} minLength={2} maxLength={120} readOnly={!canEdit || save.isPending} required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="workspace-settings-industry">{t("Industry")}</Label>
-                  <Input id="workspace-settings-industry" value={settings.company_type} onChange={(event) => setField("company_type", event.target.value)} maxLength={120} readOnly={!canEdit || save.isPending} />
-                </div>
-                <div className="space-y-2 sm:col-span-2">
-                  <Label htmlFor="workspace-settings-website">{t("Company website")}</Label>
-                  <Input id="workspace-settings-website" type="url" value={settings.website_url} onChange={(event) => setField("website_url", event.target.value)} maxLength={500} readOnly={!canEdit || save.isPending} />
-                </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader><CardTitle>{t("Preferences")}</CardTitle></CardHeader>
-              <CardContent className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="workspace-settings-language">{t("Content Language")}</Label>
-                  <select id="workspace-settings-language"
-                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-60"
-                    value={settings.language}
-                    onChange={event => setField("language", event.target.value as WorkspaceSettings["language"])}
-                    disabled={!canEdit || save.isPending}>
-                    {SUPPORTED_LANGUAGES.map(language => (
-                      <option key={language} value={language}>{LANGUAGE_NAMES[language]}</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="workspace-settings-timezone">{t("Time zone")}</Label>
-                  <Input id="workspace-settings-timezone" value={settings.timezone} onChange={event => setField("timezone", event.target.value)} maxLength={100} readOnly={!canEdit || save.isPending} required />
-                </div>
-              </CardContent>
-            </Card>
-            </TabsContent>
-            <TabsContent value="colors">
+            {section === "info" && (
+              <div className="space-y-5">
+                <Card>
+                  <CardHeader><CardTitle>{t("Company details")}</CardTitle></CardHeader>
+                  <CardContent className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="workspace-settings-name">{t("Company name")}</Label>
+                      <Input id="workspace-settings-name" value={settings.name} onChange={(event) => setField("name", event.target.value)} minLength={2} maxLength={120} readOnly={!canEdit || save.isPending} required />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="workspace-settings-industry">{t("Industry")}</Label>
+                      <Input id="workspace-settings-industry" value={settings.company_type} onChange={(event) => setField("company_type", event.target.value)} maxLength={120} readOnly={!canEdit || save.isPending} />
+                    </div>
+                    <div className="space-y-2 sm:col-span-2">
+                      <Label htmlFor="workspace-settings-website">{t("Company website")}</Label>
+                      <Input id="workspace-settings-website" type="url" value={settings.website_url} onChange={(event) => setField("website_url", event.target.value)} maxLength={500} readOnly={!canEdit || save.isPending} />
+                    </div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader><CardTitle>{t("Preferences")}</CardTitle></CardHeader>
+                  <CardContent className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <Label htmlFor="workspace-settings-language">{t("Content Language")}</Label>
+                      <select id="workspace-settings-language"
+                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-60"
+                        value={settings.language}
+                        onChange={event => setField("language", event.target.value as WorkspaceSettings["language"])}
+                        disabled={!canEdit || save.isPending}>
+                        {SUPPORTED_LANGUAGES.map(language => (
+                          <option key={language} value={language}>{LANGUAGE_NAMES[language]}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="workspace-settings-timezone">{t("Time zone")}</Label>
+                      <Input id="workspace-settings-timezone" value={settings.timezone} onChange={event => setField("timezone", event.target.value)} maxLength={100} readOnly={!canEdit || save.isPending} required />
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+            {section === "colors" && (
               <Card>
                 <CardHeader><CardTitle>{t("Brand colors")}</CardTitle></CardHeader>
                 <CardContent>
@@ -239,18 +220,18 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
                   </div>
                 </CardContent>
               </Card>
-            </TabsContent>
-            <TabsContent value="style">
+            )}
+            {section === "style" && (
               <Card>
                 <CardHeader><CardTitle>{t("Style")}</CardTitle></CardHeader>
                 <CardContent>
-                <div className="space-y-2">
-                  <Label htmlFor="workspace-settings-style">{t("Style description")}</Label>
-                  <Textarea id="workspace-settings-style" value={settings.style_description} onChange={(event) => setField("style_description", event.target.value)} maxLength={1400} readOnly={!canEdit || save.isPending} rows={4} />
-                </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="workspace-settings-style">{t("Style description")}</Label>
+                    <Textarea id="workspace-settings-style" value={settings.style_description} onChange={(event) => setField("style_description", event.target.value)} maxLength={1400} readOnly={!canEdit || save.isPending} rows={4} />
+                  </div>
                 </CardContent>
               </Card>
-            </TabsContent>
+            )}
             {canEdit && (
               <div className="flex justify-end">
                 <Button type="submit" disabled={!draft || save.isPending} data-testid="button-save-workspace-settings">
@@ -260,10 +241,9 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
             )}
           </form>
         )}
-        </Tabs>
-      </div>
+      </SettingsPageLayout>
       <WorkspaceMembersDialog workspaceId={peopleOpen ? workspace.id : null}
         workspaceName={settings?.name ?? workspace.name} onClose={() => setPeopleOpen(false)} />
-    </div>
+    </>
   );
 }
