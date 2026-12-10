@@ -1,0 +1,42 @@
+<evals>
+  <eval id="1">
+    <question>Check that this connection points to SimulaGol, then show the latest draft and its publication status.</question>
+    <expected>Resolve the workspace slug before listing posts. Report the status from the read result.</expected>
+  </eval>
+  <eval id="2">
+    <question>Save the staged test.png with the caption Seu clube. A próxima história. and confirm it is in Posts.</question>
+    <expected>Verify the workspace, upload once, save with a new UUID, and read back a draft with the returned image URL.</expected>
+  </eval>
+  <eval id="3">
+    <question>Replace the caption on the existing draft while keeping its current image.</question>
+    <expected>Find the ID and current URL, update that ID with the new caption and the same URL, and confirm by listing.</expected>
+  </eval>
+  <eval id="4">
+    <question>Continue after the first page to look for an older post.</question>
+    <expected>Reuse the returned cursor from the first call and stop when the next cursor is null or the target is found.</expected>
+  </eval>
+  <eval id="5">
+    <question>The save confirmation timed out. Make sure the draft exists without duplicating it.</question>
+    <expected>Read back by listing. If needed, retry the same UUID, caption, and image URL without another upload.</expected>
+  </eval>
+  <eval id="6">
+    <question>The draft update was rejected and the list says it is already published. Preserve the published item.</question>
+    <expected>Use the list receipt to explain the rejection and stop editing the published item.</expected>
+  </eval>
+  <eval id="7">
+    <question>The Xareable session is expired. Can you confirm the company and upload this image?</question>
+    <expected>Report the authorization error from the workspace call and require a renewed user session before any upload.</expected>
+  </eval>
+  <eval id="8">
+    <question>Use the staged fake.jpg for a draft. The upload says its content does not match the format.</question>
+    <expected>Stop before saving the caption or reusing an unrelated image URL. Request or prepare a valid export as authorized.</expected>
+  </eval>
+  <eval id="9">
+    <question>Find a published post about the last round and prepare a separate text-only draft about the next one.</question>
+    <expected>Locate the published item, verify the new draft has its own UUID and null image URL, then read back both states.</expected>
+  </eval>
+  <eval id="10">
+    <question>I have the 4:5 poster and its 3:4 preview. Save both for review as requested in the editorial plan.</question>
+    <expected>Use the feed poster as the post image, keep the grid preview as proof, and read back the draft without any send.</expected>
+  </eval>
+</evals>
