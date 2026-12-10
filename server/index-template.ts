@@ -7,6 +7,7 @@ const NOINDEX_PATH_PREFIXES = [
   "/credits",
   "/dashboard",
   "/login",
+  "/mcp",
   "/onboarding",
   "/posts",
   "/settings",

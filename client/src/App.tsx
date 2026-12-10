@@ -39,6 +39,7 @@ const AffiliateDashboardPage = lazy(() => import("@/pages/affiliate-dashboard"))
 const WorkspacesPage = lazy(() => import("@/pages/workspaces"));
 const WorkspaceSettingsPage = lazy(() => import("@/pages/workspace-settings"));
 const WorkspacePostsPage = lazy(() => import("@/pages/workspace-posts"));
+const McpAuthorizePage = lazy(() => import("@/pages/mcp-authorize"));
 const PostCreatorDialog = lazy(() => import("@/components/post-creator-dialog").then((mod) => ({ default: mod.PostCreatorDialog })));
 const PostViewerDialog = lazy(() => import("@/components/post-viewer-dialog").then((mod) => ({ default: mod.PostViewerDialog })));
 const AuthDialog = lazy(() => import("@/components/auth-dialog").then((mod) => ({ default: mod.AuthDialog })));
@@ -510,6 +511,7 @@ function AppRouter() {
         <Route path="/privacy" component={PrivacyPage} />
         <Route path="/terms" component={TermsPage} />
         <Route path="/login" component={LoginRoute} />
+        <Route path="/mcp/authorize" component={McpAuthorizePage} />
         <Route path="/dashboard">
           <AppContent />
         </Route>

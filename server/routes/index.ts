@@ -41,6 +41,7 @@ import workspacePublicationsRoutes from "./workspace-publications.routes.js";
 import workspaceGenerationRoutes from "./workspace-generation.routes.js";
 import workspaceAutopilotRoutes from "./workspace-autopilot.routes.js";
 import simulagolEditorialRoutes from "./simulagol-editorial.routes.js";
+import { createWorkspaceMcpRouter } from "./workspace-mcp.routes.js";
 
 // New route modules
 import adminRoutes from "./admin.routes.js";
@@ -102,6 +103,7 @@ export function createApiRouter(): Router {
         }),
     );
     router.use(cors({ origin: resolveCorsOrigins(), credentials: false }));
+    router.use(createWorkspaceMcpRouter());
 
     // Core routes
     router.use(healthRoutes);

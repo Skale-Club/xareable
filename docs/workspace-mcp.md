@@ -1,0 +1,45 @@
+# Xareable workspace MCP
+
+The remote Streamable HTTP MCP endpoint is `https://xareable.com/api/mcp`. Each connection is tied to one company workspace and one member. Read-only connections can check the workspace and list active posts and drafts. With explicit draft-write access, workspace owners, managers, and creators can also upload artwork and create or edit drafts.
+
+## Claude
+
+In Claude, open **Customize → Connectors → Add custom connector** and enter the MCP URL. Choose OAuth and use Claude's published client identity or automatic registration. Then connect, sign in to Xareable, select the company, and allow the desired permissions. For Claude Code, run `claude mcp add --transport http xareable https://xareable.com/api/mcp`, then use `/mcp` to authenticate.
+
+[Claude custom connector setup](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)
+
+## Codex
+
+```sh
+codex mcp add xareable-remote --url https://xareable.com/api/mcp
+codex mcp login xareable-remote
+```
+
+The name `xareable-remote` can coexist with the earlier local `xareable` entry. If needed, the CLI can use `--oauth-client-registration dcr` on login to use dynamic client registration. Finish consent in the browser and open a new Codex chat to load the tools.
+
+[Codex MCP setup](https://developers.openai.com/codex/mcp)
+
+## Hermes on Xmail
+
+1. Open **SimulaGol → Settings → MCP**, name the key `Hermes`, and enable uploads and draft changes. Copy the key at creation. It expires after 180 days. Revoke it from the same screen when rotating or disconnecting the integration.
+2. In the protected Hermes configuration on the Xmail host, add this entry under the existing `mcp_servers:` key. Keep the actual key out of Git, logs, and chat.
+
+   ```yaml
+   mcp_servers:
+     xareable:
+       url: https://xareable.com/api/mcp
+       headers:
+         Authorization: "Bearer <SIMULAGOL_MCP_KEY>"
+       timeout: 200
+   ```
+
+3. From a normal Telegram conversation with Hermes, use `/reload-mcp`. On the Xmail host, run `docker exec -u hermes hermes hermes mcp test xareable`. Call `get_workspace` in a normal Telegram session and confirm it returns `simulagol` with `can_write: true`. The Hermes one-shot mode `hermes -z` can lose remote tool registrations.
+4. In that conversation, generate or select the image using Hermes's artwork workflow. Call `upload_artwork` with its media type and byte length, then PUT the file bytes to the two-minute signed URL using the returned headers. Use the returned `image_url` after the PUT succeeds. The tool also accepts base64 data if signed storage is unavailable. Call `save_draft` with a stable UUID, caption, and image URL. Show the image and caption in Telegram and wait for the owner's explicit approval. An authorized editor reviews the draft in Xareable's company Posts and publishes from the app after approval. The MCP exposes draft tools and publication status.
+
+## Deployment and verification
+
+- Apply `supabase/migrations/20261210000000_workspace_mcp.sql` to the intended database before deploying the server. Set `XAREABLE_MCP_ORIGIN` for staging or local development to its HTTPS origin or loopback HTTP origin. The default origin is `https://xareable.com`.
+- The OAuth approval page reuses the existing Xareable sign-in. Confirm the Supabase Auth redirect allow-list covers `/mcp/authorize` on the corresponding app origin for Google sign-in after a cold start.
+- Access tokens last one hour, and rotating refresh credentials last up to 90 days from authorization. The OAuth access, refresh, and Hermes key secrets are stored as hashes. Removing a member revokes their connections for that company. Role changes apply to active connections.
+- The service supports the first-party metadata IDs and published callback rules for Claude, Claude Code, and Codex, plus dynamic client registration. It resolves those known client IDs from pinned records and never fetches a caller-supplied metadata URL.
+- Run `npm run test:workspace-mcp` for the HTTP and PostgreSQL integration check. After staging deployment, verify a cold sign-in from Claude and Codex and a read-only `get_workspace` call with a separate Hermes key before testing an approved draft.

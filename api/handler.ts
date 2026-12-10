@@ -10,6 +10,7 @@ import { createServer } from "http";
 import { createApiRouter } from "../server/routes/index.js";
 import { renderIndexHtml, shouldNoIndex } from "../server/index-template.js";
 import { captureException } from "../server/lib/observability.js";
+import { mcpBodyLimits } from "../server/middleware/mcp-body.middleware.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -90,6 +91,7 @@ async function createHandler(): Promise<Handler> {
     next();
   });
 
+  app.use(mcpBodyLimits);
   app.use(
     express.json({
       limit: "50mb",

@@ -4,6 +4,7 @@ const EXACT_CLIENT_ROUTES = new Set([
   "/privacy",
   "/terms",
   "/login",
+  "/mcp/authorize",
   "/dashboard",
   "/posts",
   "/trash",
