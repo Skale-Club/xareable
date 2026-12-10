@@ -40,10 +40,12 @@ export function GenerationProviderSettingsCard({ userId, accessToken }: Generati
   const [keyInput, setKeyInput] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const provider = providerDraft ?? settings?.provider ?? "default";
+  const requestedProvider = providerDraft ?? settings?.provider;
+  const provider = requestedProvider && settings?.providers.includes(requestedProvider) ? requestedProvider : "";
+  const allowsOpenAI = settings?.providers.includes("openai");
   const enteringOpenAIKey = provider === "openai" && keyInput.trim().length > 0;
   const needsOpenAIKey = provider === "openai" && !settings?.has_openai_key && !enteringOpenAIKey;
-  const canSave = !!settings?.available && !saving && !needsOpenAIKey &&
+  const canSave = !!settings && !!provider && !saving && !needsOpenAIKey &&
     (provider !== settings.provider || enteringOpenAIKey);
 
   async function updateSettings(method: "PUT" | "DELETE") {
@@ -72,7 +74,7 @@ export function GenerationProviderSettingsCard({ userId, accessToken }: Generati
       setKeyInput("");
       toast({
         title: method === "DELETE"
-          ? t("OpenAI key removed. Xareable is now selected.")
+          ? t("OpenAI key removed.")
           : t("AI generation settings saved."),
       });
     } catch {
@@ -103,30 +105,35 @@ export function GenerationProviderSettingsCard({ userId, accessToken }: Generati
           <p className="text-sm text-muted-foreground" role="status">{t("Loading AI generation settings…")}</p>
         ) : (
           <form className="space-y-4" onSubmit={handleSubmit}>
-            {!settings.available && (
+            {settings.providers.length === 0 ? (
               <p className="text-sm text-muted-foreground" role="status">
-                {t("OpenAI API settings are unavailable right now.")}
+                {t("No generation providers are enabled for your account.")}
               </p>
+            ) : (
+              <RadioGroup
+                aria-label={t("Generation provider")}
+                value={provider}
+                onValueChange={(value) => {
+                  if (value === "default" || value === "openai") setProviderDraft(value);
+                  if (value === "default") setKeyInput("");
+                }}
+                disabled={saving}
+                className="gap-3"
+              >
+                {settings.providers.includes("default") && (
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem id="generation-default" value="default" />
+                    <Label htmlFor="generation-default">{t("Xareable (platform API)")}</Label>
+                  </div>
+                )}
+                {allowsOpenAI && (
+                  <div className="flex items-center gap-2">
+                    <RadioGroupItem id="generation-openai" value="openai" />
+                    <Label htmlFor="generation-openai">{t("OpenAI API (your own key)")}</Label>
+                  </div>
+                )}
+              </RadioGroup>
             )}
-            <RadioGroup
-              aria-label={t("Generation provider")}
-              value={provider}
-              onValueChange={(value) => {
-                if (value === "default" || value === "openai") setProviderDraft(value);
-                if (value === "default") setKeyInput("");
-              }}
-              disabled={!settings.available || saving}
-              className="gap-3"
-            >
-              <div className="flex items-center gap-2">
-                <RadioGroupItem id="generation-default" value="default" />
-                <Label htmlFor="generation-default">{t("Xareable (default)")}</Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <RadioGroupItem id="generation-openai" value="openai" />
-                <Label htmlFor="generation-openai">{t("OpenAI API (your own key)")}</Label>
-              </div>
-            </RadioGroup>
             {provider === "openai" && (
               <div className="space-y-2">
                 <Label htmlFor="generation-openai-key">{t("OpenAI API key")}</Label>
@@ -135,7 +142,7 @@ export function GenerationProviderSettingsCard({ userId, accessToken }: Generati
                   type="password"
                   autoComplete="off"
                   spellCheck={false}
-                  disabled={!settings.available || saving}
+                  disabled={saving}
                   value={keyInput}
                   onChange={(event) => setKeyInput(event.target.value)}
                   aria-describedby="generation-openai-key-help"
@@ -145,11 +152,13 @@ export function GenerationProviderSettingsCard({ userId, accessToken }: Generati
                 </p>
               </div>
             )}
-            {settings.has_openai_key && (
+            {allowsOpenAI && settings.has_openai_key && (
               <p className="text-sm text-muted-foreground">{t("An OpenAI API key is saved.")}</p>
             )}
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={!canSave}>{t("Save generation settings")}</Button>
+              {settings.providers.length > 0 && (
+                <Button type="submit" disabled={!canSave}>{t("Save generation settings")}</Button>
+              )}
               {settings.has_openai_key && (
                 <Button
                   type="button"
@@ -157,7 +166,7 @@ export function GenerationProviderSettingsCard({ userId, accessToken }: Generati
                   disabled={saving}
                   onClick={() => void updateSettings("DELETE")}
                 >
-                  {t("Remove key and use Xareable")}
+                  {t("Remove saved key")}
                 </Button>
               )}
             </div>

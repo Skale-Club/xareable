@@ -19,6 +19,13 @@ if (withoutEncryption) {
 
 const alice = "9c1fbfb0-d9d0-4bc2-b5cf-dc7cc0698f09";
 const bob = "ba2c25bc-f709-4791-9d1a-5252e8673211";
+const restrictedUser = "06a1ce0e-4218-455c-9cf4-93eb3974214e";
+process.env.GENERATION_OPENAI_BYOK_USER_IDS = ` ${alice.toUpperCase()}, ${bob} `;
+if (withoutEncryption) {
+  process.env.GENERATION_PLATFORM_USER_IDS = bob;
+} else {
+  delete process.env.GENERATION_PLATFORM_USER_IDS;
+}
 const aliceKey = "sk-fixture-" + randomBytes(12).toString("hex");
 const bobKey = "sk-fixture-" + randomBytes(12).toString("hex");
 const replacement = "sk-fixture-" + randomBytes(12).toString("hex");
@@ -67,7 +74,8 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === "/auth/v1/user") {
     const session = request.headers.get("authorization");
     const userId = session === "Bearer fixture-alice-session" ? alice :
-      session === "Bearer fixture-bob-session" ? bob : null;
+      session === "Bearer fixture-bob-session" ? bob :
+        session === "Bearer fixture-restricted-session" ? restrictedUser : null;
     return userId
       ? Response.json({ id: userId, aud: "authenticated" })
       : Response.json({ message: "Invalid session" }, { status: 401 });
@@ -133,15 +141,18 @@ try {
 
   const hasStatus = (status: number) => (error: unknown) =>
     error instanceof GenerationSettingsError && error.status === status;
-  const defaultSettings = { provider: "default", has_openai_key: false, available: !withoutEncryption };
+  const defaultSettings = { provider: "default", has_openai_key: false, providers: withoutEncryption ? [] : ["default", "openai"] };
   assert.deepEqual(await readGenerationSettings(alice), defaultSettings);
 
   if (withoutEncryption) {
+    assert.deepEqual((await readGenerationSettings(bob)).providers, ["default"]);
+    await assert.rejects(withGenerationProvider(alice, async () => assert.fail("disabled platform engine ran")), hasStatus(403));
+    await assert.rejects(updateGenerationSettings(alice, { provider: "default" }), hasStatus(403));
     await assert.rejects(updateGenerationSettings(alice, { provider: "openai", openai_api_key: aliceKey }), hasStatus(503));
     assert.equal(rows.size, 0, "never writes an unencrypted key");
     console.log("PASS absent encryption configuration blocks OpenAI opt-in");
   } else {
-    const enabledSettings = { provider: "openai", has_openai_key: true, available: true };
+    const enabledSettings = { provider: "openai", has_openai_key: true, providers: ["default", "openai"] };
     const { default: express } = await import("express");
     const { default: settingsRoutes } = await import("../server/routes/generation-settings.routes.js");
     const app = express();
@@ -160,7 +171,13 @@ try {
       const endpoint = "http://127.0.0.1:" + address.port + "/api/settings/generation-provider";
       const aliceHeaders = { Authorization: "Bearer fixture-alice-session", "Content-Type": "application/json" };
       const bobHeaders = { Authorization: "Bearer fixture-bob-session" };
+      const restrictedHeaders = { Authorization: "Bearer fixture-restricted-session", "Content-Type": "application/json" };
       assert.equal((await originalFetch(endpoint)).status, 401);
+      assert.deepEqual((await (await originalFetch(endpoint, { headers: restrictedHeaders })).json()).providers, ["default"]);
+      assert.equal((await originalFetch(endpoint, {
+        method: "PUT", headers: restrictedHeaders, body: JSON.stringify({ provider: "openai", openai_api_key: aliceKey }),
+      })).status, 403);
+      assert.equal(rows.has(restrictedUser), false);
       assert.equal((await originalFetch(endpoint, {
         method: "PUT", headers: aliceHeaders, body: JSON.stringify({ provider: "openai", openai_api_key: "invalid" }),
       })).status, 400);
@@ -184,6 +201,10 @@ try {
     assert.deepEqual(await readGenerationSettings(alice), enabledSettings, "response contains status only");
     const originalCiphertext = rows.get(alice)?.openai_key_ciphertext;
     assert.ok(originalCiphertext && !originalCiphertext.includes(aliceKey));
+    rows.set(restrictedUser, { user_id: restrictedUser, provider: "openai", openai_key_ciphertext: originalCiphertext });
+    assert.deepEqual((await readGenerationSettings(restrictedUser)).providers, ["default"]);
+    await assert.rejects(withGenerationProvider(restrictedUser, async () => assert.fail("disabled OpenAI engine ran")), hasStatus(403));
+    await deleteGenerationSettings(restrictedUser);
 
     assert.deepEqual(await updateGenerationSettings(alice, { provider: "default" }), {
       ...defaultSettings, has_openai_key: true,
@@ -262,7 +283,7 @@ try {
     assert.equal(rows.has(bob), true, "deletion isolated to the requesting account");
 
     readError = "PGRST205";
-    assert.deepEqual(await readGenerationSettings(alice), { ...defaultSettings, available: false });
+    assert.deepEqual(await readGenerationSettings(alice), { ...defaultSettings, providers: ["default"] });
     assert.equal(await withGenerationProvider(alice, async () => getSelectedOpenAIKey()), undefined);
     await assert.rejects(updateGenerationSettings(alice, { provider: "openai", openai_api_key: aliceKey }), hasStatus(503));
     readError = "42501";

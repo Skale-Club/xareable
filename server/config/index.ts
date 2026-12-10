@@ -35,6 +35,11 @@ const envSchema = z.object({
     // ai_gateway_routing (GATE-07) when this is not yet provisioned.
     OPENROUTER_API_KEY: z.string().min(1).optional(),
 
+    // Comma-separated Auth user IDs for the two personal generation options.
+    // The platform engine defaults to all accounts. OpenAI BYOK is opt-in.
+    GENERATION_PLATFORM_USER_IDS: z.string().optional(),
+    GENERATION_OPENAI_BYOK_USER_IDS: z.string().optional(),
+
     // Public app origin — used for Stripe redirect/return URLs and as the
     // default CORS allow-origin. Also LOAD-BEARING for security: it's the
     // preferred source for `getCanonicalOrigin()` (server/services/app-settings.service.ts),

@@ -10,10 +10,29 @@ import { getCallRouting } from "./ai-gateway-settings.service.js";
 
 const TABLE = "user_generation_settings";
 const openAIConnection = new AsyncLocalStorage<{ userId: string; key: string } | undefined>();
+const platformUsers = config.GENERATION_PLATFORM_USER_IDS?.split(",").map(id => id.trim().toLowerCase());
+const openAIUsers = new Set(config.GENERATION_OPENAI_BYOK_USER_IDS?.split(",").map(id => id.trim().toLowerCase()));
 
 export class GenerationSettingsError extends Error {
     constructor(public status: number, message: string) {
         super(message);
+    }
+}
+
+function getProviders(userId: string, openAIReady: boolean): GenerationProviderSettings["providers"] {
+    const id = userId.toLowerCase();
+    const providers: GenerationProviderSettings["providers"] = [];
+    if (!platformUsers || platformUsers.includes(id)) providers.push("default");
+    if (openAIReady && openAIUsers.has(id)) providers.push("openai");
+    return providers;
+}
+
+function requireProvider(userId: string, provider: GenerationProviderSettings["provider"], openAIReady: boolean) {
+    if (provider === "openai" && openAIUsers.has(userId.toLowerCase()) && !openAIReady) {
+        throw new GenerationSettingsError(503, "OpenAI API connection is unavailable.");
+    }
+    if (!getProviders(userId, openAIReady).includes(provider)) {
+        throw new GenerationSettingsError(403, "This generation provider is disabled for your account. Choose an available provider in Settings.");
     }
 }
 
@@ -37,7 +56,7 @@ export async function readGenerationSettings(userId: string): Promise<Generation
     return {
         provider: row?.provider === "openai" ? "openai" : "default",
         has_openai_key: Boolean(row?.openai_key_ciphertext),
-        available,
+        providers: getProviders(userId, available),
     };
 }
 
@@ -45,10 +64,8 @@ export async function updateGenerationSettings(
     userId: string, input: UpdateGenerationProviderSettings,
 ): Promise<GenerationProviderSettings> {
     const { row, available } = await readRow(userId);
-    if (!available && input.provider === "openai") {
-        throw new GenerationSettingsError(503, "OpenAI API connection is unavailable.");
-    }
-    if (input.provider === "openai" && !input.openai_api_key && !row) {
+    requireProvider(userId, input.provider, available);
+    if (input.provider === "openai" && !input.openai_api_key && !row?.openai_key_ciphertext) {
         throw new GenerationSettingsError(400, "Enter an OpenAI API key first.");
     }
 
@@ -77,7 +94,7 @@ export async function deleteGenerationSettings(userId: string): Promise<Generati
         const { error } = await createAdminSupabase().from(TABLE).delete().eq("user_id", userId);
         if (error) throw new GenerationSettingsError(503, "Could not remove the OpenAI API connection.");
     }
-    return { provider: "default", has_openai_key: false, available };
+    return { provider: "default", has_openai_key: false, providers: getProviders(userId, available) };
 }
 
 export function getSelectedOpenAIKey(): string | undefined {
@@ -99,10 +116,8 @@ export async function withGenerationProvider<T>(
 ): Promise<T> {
     if (!useSelectedProvider) return openAIConnection.run(undefined, run);
     const { row, available } = await readRow(userId);
+    requireProvider(userId, row?.provider === "openai" ? "openai" : "default", available);
     if (row?.provider !== "openai") return openAIConnection.run(undefined, run);
-    if (!available) {
-        throw new GenerationSettingsError(503, "OpenAI API connection is unavailable.");
-    }
     let key: string | null;
     try {
         key = decryptSecret(row.openai_key_ciphertext);
