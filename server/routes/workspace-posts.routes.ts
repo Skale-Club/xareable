@@ -96,7 +96,7 @@ router.put(path + "/:postId", authenticate, authorize, async (req, res) => {
     .is("trashed_at", null)
     .select(columns).maybeSingle();
   if (error?.code === "42501") return res.status(403).json(notFound);
-  if (error?.code === "23514") return res.status(409).json({ message: "Publication has already started." });
+  if (error?.code === "23514") return res.status(409).json({ message: error.message });
   if (error) return res.status(503).json(unavailable);
   if (!data) return res.status(404).json({ message: "Company post not found." });
   return res.json(data);

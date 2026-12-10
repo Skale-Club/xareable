@@ -5,6 +5,7 @@ import { usePostCreator } from "@/lib/post-creator";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useAppName } from "@/lib/app-settings";
 import { useWorkspace } from "@/lib/workspace";
+import { useWorkspaceGeneration } from "@/components/workspace-generation";
 import {
   Sidebar,
   SidebarContent,
@@ -61,7 +62,9 @@ const adminNavItems = [
   { title: "Integrations", url: "/admin/integrations", icon: Link2, page: "integrations" },
 ];
 
-function NewPostButton({ workspaceDraft = false, onNavigate }: { workspaceDraft?: boolean; onNavigate: () => void }) {
+function NewPostButton({ company = false, draftOnly = false, onNavigate }: {
+  company?: boolean; draftOnly?: boolean; onNavigate: () => void;
+}) {
   const { openCreator, isOpen } = usePostCreator();
   const [, navigate] = useLocation();
   const { t } = useTranslation();
@@ -71,14 +74,14 @@ function NewPostButton({ workspaceDraft = false, onNavigate }: { workspaceDraft?
         isActive={isOpen}
         onClick={() => {
           onNavigate();
-          if (workspaceDraft) navigate("/dashboard");
+          if (company) navigate("/dashboard");
           openCreator();
         }}
-        data-testid={workspaceDraft ? "nav-new-draft" : "nav-new-post"}
+        data-testid={company ? "nav-new-draft" : "nav-new-post"}
         className="text-white hover:text-white border-0 [background:linear-gradient(45deg,#8b5cf6,#f472b6,#fb923c)] hover:[background:linear-gradient(45deg,#9d7af7,#f589c3,#fca355)] transition-all"
       >
         <PlusCircle />
-        <span>{t(workspaceDraft ? "New draft" : "New Post")}</span>
+        <span>{t(draftOnly ? "New draft" : "New Post")}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -89,9 +92,10 @@ export function AppSidebar() {
   const search = useSearch();
   const { isMobile, setOpenMobile } = useSidebar();
   const appName = useAppName();
-  const { user, profile, brand: personalBrand, signOut } = useAuth();
+  const { user, session, profile, brand: personalBrand, signOut } = useAuth();
   const { activeWorkspace, workspaces, schemaReady, isPlatformAdmin, selectWorkspace } = useWorkspace();
   const company = activeWorkspace?.kind === "company" ? activeWorkspace : null;
+  const companyGeneration = useWorkspaceGeneration(company?.id ?? "", session?.access_token ?? "", user?.id ?? "");
   const { isAdminMode, setAdminMode } = useAdminMode();
   const brand = company || isAdminMode ? null : personalBrand;
   const { t } = useTranslation();
@@ -266,7 +270,9 @@ export function AppSidebar() {
               <SidebarGroupContent>
                 <SidebarMenu>
                   {!company && brand && <NewPostButton onNavigate={closeMobileMenu} />}
-                  {company && roleCan(company.role, "create_content") && <NewPostButton workspaceDraft onNavigate={closeMobileMenu} />}
+                  {company && roleCan(company.role, "create_content") && (
+                    <NewPostButton company draftOnly={!companyGeneration.data?.sources.length} onNavigate={closeMobileMenu} />
+                  )}
                   {visibleUserNavItems.map((item) => (
                     <SidebarMenuItem key={item.title}>
                       <SidebarMenuButton asChild isActive={socialActive ? item === socialNavItem : location === item.url}>

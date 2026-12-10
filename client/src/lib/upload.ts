@@ -14,6 +14,7 @@ import { apiRequest } from "./queryClient";
 export type UploadKind =
   | "brand-logo"
   | "workspace-logo"
+  | "workspace-post-image"
   | "brand-reference"
   | "scenery-preview"
   | "style-board";

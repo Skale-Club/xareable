@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Building2, ImageIcon, ImagePlus, Palette, Plus, Share2, Users, X } from "lucide-react";
+import { Building2, ImageIcon, ImagePlus, Palette, Plus, Share2, Sparkles, Users, X } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
 import { Button } from "@/components/ui/button";
 import { WorkspaceLogoSettings } from "@/components/workspace-logo-settings";
 import { WorkspaceMembersDialog } from "@/components/workspace-members-dialog";
 import { WorkspaceZernioSettings } from "@/components/workspace-zernio-settings";
+import { useWorkspaceGeneration, WorkspaceGenerationPolicyPanel, WorkspaceGenerationSettingsPanel } from "@/components/workspace-generation";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useAuth } from "@/lib/auth";
 import { queryClient } from "@/lib/queryClient";
-import { platformWorkspacesQueryKey, workspacesQueryKey, workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
+import { platformWorkspacesQueryKey, useWorkspace, workspacesQueryKey, workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { LANGUAGE_NAMES, SUPPORTED_LANGUAGES } from "@shared/schema";
 import { roleCan } from "@shared/workspace-permissions";
 import { workspaceSettingsSchema, type WorkspaceSettings } from "@shared/workspace-settings";
@@ -33,9 +34,9 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
   const { t } = useTranslation();
   const { toast } = useToast();
   const { user, session } = useAuth();
+  const { isPlatformAdmin } = useWorkspace();
   const search = useSearch();
   const [, navigate] = useLocation();
-  const tab = settingsTabs.find(item => item.value === new URLSearchParams(search).get("tab"))?.value ?? "info";
   const [draft, setDraft] = useState<WorkspaceSettings>();
   const [peopleOpen, setPeopleOpen] = useState(false);
   const userId = user?.id ?? "";
@@ -43,6 +44,10 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
   const url = `/api/workspaces/${workspace.id}/settings`;
   const queryKey = [url, userId] as const;
   const canEdit = roleCan(workspace.role, "edit_settings");
+  const generation = useWorkspaceGeneration(workspace.id, accessToken, userId);
+  const canSeeGeneration = isPlatformAdmin || !!generation.data?.sources.length || (canEdit && generation.data?.own_key_enabled);
+  const tabs = canSeeGeneration ? [...settingsTabs, { value: "generation", title: "Generation", icon: Sparkles }] : settingsTabs;
+  const tab = tabs.find(item => item.value === new URLSearchParams(search).get("tab"))?.value ?? "info";
 
   const { data, error, isPending, refetch } = useQuery({
     queryKey,
@@ -102,15 +107,22 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
           )}
         </header>
         <Tabs value={tab} onValueChange={value => navigate(value === "info" ? "/settings" : `/settings?tab=${value}`)}>
-          <TabsList className="grid h-auto w-full grid-cols-3 sm:grid-cols-5">
-            {settingsTabs.map(item => (
+          <TabsList className={`grid h-auto w-full grid-cols-3 ${canSeeGeneration ? "sm:grid-cols-6" : "sm:grid-cols-5"}`}>
+            {tabs.map(item => (
               <TabsTrigger key={item.value} value={item.value} className="gap-2">
                 <item.icon className="h-4 w-4" aria-hidden="true" />
                 {t(item.title)}
               </TabsTrigger>
             ))}
           </TabsList>
-          {tab === "logo" ? (
+          {tab === "generation" ? (
+            <TabsContent value="generation" className="space-y-4">
+              {isPlatformAdmin && <WorkspaceGenerationPolicyPanel workspaceId={workspace.id} token={accessToken} userId={userId} />}
+              {generation.data && (generation.data.sources.length > 0 || generation.data.own_key_enabled) && (
+                <WorkspaceGenerationSettingsPanel workspaceId={workspace.id} token={accessToken} settings={generation.data} canEdit={canEdit} />
+              )}
+            </TabsContent>
+          ) : tab === "logo" ? (
             <TabsContent value="logo"><WorkspaceLogoSettings workspace={workspace} canEdit={canEdit} /></TabsContent>
           ) : tab === "social" ? (
             <TabsContent value="social">

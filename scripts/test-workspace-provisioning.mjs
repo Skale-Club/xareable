@@ -83,6 +83,8 @@ try {
     "20261209007000_workspace_zernio_settings.sql",
     "20261209008000_workspace_logos.sql",
     "20261209009000_workspace_publications.sql",
+    "20261209010000_workspace_generation.sql",
+    "20261209011000_workspace_autopilot.sql",
   ]) {
     const SQL = await readFile(new URL("../supabase/migrations/" + filename, import.meta.url), "utf8");
     await db.exec(SQL);
@@ -252,7 +254,115 @@ try {
   await assert.rejects(asRole("authenticated", admin, tx =>
     tx.query("select provider_post_id from public.workspace_post_publications")), isSqlError("42501"));
 
-  console.log("PASS workspace provisioning, draft isolation, reversible trash, company logos, protected Zernio bindings, and publication reservations");
+  const generationId = "45c2778d-5774-457a-8c94-642ecd6b9238";
+  const reserveGeneration = async (actor, source, hash = "fixture", id = generationId, workspaceId = company.id) =>
+    (await asRole("service_role", null, tx => tx.query(
+      "select public.reserve_workspace_generation($1,$2,$3,$4,$5) as reservation",
+      [workspaceId, actor, id, source, hash],
+    ))).rows[0].reservation;
+  assert.equal((await reserveGeneration(admin, "platform")).status, "disabled");
+  assert.equal((await reserveGeneration(viewer, "platform")).status, "denied");
+  assert.equal((await reserveGeneration(admin, "platform", "fixture", generationId, unrelatedId)).status, "denied");
+  await db.query("insert into public.workspace_generation_settings (workspace_id, platform_monthly_limit) values ($1,1)", [company.id]);
+  assert.equal((await reserveGeneration(admin, "own_key")).status, "disabled");
+  assert.equal((await reserveGeneration(admin, "platform")).status, "reserved");
+  assert.equal((await reserveGeneration(admin, "platform", "different")).status, "conflict");
+  assert.equal((await reserveGeneration(admin, "platform")).status, "running");
+  const { rows: [generated] } = await asRole("service_role", null, tx => tx.query(
+    "select public.finish_workspace_generation($1,$2,$3,$4) as post",
+    [company.id, generationId, "Company AI caption", logoUrl],
+  ));
+  assert.equal(generated.post.caption, "Company AI caption");
+  assert.equal((await reserveGeneration(admin, "platform")).post_id, generated.post.id);
+  const nextGenerationId = "369664f7-ed1e-43fe-9480-7903d93e4e77";
+  assert.equal((await reserveGeneration(admin, "platform", "next", nextGenerationId)).status, "limit");
+  await db.query("update public.workspace_generation_settings set own_key_enabled=true where workspace_id=$1", [company.id]);
+  const saveKey = (actor, key) => asRole("service_role", null, tx => tx.query(
+    "select public.save_workspace_generation_key($1,$2,$3) as saved", [company.id, actor, key],
+  ));
+  assert.equal((await saveKey(viewer, "enc:v1:fixture")).rows[0].saved, false);
+  assert.equal((await saveKey(admin, "enc:v1:fixture")).rows[0].saved, true);
+  assert.equal((await reserveGeneration(admin, "own_key", "next", nextGenerationId)).ciphertext, "enc:v1:fixture");
+  await assert.rejects(asRole("authenticated", admin, tx =>
+    tx.query("select own_api_key_ciphertext from public.workspace_generation_settings")), isSqlError("42501"));
+  assert.deepEqual((await asRole("authenticated", other, tx =>
+    tx.query("select id from public.workspace_posts where id=$1", [generated.post.id]))).rows, []);
+
+  const service = (sql, values) => asRole("service_role", null, tx => tx.query(sql, values));
+  const slot = new Date(Date.now() - 60_000).toISOString();
+  const nextSlot = new Date(Date.now() + 86400_000).toISOString();
+  const { rows: [track] } = await service(
+    `insert into public.workspace_autopilot_tracks
+      (workspace_id,actor_id,name,cadence,timezone,posting_times,approval_mode,account_ids,profile_id,generation,is_active,next_slot_at)
+      values ($1,$2,'Club news','daily','America/Sao_Paulo',array['09:00'],'manual',
+        array['ig-fixture'],'simula-profile','{}',true,$3) returning id,revision`,
+    [company.id, admin, slot],
+  );
+  const materialize = () => service(
+    "select public.materialize_workspace_autopilot($1,$2,$3,$4,$5,false) as created",
+    [company.id, track.id, track.revision, slot, nextSlot],
+  );
+  assert.equal((await materialize()).rows[0].created, true);
+  assert.equal((await materialize()).rows[0].created, false);
+  const { rows: [scheduled] } = await service("select id from public.workspace_autopilot_items where track_id=$1", [track.id]);
+  const claim = async (phase) => (await service(
+    "select public.claim_workspace_autopilot_item($1,$2) as claim", [scheduled.id, phase],
+  )).rows[0].claim;
+  assert.equal(await claim("publication"), null);
+  assert.equal((await claim("generation")).track.workspace_id, company.id);
+  assert.equal(await claim("generation"), null);
+  const finishAuto = async postId => (await service(
+    "select public.finish_workspace_autopilot_generation($1,$2,null) as finished", [scheduled.id, postId],
+  )).rows[0].finished;
+  const { rows: [otherPost] } = await asRole("authenticated", other, tx =>
+    tx.query("select id from public.workspace_posts where workspace_id=$1", [unrelatedId]));
+  assert.equal(await finishAuto(otherPost.id), false);
+  assert.equal(await finishAuto(generated.post.id), true);
+  const review = async (workspaceId, actor, approve) => (await service(
+    "select public.review_workspace_autopilot_item($1,$2,$3,$4) as changed", [workspaceId, scheduled.id, actor, approve],
+  )).rows[0].changed;
+  assert.equal(await review(company.id, viewer, true), false);
+  assert.equal(await review(unrelatedId, other, true), false);
+  assert.equal(await claim("publication"), null);
+  assert.equal(await review(company.id, admin, true), true);
+  await assert.rejects(asRole("authenticated", admin, tx => tx.query(
+    "update public.workspace_posts set caption='Changed after approval' where id=$1", [generated.post.id],
+  )), isSqlError("23514"));
+  assert.equal((await claim("publication")).item.post_id, generated.post.id);
+  assert.equal(await claim("publication"), null);
+  assert.equal(await review(company.id, admin, false), false);
+  const reserveScheduled = async () => (await service(
+    "select public.reserve_workspace_autopilot_publication($1,$2,$3,$4,$5) as reservation",
+    [company.id, admin, generated.post.id, "simula-profile", scheduled.id],
+  )).rows[0].reservation;
+  await db.query("update public.workspace_autopilot_tracks set is_active=false where id=$1", [track.id]);
+  assert.equal(await reserveScheduled(), null);
+  await db.query("update public.workspace_autopilot_tracks set is_active=true where id=$1", [track.id]);
+  assert.equal((await reserveScheduled()).reserved, true);
+  assert.deepEqual(await reserveScheduled(), { reserved: false, status: "sending" });
+  await assert.rejects(asRole("authenticated", admin, tx =>
+    tx.query("update public.workspace_autopilot_items set status='published' where id=$1", [scheduled.id])), isSqlError("42501"));
+
+  const { rows: [automaticTrack] } = await service(
+    `insert into public.workspace_autopilot_tracks
+      (workspace_id,actor_id,name,cadence,timezone,posting_times,approval_mode,account_ids,profile_id,generation,is_active,next_slot_at)
+      values ($1,$2,'Club updates','daily','America/Sao_Paulo',array['09:00'],'auto',
+        array['ig-fixture'],'simula-profile','{}',true,$3) returning id,revision`,
+    [company.id, admin, slot],
+  );
+  assert.equal((await service(
+    "select public.materialize_workspace_autopilot($1,$2,$3,$4,$5,false) as created",
+    [company.id, automaticTrack.id, automaticTrack.revision, slot, nextSlot],
+  )).rows[0].created, true);
+  const { rows: [autoItem] } = await service(
+    "select id from public.workspace_autopilot_items where track_id=$1", [automaticTrack.id],
+  );
+  await service("select public.claim_workspace_autopilot_item($1,'generation')", [autoItem.id]);
+  assert.equal((await service("select public.finish_workspace_autopilot_generation($1,$2,null) as finished",
+    [autoItem.id, generated.post.id])).rows[0].finished, true);
+  assert.equal((await service("select status from public.workspace_autopilot_items where id=$1", [autoItem.id])).rows[0].status, "approved");
+
+  console.log("PASS workspace provisioning, scoped posts, provider settings, publication reservations, generation quotas, and Autopilot claims and approval");
 } finally {
   await db.close();
 }

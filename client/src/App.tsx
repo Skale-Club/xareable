@@ -31,6 +31,7 @@ const OnboardingPage = lazy(() => import("@/pages/onboarding"));
 const PostsPage = lazy(() => import("@/pages/posts"));
 const TrashPage = lazy(() => import("@/pages/trash"));
 const AutopilotPage = lazy(() => import("@/pages/autopilot"));
+const WorkspaceAutopilotPage = lazy(() => import("@/pages/workspace-autopilot"));
 const AdminPage = lazy(() => import("@/pages/admin"));
 const CreditsPage = lazy(() => import("@/pages/credits"));
 const AffiliateDashboardPage = lazy(() => import("@/pages/affiliate-dashboard"));
@@ -372,17 +373,7 @@ function AppContent() {
                 {company && location === "/settings" ? (
                   <WorkspaceSettingsPage key={company.id} workspace={company} />
                 ) : company && location === "/autopilot" ? (
-                  <div className="flex-1 overflow-auto" data-testid="workspace-autopilot-page">
-                    <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
-                      <header>
-                        <p className="text-sm text-muted-foreground">{company.name}</p>
-                        <h1 className="text-2xl font-bold tracking-tight">{t("Autopilot")}</h1>
-                      </header>
-                      <p className="rounded-lg border bg-card p-6 text-sm text-muted-foreground">
-                        {t("Autopilot is unavailable for this workspace.")}
-                      </p>
-                    </div>
-                  </div>
+                  <WorkspaceAutopilotPage key={company.id} workspace={company} />
                 ) : company ? (
                   <WorkspacePostsPage key={`${company.id}:${location}`} workspace={company} trash={location === "/trash"} />
                 ) : location === "/workspaces" ? (

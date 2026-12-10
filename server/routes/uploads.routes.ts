@@ -64,6 +64,7 @@ const EXT_BY_MIME: Record<string, string> = {
 const uploadKindSchema = z.enum([
     "brand-logo",
     "workspace-logo",
+    "workspace-post-image",
     "brand-reference",
     "scenery-preview",
     "style-board",
@@ -152,6 +153,13 @@ function resolveKey(
                 cacheControl: IMMUTABLE_CACHE_CONTROL,
             };
 
+        case "workspace-post-image":
+            if (!workspaceId) return "workspaceId is required for company post images";
+            return {
+                key: `workspaces/${workspaceId}/posts/${randomUUID()}.${ext}`,
+                cacheControl: IMMUTABLE_CACHE_CONTROL,
+            };
+
         case "scenery-preview":
             if (!sceneryId) return "sceneryId is required for scenery-preview uploads";
             // sceneryId is UUID-validated by the schema, so it cannot escape the prefix.
@@ -177,10 +185,11 @@ function resolveKey(
  * they are admin-only. Brand assets belong to the caller and are not.
  */
 async function kindAllowedFor(kind: UploadKind, auth: Extract<Awaited<ReturnType<typeof authenticateUser>>, { success: true }>, workspaceId?: string): Promise<boolean> {
-    if (kind === "workspace-logo") {
+    if (kind === "workspace-logo" || kind === "workspace-post-image") {
         if (!workspaceId) return false;
         const { data, error } = await auth.supabase.rpc("workspace_post_role", { target_workspace_id: workspaceId });
-        return !error && isWorkspaceRole(data) && roleCan(data, "edit_settings");
+        const capability = kind === "workspace-logo" ? "edit_settings" : "create_content";
+        return !error && isWorkspaceRole(data) && roleCan(data, capability);
     }
     return (kind !== "scenery-preview" && kind !== "style-board") || Boolean(auth.profile.is_admin);
 }

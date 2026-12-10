@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ImageIcon, Plus } from "lucide-react";
+import { ImageIcon, Plus, Sparkles } from "lucide-react";
+import { useWorkspaceGeneration, WorkspaceGenerateDialog } from "@/components/workspace-generation";
 import WorkspacePublishDialog from "@/components/workspace-publish-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -13,6 +14,7 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { useAuth } from "@/lib/auth";
 import { usePostCreator } from "@/lib/post-creator";
 import { queryClient } from "@/lib/queryClient";
+import { uploadViaPresign } from "@/lib/upload";
 import { workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { roleCan } from "@shared/workspace-permissions";
 import {
@@ -39,12 +41,15 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   const [editor, setEditor] = useState<DraftEditor | null>(null);
   const [preview, setPreview] = useState<WorkspacePost | null>(null);
   const [publishPost, setPublishPost] = useState<WorkspacePost | null>(null);
+  const [generating, setGenerating] = useState(false);
   const [formError, setFormError] = useState("");
   const canWrite = roleCan(workspace.role, "create_content");
   const canPublish = roleCan(workspace.role, "publish");
   const accessToken = session?.access_token ?? "";
   const url = `/api/workspaces/${workspace.id}/posts`;
   const queryKey = [url, user?.id] as const;
+  const generation = useWorkspaceGeneration(workspace.id, accessToken, user?.id ?? "");
+  const sources = generation.data?.sources ?? [];
 
   const posts = useQuery({
     queryKey: [...queryKey, trash, page],
@@ -72,6 +77,15 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
       void queryClient.invalidateQueries({ queryKey });
       setEditor(null);
       toast({ title: t("Draft saved.") });
+    },
+    onError: (error: Error) => setFormError(error.message),
+  });
+  const upload = useMutation({
+    mutationFn: ({ file }: { editorId: string; file: File }) =>
+      uploadViaPresign({ kind: "workspace-post-image", workspaceId: workspace.id, file }),
+    onSuccess: (imageUrl, { editorId }) => {
+      setEditor(current => current?.id === editorId ? { ...current, imageUrl } : current);
+      setFormError("");
     },
     onError: (error: Error) => setFormError(error.message),
   });
@@ -114,13 +128,14 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
 
   useEffect(() => {
     if (!draftRequested || trash || !canWrite) return;
-    openDraft();
+    if (sources.length) setGenerating(true);
+    else openDraft();
     closeCreator();
-  }, [draftRequested, trash, canWrite, openDraft, closeCreator]);
+  }, [draftRequested, trash, canWrite, sources.length, openDraft, closeCreator]);
 
   function submitDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editor || !canWrite || save.isPending) return;
+    if (!editor || !canWrite || save.isPending || upload.isPending) return;
     if (!workspacePostDraftSchema.safeParse({
       caption: editor.caption, image_url: editor.imageUrl.trim() || null,
     }).success) {
@@ -142,10 +157,16 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
             <h1 className="text-2xl font-bold tracking-tight">{t(trash ? "Trash" : "Posts")}</h1>
           </div>
           {canWrite && !trash && (
-            <Button onClick={() => openDraft()} className="gap-2" data-testid="workspace-new-draft">
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              {t("New draft")}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {sources.length > 0 && (
+                <Button onClick={() => setGenerating(true)} className="gap-2">
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />{t("Generate post")}
+                </Button>
+              )}
+              <Button onClick={() => openDraft()} variant={sources.length ? "outline" : "default"} className="gap-2" data-testid="workspace-new-draft">
+                <Plus className="h-4 w-4" aria-hidden="true" />{t("New draft")}
+              </Button>
+            </div>
           )}
         </header>
 
@@ -209,6 +230,21 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
         )}
       </div>
 
+      {generating && sources.length > 0 && (
+        <WorkspaceGenerateDialog workspaceId={workspace.id} workspaceName={workspace.name} token={accessToken}
+          sources={sources} hasLogo={Boolean(workspace.logo_url)}
+          onClose={() => {
+            setGenerating(false);
+            void queryClient.invalidateQueries({ queryKey });
+          }}
+          onGenerated={() => {
+            setGenerating(false);
+            setPage(1);
+            void queryClient.invalidateQueries({ queryKey });
+            toast({ title: t("Draft saved.") });
+          }} />
+      )}
+
       {publishPost && (
         <WorkspacePublishDialog workspaceName={workspace.name} postId={publishPost.id} baseUrl={url} token={accessToken}
           onClose={() => {
@@ -222,7 +258,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
           }} />
       )}
 
-      <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open && !save.isPending) setEditor(null); }}>
+      <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open && !save.isPending && !upload.isPending) setEditor(null); }}>
         {editor && (
           <DialogContent>
             <DialogHeader>
@@ -236,14 +272,24 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                   disabled={save.isPending} onChange={(event) => setEditor({ ...editor, caption: event.target.value })} />
               </div>
               <div className="space-y-2">
+                <Label htmlFor="workspace-post-image-file">{t("Upload image")}</Label>
+                <Input id="workspace-post-image-file" type="file" accept="image/png,image/jpeg,image/webp"
+                  disabled={save.isPending || upload.isPending} onChange={event => {
+                    const [file] = event.target.files ?? [];
+                    event.target.value = "";
+                    if (file) upload.mutate({ file, editorId: editor.id });
+                  }} />
+                {upload.isPending && <p role="status" className="text-sm text-muted-foreground">{t("Uploading image…")}</p>}
+              </div>
+              <div className="space-y-2">
                 <Label htmlFor="workspace-post-image">{t("Image URL (optional)")}</Label>
                 <Input id="workspace-post-image" type="url" maxLength={2048} value={editor.imageUrl}
-                  disabled={save.isPending} onChange={(event) => setEditor({ ...editor, imageUrl: event.target.value })} />
+                  disabled={save.isPending || upload.isPending} onChange={(event) => setEditor({ ...editor, imageUrl: event.target.value })} />
               </div>
               {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
               <DialogFooter>
-                <Button variant="outline" type="button" disabled={save.isPending} onClick={() => setEditor(null)}>{t("Cancel")}</Button>
-                <Button type="submit" disabled={!canWrite || !editor.caption.trim() || save.isPending}>{t("Save draft")}</Button>
+                <Button variant="outline" type="button" disabled={save.isPending || upload.isPending} onClick={() => setEditor(null)}>{t("Cancel")}</Button>
+                <Button type="submit" disabled={!canWrite || !editor.caption.trim() || save.isPending || upload.isPending}>{t("Save draft")}</Button>
               </DialogFooter>
             </form>
           </DialogContent>

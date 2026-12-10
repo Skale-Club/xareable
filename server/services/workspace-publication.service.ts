@@ -28,6 +28,7 @@ export class WorkspacePublicationError extends Error {
 
 export async function submitWorkspacePublication(input: {
   workspaceId: string; actorId: string; postId: string; accountIds: string[];
+  schedule?: { itemId: string; profileId: string };
 }): Promise<WorkspacePublicationStatus> {
   const { workspaceId, actorId, postId, accountIds } = input;
   const db = createAdminSupabase();
@@ -38,6 +39,9 @@ export async function submitWorkspacePublication(input: {
 
   const connection = await getWorkspaceZernioConnection(workspaceId);
   if (!connection) throw new WorkspacePublicationError(409, "Configure Zernio for this workspace first.");
+  if (input.schedule && connection.profileId !== input.schedule.profileId) {
+    throw new WorkspacePublicationError(409, "The Zernio profile changed. Reconfigure this track.");
+  }
   const accounts = await listWorkspacePublishingAccounts(connection);
   const platforms = accounts.filter(account => accountIds.includes(account.id))
     .map(({ platform, id }) => ({ platform, accountId: id }));
@@ -45,9 +49,12 @@ export async function submitWorkspacePublication(input: {
     throw new WorkspacePublicationError(400, "Select active accounts from this workspace.");
   }
 
-  const { data, error } = await db.rpc("reserve_workspace_publication", {
+  const parameters = {
     p_workspace_id: workspaceId, p_actor_id: actorId, p_post_id: postId, p_profile_id: connection.profileId,
-  });
+  };
+  const { data, error } = input.schedule
+    ? await db.rpc("reserve_workspace_autopilot_publication", { ...parameters, p_item_id: input.schedule.itemId })
+    : await db.rpc("reserve_workspace_publication", parameters);
   if (error) throw new WorkspacePublicationError(503, "Could not reserve this publication.");
   if (!data) throw new WorkspacePublicationError(409, "This draft or Zernio connection is no longer available.");
   const reservation = reservationSchema.parse(data);
