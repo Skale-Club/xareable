@@ -11,6 +11,8 @@ const authenticate: RequestHandler = (req, res, next) => requireAuth(req as Auth
 const path = "/api/workspaces/:id/posts";
 const uuid = z.string().uuid();
 const pageSchema = z.coerce.number().int().min(1).max(1000000).default(1);
+const viewSchema = z.enum(["active", "trash"]).default("active");
+const trashSchema = z.object({ trashed: z.boolean() }).strict();
 const columns = "id, caption, image_url, created_at";
 const notFound = { message: "Company workspace not found or access denied." };
 const unavailable = { message: "Company posts are temporarily unavailable." };
@@ -42,16 +44,25 @@ const authorize: RequestHandler = async (req, res, next) => {
 router.get(path, authenticate, authorize, async (req, res) => {
   const page = pageSchema.safeParse(req.query.page);
   if (!page.success) return res.status(400).json({ message: "Invalid company posts page." });
+  const view = viewSchema.safeParse(req.query.view);
+  if (!view.success) return res.status(400).json({ message: "Invalid company posts view." });
   const { supabase } = req as AuthenticatedRequest;
   const from = (page.data - 1) * WORKSPACE_POST_PAGE_SIZE;
-  const { data, count, error } = await supabase.from("workspace_posts")
-    .select(columns, { count: "exact" })
-    .eq("workspace_id", req.params.id)
-    .order("created_at", { ascending: false })
+  const query = supabase.from("workspace_posts")
+    .select(`${columns}, workspace_post_publications(status)`, { count: "exact" })
+    .eq("workspace_id", req.params.id);
+  const visible = view.data === "trash"
+    ? query.not("trashed_at", "is", null).order("trashed_at", { ascending: false })
+    : query.is("trashed_at", null).order("created_at", { ascending: false });
+  const { data, count, error } = await visible
     .order("id", { ascending: false })
     .range(from, from + WORKSPACE_POST_PAGE_SIZE - 1);
   if (error) return res.status(503).json(unavailable);
-  return res.json({ posts: data, totalCount: count ?? 0 });
+  const posts = (data ?? []).map(({ workspace_post_publications: publication, ...post }) => ({
+    ...post,
+    publication_status: (Array.isArray(publication) ? publication[0] : publication)?.status ?? null,
+  }));
+  return res.json({ posts, totalCount: count ?? 0 });
 });
 
 router.post(path, authenticate, authorize, async (req, res) => {
@@ -82,11 +93,29 @@ router.put(path + "/:postId", authenticate, authorize, async (req, res) => {
   const { supabase } = req as AuthenticatedRequest;
   const { data, error } = await supabase.from("workspace_posts")
     .update(parsed.data).eq("workspace_id", req.params.id).eq("id", postId.data)
+    .is("trashed_at", null)
     .select(columns).maybeSingle();
   if (error?.code === "42501") return res.status(403).json(notFound);
+  if (error?.code === "23514") return res.status(409).json({ message: error.message });
   if (error) return res.status(503).json(unavailable);
   if (!data) return res.status(404).json({ message: "Company post not found." });
   return res.json(data);
+});
+
+router.patch(path + "/:postId/trash", authenticate, authorize, async (req, res) => {
+  const postId = uuid.safeParse(req.params.postId);
+  if (!postId.success) return res.status(404).json({ message: "Company post not found." });
+  const parsed = trashSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: "Invalid trash action." });
+  const { supabase } = req as AuthenticatedRequest;
+  const { data, error } = await supabase.rpc("set_workspace_post_trashed", {
+    target_workspace_id: req.params.id,
+    target_post_id: postId.data,
+    to_trash: parsed.data.trashed,
+  });
+  if (error) return res.status(503).json(unavailable);
+  if (data !== true) return res.status(404).json({ message: "Company post not found." });
+  return res.status(204).end();
 });
 
 export default router;

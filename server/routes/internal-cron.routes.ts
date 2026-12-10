@@ -41,7 +41,7 @@ import {
 } from "../services/cleanup-cron.service.js";
 import { runOverageBillingBatch } from "../stripe.js";
 import { runPublicationStatusSweep } from "../services/social-publish.service.js";
-import { runAutoPostSweep } from "../services/autopost.service.js";
+import { runAutopilotSweep } from "../services/workspace-autopilot.service.js";
 import { runAndRecord } from "../services/cron-runs.service.js";
 
 const router = Router();
@@ -170,7 +170,7 @@ router.post(
     async (_req, res: Response) => {
         const start = Date.now();
         try {
-            const result = await runAndRecord("autopost_sweep", "http", () => runAutoPostSweep());
+            const result = await runAndRecord("autopost_sweep", "http", runAutopilotSweep);
             const duration_ms = Date.now() - start;
             console.log(
                 `[Cron][http] autopost sweep ok materialized=${result.materialized} generated=${result.generated} published=${result.published} failed=${result.failed} duration_ms=${duration_ms}`,

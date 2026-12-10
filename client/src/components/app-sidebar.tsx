@@ -1,10 +1,11 @@
-import { useLocation, Link } from "wouter";
+import { useLocation, useSearch, Link } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { useAdminMode } from "@/lib/admin-mode";
 import { usePostCreator } from "@/lib/post-creator";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useAppName } from "@/lib/app-settings";
 import { useWorkspace } from "@/lib/workspace";
+import { useWorkspaceGeneration } from "@/components/workspace-generation";
 import {
   Sidebar,
   SidebarContent,
@@ -16,6 +17,7 @@ import {
   SidebarMenuItem,
   SidebarFooter,
   SidebarHeader,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,17 +31,22 @@ import {
 import { PlusCircle, Image, Settings, LogOut, Sparkles, Users, Home, CreditCard, Star, Banknote, Link2, LayoutDashboard, Trash2, ThumbsUp, Bot, Building2, ChevronsUpDown, Check, Shield } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { DEFAULT_STYLE_CATALOG, type StyleCatalog } from "@shared/schema";
+import { roleCan } from "@shared/workspace-permissions";
 
-const postsNavItem = { title: "Posts", url: "/dashboard", icon: Image };
 const workspaceSetupNavItem = { title: "Workspaces", url: "/workspaces", icon: Building2 };
 const companyDirectoryNavItem = { title: "Workspaces", url: "/admin/workspaces", icon: Building2, page: "workspaces" };
-const userNavItems: Array<typeof postsNavItem & { requiresAffiliate?: boolean }> = [
-  postsNavItem,
+const workspaceContentNavItems = [
+  { title: "Posts", url: "/dashboard", icon: Image },
   { title: "Autopilot", url: "/autopilot", icon: Bot },
   { title: "Trash", url: "/trash", icon: Trash2 },
+];
+const settingsNavItem = { title: "Settings", url: "/settings", icon: Settings };
+const socialNavItem = { title: "Integrations", url: "/settings?tab=social", icon: Link2 };
+const userNavItems: Array<typeof settingsNavItem & { requiresAffiliate?: boolean }> = [
+  ...workspaceContentNavItems,
   { title: "Billing", url: "/billing", icon: CreditCard },
   { title: "Affiliate", url: "/affiliate", icon: Star, requiresAffiliate: true },
-  { title: "Settings", url: "/settings", icon: Settings },
+  settingsNavItem,
 ];
 
 const adminNavItems = [
@@ -55,19 +62,26 @@ const adminNavItems = [
   { title: "Integrations", url: "/admin/integrations", icon: Link2, page: "integrations" },
 ];
 
-function NewPostButton() {
+function NewPostButton({ company = false, draftOnly = false, onNavigate }: {
+  company?: boolean; draftOnly?: boolean; onNavigate: () => void;
+}) {
   const { openCreator, isOpen } = usePostCreator();
+  const [, navigate] = useLocation();
   const { t } = useTranslation();
   return (
     <SidebarMenuItem>
       <SidebarMenuButton
         isActive={isOpen}
-        onClick={() => openCreator()}
-        data-testid="nav-new-post"
+        onClick={() => {
+          onNavigate();
+          if (company) navigate("/dashboard");
+          openCreator();
+        }}
+        data-testid={company ? "nav-new-draft" : "nav-new-post"}
         className="text-white hover:text-white border-0 [background:linear-gradient(45deg,#8b5cf6,#f472b6,#fb923c)] hover:[background:linear-gradient(45deg,#9d7af7,#f589c3,#fca355)] transition-all"
       >
         <PlusCircle />
-        <span>{t("New Post")}</span>
+        <span>{t(draftOnly ? "New draft" : "New Post")}</span>
       </SidebarMenuButton>
     </SidebarMenuItem>
   );
@@ -75,10 +89,13 @@ function NewPostButton() {
 
 export function AppSidebar() {
   const [location, setLocation] = useLocation();
+  const search = useSearch();
+  const { isMobile, setOpenMobile } = useSidebar();
   const appName = useAppName();
-  const { user, profile, brand: personalBrand, signOut } = useAuth();
+  const { user, session, profile, brand: personalBrand, signOut } = useAuth();
   const { activeWorkspace, workspaces, schemaReady, isPlatformAdmin, selectWorkspace } = useWorkspace();
   const company = activeWorkspace?.kind === "company" ? activeWorkspace : null;
+  const companyGeneration = useWorkspaceGeneration(company?.id ?? "", session?.access_token ?? "", user?.id ?? "");
   const { isAdminMode, setAdminMode } = useAdminMode();
   const brand = company || isAdminMode ? null : personalBrand;
   const { t } = useTranslation();
@@ -90,12 +107,16 @@ export function AppSidebar() {
   const isAdmin = profile?.is_admin;
   const isAffiliate = profile?.is_affiliate;
   const showSwitcher = Boolean(isAdmin || isPlatformAdmin) || workspaces.some((workspace) => workspace.kind === "company");
+  const closeMobileMenu = () => {
+    if (isMobile) setOpenMobile(false);
+  };
   const switchToWorkspace = (workspaceId: string | null) => {
     if (!selectWorkspace(workspaceId)) return;
+    closeMobileMenu();
     setAdminMode(false);
     setLocation("/dashboard");
   };
-  const visibleUserNavItems = company ? [postsNavItem, { title: "Settings", url: "/settings", icon: Settings }]
+  const visibleUserNavItems = company ? [...workspaceContentNavItems, settingsNavItem, socialNavItem]
     : !brand ? [workspaceSetupNavItem]
     : userNavItems.filter(
         (item) => (!item.requiresAffiliate || isAffiliate) && !(item.title === "Billing" && (isAdmin || isAffiliate))
@@ -117,12 +138,15 @@ export function AppSidebar() {
       );
 
   const workspaceName = company?.name || brand?.company_name || activeWorkspace?.name;
+  const logoUrl = isAdminMode ? null : company?.logo_url ?? brand?.logo_url;
+  const socialActive = Boolean(company && location === "/settings" && new URLSearchParams(search).get("tab") === "social");
   const sidebarIdentity = (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
-      {brand?.logo_url ? (
+      {logoUrl ? (
         <img
-          src={brand.logo_url}
-          alt={brand.company_name}
+          src={logoUrl}
+          alt={workspaceName ?? appName}
+          referrerPolicy="no-referrer"
           className="max-w-16 max-h-10 h-10 rounded-lg object-contain flex-shrink-0"
           data-testid="sidebar-brand-logo"
         />
@@ -191,6 +215,7 @@ export function AppSidebar() {
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onSelect={() => {
+                    closeMobileMenu();
                     setAdminMode(true);
                     setLocation("/admin/workspaces");
                   }} data-testid="switch-all-workspaces">
@@ -204,6 +229,7 @@ export function AppSidebar() {
                   <DropdownMenuLabel>{t("Mode")}</DropdownMenuLabel>
                   <DropdownMenuItem
                     onClick={() => {
+                      closeMobileMenu();
                       setAdminMode(false);
                       setLocation("/dashboard");
                     }}
@@ -214,6 +240,7 @@ export function AppSidebar() {
                   </DropdownMenuItem>
                   <DropdownMenuItem
                     onClick={() => {
+                      closeMobileMenu();
                       setAdminMode(true);
                       setLocation("/admin/dashboard");
                     }}
@@ -228,7 +255,7 @@ export function AppSidebar() {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Link href="/dashboard" className="min-w-0" data-testid="link-home">
+          <Link href="/dashboard" onClick={closeMobileMenu} className="min-w-0" data-testid="link-home">
             {sidebarIdentity}
           </Link>
         )}
@@ -242,11 +269,14 @@ export function AppSidebar() {
               <SidebarGroupLabel>{t("Navigation")}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
-                  {!company && brand && <NewPostButton />}
+                  {!company && brand && <NewPostButton onNavigate={closeMobileMenu} />}
+                  {company && roleCan(company.role, "create_content") && (
+                    <NewPostButton company draftOnly={!companyGeneration.data?.sources.length} onNavigate={closeMobileMenu} />
+                  )}
                   {visibleUserNavItems.map((item) => (
                     <SidebarMenuItem key={item.title}>
-                      <SidebarMenuButton asChild isActive={location === item.url}>
-                        <Link href={item.url} data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, "-")}`}>
+                      <SidebarMenuButton asChild isActive={socialActive ? item === socialNavItem : location === item.url}>
+                        <Link href={item.url} onClick={closeMobileMenu} data-testid={`nav-${item.title.toLowerCase().replace(/\s/g, "-")}`}>
                           <item.icon />
                           <span>{t(item.title)}</span>
                         </Link>
@@ -329,6 +359,7 @@ export function AppSidebar() {
                     >
                       <Link
                         href={item.url}
+                        onClick={closeMobileMenu}
                         data-testid={`nav-admin-${item.title.toLowerCase().replace(/\s/g, "-")}`}
                       >
                         <item.icon />

@@ -2,7 +2,21 @@
 
 One Xareable login can belong to multiple companies. The company picker lists the signed-in user's memberships and remembers its selection for that user. An approved platform administrator can create a company and assign ownership to an existing, email-confirmed account. Creation and ownership are atomic. Entering the platform directory does not create a membership.
 
-Selecting a workspace opens its posts. The existing personal workspace retains its original content and settings. A company has its own draft posts and general and brand settings. Members can view its drafts, and owners, managers, and creators can create and edit them. Company settings are editable by owners and managers. Company AI generation and social publishing require separate integrations.
+Selecting a workspace opens its posts. A company has its own draft gallery, brand settings, generation sources, Zernio profile, and Autopilot tracks. Members can view its posts. Owners, managers, and creators can create drafts and publish. Owners and managers edit settings and schedules.
+
+The company sidebar offers a post creation action, Posts, Autopilot, Trash, Settings, and Integrations. The post creation action opens generation when a source is available. Members with draft editing permission can move drafts to Trash and restore them. The mobile sidebar closes on navigation. If the selected workspace cannot be loaded, the page offers a retry or an explicit return to the personal workspace.
+
+Company Settings has Info, Colors, Logo, Style, and Social tabs. The Integrations shortcut opens Social directly. An owner or manager enters a Zernio API key, selects a profile, and can view its social accounts or open the Instagram and Facebook connection flows. The app stores the key encrypted for the company and rejects a profile assigned to a different workspace. Saving the key does not publish posts or start Autopilot.
+
+## Company content workflow
+
+A platform administrator can allow a company-owned OpenRouter key and set a monthly limit for the platform key in Settings → Generation. Zero disables platform generation. The limit counts reserved requests, including failures that may have consumed provider usage. Workspace managers save or remove their own key. Generation uses the selected source and the company's language, style, colors and optional logo to save an image and caption as a draft.
+
+Members with publishing access choose one or more connected Instagram or Facebook accounts on an image draft. The server verifies the accounts against the company's Zernio profile, reserves a submission, and shows a confirmation status. An ambiguous transport failure requires checking the receipt in Zernio before making a new draft for the same publication.
+
+Autopilot supports multiple tracks with daily or weekly local times and an approval setting. Approval tracks generate up to 12 hours ahead. Automatic tracks generate at the slot. The sweep verifies the workspace manager, the active track revision and its Zernio profile before handing a post to Zernio. It marks stale slots without publishing them late. Tracking and review never use the personal workspace.
+
+The current company candidate covers single-image posts. The personal creator's carousel, video, advanced edits and billing have separate account-level data and are outside this candidate. The hosted ChatGPT plan authorization flow does not provide the image generation tool.
 
 ## Create or verify SimulaGol
 
@@ -10,7 +24,7 @@ Use **Add or manage companies** in the workspace selector to open the platform a
 
 ## Validate the migration
 
-Run `npm test` and `npm run check -- --incremental false`. Point `XAREABLE_PGLITE_MODULE` at an installed copy of `@electric-sql/pglite`, then run `node scripts/test-workspace-provisioning.mjs`. It verifies ownership, provisioning retries and conflicts, settings isolation, last-owner protection, and company post visibility and write permissions.
+Run `npm test` and `npm run check -- --incremental false`. CI runs both, including tests for direct navigation, active and trashed posts, forbidden cross-workspace access, and view-only permissions. Point `XAREABLE_PGLITE_MODULE` at an installed copy of `@electric-sql/pglite`, then run `node scripts/test-workspace-provisioning.mjs`. It verifies ownership, provisioning retries and conflicts, settings isolation, last-owner protection, and company post visibility and write permissions.
 
 Apply the four migrations in this order in one transaction and record their versions in the migration ledger. The early historical migrations previously existed only in an unreleased branch. Applying them together with the provisioning hardening avoids exposing the intermediate policy state.
 
@@ -21,6 +35,12 @@ Apply the four migrations in this order in one transaction and record their vers
 
 After the four foundation migrations are recorded, apply `20261209005000_workspace_posts.sql` with the standard migration operator. This creates an empty table protected by workspace membership, without moving or copying any personal posts or activating the SimulaGol editorial queue.
 
-The offline browser smoke test is available after building. Set `XAREABLE_PLAYWRIGHT_MODULE` to an installed Playwright package and run `node scripts/test-workspace-browser.mjs`. Set `XAREABLE_CHROME_PATH` if using a local Chrome executable. It verifies the admin directory, workspace landing pages, isolated posts and settings, draft creation and editing, and legacy route handling. All backend requests are simulated.
+Apply `20261209006000_workspace_post_trash.sql` before deploying the company sidebar. It adds reversible trash to company drafts. Existing company drafts remain visible in Posts.
+
+Apply `20261209007000_workspace_zernio_settings.sql` and `20261209008000_workspace_logos.sql` before publishing the company settings changes. The Zernio connection requires the deployment's existing `CREDENTIALS_ENCRYPTION_KEY` and an `APP_URL` for the OAuth return. The deployment does not seed any social credentials.
+
+Apply `20261209009000_workspace_publications.sql`, `20261209010000_workspace_generation.sql`, and `20261209011000_workspace_autopilot.sql` before deploying the company content workflow. New companies default to generation disabled. A platform administrator must configure the appropriate access. The existing Autopilot trigger runs the company sweep and records company counters alongside the personal results.
+
+The offline browser smoke test is available after building. Set `XAREABLE_PLAYWRIGHT_MODULE` to an installed Playwright package and run `node scripts/test-workspace-browser.mjs`. Set `XAREABLE_CHROME_PATH` if using a local Chrome executable. It verifies the admin directory, workspace switching, settings, drafts, generation, Zernio publication status, Autopilot review, and mobile navigation. The service responses in this test are simulated. The Express and PGlite checks exercise the authorization boundaries, provider request payloads, and atomic reservations separately.
 
 For the initial rollout, verify the production project and take a backup before the transaction. Review the ledger and the scenario in an isolated database. The operator script scripts/apply-workspace-foundation.cjs supports a read-only --check and an explicit --apply. It uses the deployed DATABASE_URL and SUPABASE_URL, validates XAREABLE_EXPECTED_SUPABASE_PROJECT, and requires WORKSPACE_OWNER_EMAIL. Apply additionally takes WORKSPACE_ACTOR_EMAIL, WORKSPACE_NAME, WORKSPACE_SLUG, WORKSPACE_LANGUAGE, and WORKSPACE_TIMEZONE. Supply them in the process environment and keep deployment credentials out of command output. The apply transaction verifies both the company ownership and the existing personal workspace before committing. If application rollback is required, use the previous release and retain the additive tables and company data for recovery.

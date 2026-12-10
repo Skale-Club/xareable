@@ -27,6 +27,7 @@ import { Router, Request, Response } from "express";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { authenticateUser, AuthenticatedRequest } from "../middleware/auth.middleware.js";
+import { isWorkspaceRole, roleCan } from "../../shared/workspace-permissions.js";
 import { validateBase64Upload } from "../lib/upload-validation.js";
 import {
     presignPut,
@@ -62,6 +63,8 @@ const EXT_BY_MIME: Record<string, string> = {
 
 const uploadKindSchema = z.enum([
     "brand-logo",
+    "workspace-logo",
+    "workspace-post-image",
     "brand-reference",
     "scenery-preview",
     "style-board",
@@ -85,6 +88,7 @@ const signRequestSchema = z.object({
     contentLength: z.number().int().positive().max(MAX_UPLOAD_BYTES),
     /** Required for `scenery-preview` — the scenery the image belongs to. */
     sceneryId: z.string().uuid().optional(),
+    workspaceId: z.string().uuid().optional(),
     /** Required for `style-board` — which catalog the board hangs off. */
     scope: slugSchema.optional(),
     /** Required for `style-board` — the style/mood the board belongs to. */
@@ -97,6 +101,7 @@ const directRequestSchema = z.object({
     /** Base64-encoded file bytes (no data: prefix). */
     data: z.string().min(1),
     sceneryId: z.string().uuid().optional(),
+    workspaceId: z.string().uuid().optional(),
     scope: slugSchema.optional(),
     styleId: slugSchema.optional(),
 });
@@ -104,6 +109,7 @@ const directRequestSchema = z.object({
 /** The per-kind extras that shape an object key. */
 interface KeyExtras {
     sceneryId?: string;
+    workspaceId?: string;
     scope?: string;
     styleId?: string;
 }
@@ -121,7 +127,7 @@ function resolveKey(
     kind: UploadKind,
     userId: string,
     ext: string,
-    { sceneryId, scope, styleId }: KeyExtras,
+    { sceneryId, scope, styleId, workspaceId }: KeyExtras,
 ): KeyPolicy | string {
     switch (kind) {
         case "brand-logo":
@@ -137,6 +143,20 @@ function resolveKey(
         case "brand-reference":
             return {
                 key: `${userId}/references/${randomUUID()}.${ext}`,
+                cacheControl: IMMUTABLE_CACHE_CONTROL,
+            };
+
+        case "workspace-logo":
+            if (!workspaceId) return "workspaceId is required for workspace logo uploads";
+            return {
+                key: `workspaces/${workspaceId}/logo/${randomUUID()}.${ext}`,
+                cacheControl: IMMUTABLE_CACHE_CONTROL,
+            };
+
+        case "workspace-post-image":
+            if (!workspaceId) return "workspaceId is required for company post images";
+            return {
+                key: `workspaces/${workspaceId}/posts/${randomUUID()}.${ext}`,
                 cacheControl: IMMUTABLE_CACHE_CONTROL,
             };
 
@@ -164,8 +184,14 @@ function resolveKey(
  * Scenery previews and style boards populate the shared admin catalogs, so
  * they are admin-only. Brand assets belong to the caller and are not.
  */
-function kindAllowedFor(kind: UploadKind, isAdmin: boolean): boolean {
-    return (kind !== "scenery-preview" && kind !== "style-board") || isAdmin;
+async function kindAllowedFor(kind: UploadKind, auth: Extract<Awaited<ReturnType<typeof authenticateUser>>, { success: true }>, workspaceId?: string): Promise<boolean> {
+    if (kind === "workspace-logo" || kind === "workspace-post-image") {
+        if (!workspaceId) return false;
+        const { data, error } = await auth.supabase.rpc("workspace_post_role", { target_workspace_id: workspaceId });
+        const capability = kind === "workspace-logo" ? "edit_settings" : "create_content";
+        return !error && isWorkspaceRole(data) && roleCan(data, capability);
+    }
+    return (kind !== "scenery-preview" && kind !== "style-board") || Boolean(auth.profile.is_admin);
 }
 
 /**
@@ -200,8 +226,8 @@ router.post("/api/uploads/sign", async (req: Request, res: Response): Promise<vo
 
     const { kind, contentType, contentLength, ...extras } = parsed.data;
 
-    if (!kindAllowedFor(kind, Boolean(authResult.profile.is_admin))) {
-        res.status(403).json({ message: "Admin access required" });
+    if (!(await kindAllowedFor(kind, authResult, extras.workspaceId))) {
+        res.status(403).json({ message: "Upload is not allowed." });
         return;
     }
 
@@ -261,8 +287,8 @@ router.post("/api/uploads/direct", async (req: Request, res: Response): Promise<
 
     const { kind, contentType, data, ...extras } = parsed.data;
 
-    if (!kindAllowedFor(kind, Boolean(authResult.profile.is_admin))) {
-        res.status(403).json({ message: "Admin access required" });
+    if (!(await kindAllowedFor(kind, authResult, extras.workspaceId))) {
+        res.status(403).json({ message: "Upload is not allowed." });
         return;
     }
 

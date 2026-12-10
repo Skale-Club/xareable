@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { platformWorkspacesQueryKey, useWorkspace, workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { WorkspaceMembersDialog } from "@/components/workspace-members-dialog";
+import { WorkspaceGenerationPolicyPanel } from "@/components/workspace-generation";
 import { ContentLanguageSelect } from "@/components/ui/ContentLanguageSelect";
 import type { SupportedLanguage } from "@shared/schema";
 import { canManageMembers } from "@shared/workspace-permissions";
@@ -32,6 +33,7 @@ export default function WorkspacesPage({ administration = false }: { administrat
   const [language, setLanguage] = useState<SupportedLanguage>(interfaceLanguage);
   const [timezone, setTimezone] = useState("");
   const [managing, setManaging] = useState<{ id: string; name: string } | null>(null);
+  const [generationPolicy, setGenerationPolicy] = useState<PlatformCompany | null>(null);
   const adminQueryKey = platformWorkspacesQueryKey(user?.id ?? "");
   const accessToken = session?.access_token ?? "";
   const { data: platform, error: platformError, isLoading: platformLoading } = useQuery({
@@ -185,6 +187,7 @@ export default function WorkspacesPage({ administration = false }: { administrat
                         {company.owners.length > 0 && ` · ${t("Owner")}: ${company.owners.join(", ")}`}
                       </p>
                     </div>
+                    <Button size="sm" variant="outline" onClick={() => setGenerationPolicy(company)}>{t("Generation")}</Button>
                     {memberships.get(company.id)?.role === "owner" && (
                       <Button size="sm" variant="outline" onClick={() => setManaging({ id: company.id, name: company.name })}>
                         {t("Manage people")}
@@ -214,6 +217,19 @@ export default function WorkspacesPage({ administration = false }: { administrat
         workspaceName={managing?.name ?? ""}
         onClose={() => setManaging(null)}
       />
+
+      <Dialog open={Boolean(generationPolicy && isPlatformAdmin)} onOpenChange={open => { if (!open) setGenerationPolicy(null); }}>
+        {generationPolicy && isPlatformAdmin && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{generationPolicy.name}</DialogTitle>
+              <DialogDescription>{t("Manage this company's generation sources.")}</DialogDescription>
+            </DialogHeader>
+            <WorkspaceGenerationPolicyPanel key={generationPolicy.id} workspaceId={generationPolicy.id}
+              token={accessToken} userId={user?.id ?? ""} />
+          </DialogContent>
+        )}
+      </Dialog>
 
       <Dialog open={createOpen && canCreateCompany} onOpenChange={setCreateOpen}>
         <DialogContent>

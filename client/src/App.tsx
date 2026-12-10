@@ -31,6 +31,7 @@ const OnboardingPage = lazy(() => import("@/pages/onboarding"));
 const PostsPage = lazy(() => import("@/pages/posts"));
 const TrashPage = lazy(() => import("@/pages/trash"));
 const AutopilotPage = lazy(() => import("@/pages/autopilot"));
+const WorkspaceAutopilotPage = lazy(() => import("@/pages/workspace-autopilot"));
 const AdminPage = lazy(() => import("@/pages/admin"));
 const CreditsPage = lazy(() => import("@/pages/credits"));
 const AffiliateDashboardPage = lazy(() => import("@/pages/affiliate-dashboard"));
@@ -110,6 +111,8 @@ function AdminBillingRedirect() {
 }
 
 function getPrivatePageTitle(pathname: string, appName: string) {
+  if (pathname === "/trash") return buildPageTitle("Trash", appName);
+  if (pathname === "/autopilot") return buildPageTitle("Autopilot", appName);
   if (pathname.startsWith("/settings") || pathname === "/workspace-settings") {
     return buildPageTitle("Settings", appName);
   }
@@ -322,7 +325,10 @@ function AppContent() {
     );
   }
 
-  if (company && !["/dashboard", "/settings", "/workspace-settings"].includes(location)) {
+  if (company && location === "/workspace-settings") {
+    return <Redirect to="/settings" replace />;
+  }
+  if (company && !["/dashboard", "/trash", "/autopilot", "/settings"].includes(location)) {
     return <Redirect to="/dashboard" replace />;
   }
   if (brand && location === "/workspaces") {
@@ -364,10 +370,12 @@ function AppContent() {
             </header>
             <main className="flex-1 overflow-hidden flex flex-col">
               <Suspense fallback={<ContentSuspenseFallback />}>
-                {company && (location === "/workspace-settings" || location === "/settings") ? (
+                {company && location === "/settings" ? (
                   <WorkspaceSettingsPage key={company.id} workspace={company} />
+                ) : company && location === "/autopilot" ? (
+                  <WorkspaceAutopilotPage key={company.id} workspace={company} />
                 ) : company ? (
-                  <WorkspacePostsPage key={company.id} workspace={company} />
+                  <WorkspacePostsPage key={`${company.id}:${location}`} workspace={company} trash={location === "/trash"} />
                 ) : location === "/workspaces" ? (
                   <WorkspacesPage />
                 ) : (
@@ -400,6 +408,7 @@ function AppContent() {
     </>
   );
 
+  if (company) return <PostCreatorProvider key={company.id}>{layout}</PostCreatorProvider>;
   if (workspaceOnly) return layout;
 
   return (

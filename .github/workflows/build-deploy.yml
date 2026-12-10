@@ -58,6 +58,9 @@ jobs:
       - name: Type-check
         run: npm run check
 
+      - name: Workspace regression tests
+        run: npm test
+
       # Phase 23 (TYPO-04): hard gate. Renders pt-BR/es accented text through the real
       # compositor and fails if any glyph comes out as a tofu box, if any layout
       # archetype fails to render, or if @napi-rs/canvas cannot load. Runs on every

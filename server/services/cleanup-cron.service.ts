@@ -47,7 +47,8 @@ import {
 import { captureException } from "../lib/observability.js";
 import { deleteAssetsByUrl } from "../lib/r2.js";
 import { runPublicationStatusSweep } from "./social-publish.service.js";
-import { runAutoPostSweep, SWEEP_CRON as AUTOPOST_SWEEP_CRON } from "./autopost.service.js";
+import { SWEEP_CRON as AUTOPOST_SWEEP_CRON } from "./autopost.service.js";
+import { runAutopilotSweep } from "./workspace-autopilot.service.js";
 import { runAndRecord, recordCronRun, purgeOldCronRuns } from "./cron-runs.service.js";
 
 /** Cap how many posts a single purge run may process to avoid unbounded batches. */
@@ -314,7 +315,7 @@ export async function startCronJobs(): Promise<void> {
   cron.schedule(AUTOPOST_SWEEP_CRON, async () => {
     console.log("[Cron] Autopost sweep starting");
     try {
-      const result = await runAndRecord("autopost_sweep", "node-cron", () => runAutoPostSweep());
+      const result = await runAndRecord("autopost_sweep", "node-cron", runAutopilotSweep);
       console.log(
         `[Cron] Autopost sweep: materialized=${result.materialized} generated=${result.generated} published=${result.published} failed=${result.failed}`,
       );
