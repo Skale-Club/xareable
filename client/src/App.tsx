@@ -36,6 +36,7 @@ const CreditsPage = lazy(() => import("@/pages/credits"));
 const AffiliateDashboardPage = lazy(() => import("@/pages/affiliate-dashboard"));
 const WorkspacesPage = lazy(() => import("@/pages/workspaces"));
 const WorkspaceSettingsPage = lazy(() => import("@/pages/workspace-settings"));
+const WorkspacePostsPage = lazy(() => import("@/pages/workspace-posts"));
 const PostCreatorDialog = lazy(() => import("@/components/post-creator-dialog").then((mod) => ({ default: mod.PostCreatorDialog })));
 const PostViewerDialog = lazy(() => import("@/components/post-viewer-dialog").then((mod) => ({ default: mod.PostViewerDialog })));
 const AuthDialog = lazy(() => import("@/components/auth-dialog").then((mod) => ({ default: mod.AuthDialog })));
@@ -133,12 +134,12 @@ function getPrivatePageTitle(pathname: string, appName: string) {
     return buildPageTitle("Onboarding", appName);
   }
 
-  return buildPageTitle("Dashboard", appName);
+  return buildPageTitle("Posts", appName);
 }
 
 function AppContent() {
   const { user, profile, brand, loading } = useAuth();
-  const { activeWorkspace, loading: workspaceLoading, loadFailed, reloadWorkspaces, selectWorkspace } = useWorkspace();
+  const { activeWorkspace, loading: workspaceLoading, loadFailed, reloadWorkspaces, selectWorkspace, isPlatformAdmin } = useWorkspace();
   const company = activeWorkspace?.kind === "company" ? activeWorkspace : null;
   const { isAdminMode, setAdminMode } = useAdminMode();
   const { settings } = useAppSettings();
@@ -150,22 +151,13 @@ function AppContent() {
     settings?.meta_description ||
     undefined;
   const isAdminRoute = location.startsWith("/admin");
+  const isCompanyDirectory = location === "/admin/workspaces";
+  const canViewAdminRoute = isAdminRoute && (isCompanyDirectory ? isPlatformAdmin : Boolean(profile?.is_admin));
   const workspaceOnly = Boolean(company) || (!brand && location === "/workspaces");
 
   useEffect(() => {
-    if (!profile?.is_admin) {
-      return;
-    }
-
-    if (isAdminRoute && !isAdminMode) {
-      setAdminMode(true);
-      return;
-    }
-
-    if (!isAdminRoute && isAdminMode) {
-      setAdminMode(false);
-    }
-  }, [isAdminMode, isAdminRoute, profile?.is_admin, setAdminMode]);
+    if (isAdminMode !== canViewAdminRoute) setAdminMode(canViewAdminRoute);
+  }, [isAdminMode, canViewAdminRoute, setAdminMode]);
 
   if (loading || workspaceLoading) {
     return (
@@ -210,7 +202,7 @@ function AppContent() {
     );
   }
 
-  if (!brand && !workspaceOnly) {
+  if (!brand && !workspaceOnly && !canViewAdminRoute) {
     // Redirect to /onboarding if not already there
     if (location !== "/onboarding") {
       return <Redirect to="/onboarding" />;
@@ -264,7 +256,7 @@ function AppContent() {
   };
 
   // If in admin mode and user is admin, show admin page
-  if (isAdminMode && profile.is_admin && isAdminRoute) {
+  if (canViewAdminRoute) {
     // Extract the tab from the URL
     const adminTabSegment = location.split("/")[2] || "dashboard";
     const adminTab =
@@ -304,7 +296,7 @@ function AppContent() {
                         size="sm"
                         onClick={() => {
                           setAdminMode(false);
-                          setLocation(company ? "/workspace-settings" : "/dashboard");
+                          setLocation("/dashboard");
                         }}
                         className="gap-2"
                         data-testid="btn-exit-admin"
@@ -316,7 +308,7 @@ function AppContent() {
                   </header>
                   <main className="flex-1 overflow-hidden flex flex-col">
                     <Suspense fallback={<ContentSuspenseFallback />}>
-                      <AdminPage initialTab={adminTab} />
+                      {isCompanyDirectory ? <WorkspacesPage administration /> : <AdminPage initialTab={adminTab} />}
                     </Suspense>
                   </main>
                 </div>
@@ -330,8 +322,11 @@ function AppContent() {
     );
   }
 
-  if (company && location !== "/workspaces" && location !== "/workspace-settings") {
-    return <Redirect to="/workspace-settings" replace />;
+  if (company && !["/dashboard", "/settings", "/workspace-settings"].includes(location)) {
+    return <Redirect to="/dashboard" replace />;
+  }
+  if (brand && location === "/workspaces") {
+    return <Redirect to="/dashboard" replace />;
   }
 
   const layout = (
@@ -369,8 +364,10 @@ function AppContent() {
             </header>
             <main className="flex-1 overflow-hidden flex flex-col">
               <Suspense fallback={<ContentSuspenseFallback />}>
-                {company && location === "/workspace-settings" ? (
+                {company && (location === "/workspace-settings" || location === "/settings") ? (
                   <WorkspaceSettingsPage key={company.id} workspace={company} />
+                ) : company ? (
+                  <WorkspacePostsPage key={company.id} workspace={company} />
                 ) : location === "/workspaces" ? (
                   <WorkspacesPage />
                 ) : (

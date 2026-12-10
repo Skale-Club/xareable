@@ -30,9 +30,11 @@ import { PlusCircle, Image, Settings, LogOut, Sparkles, Users, Home, CreditCard,
 import { useQuery } from "@tanstack/react-query";
 import { DEFAULT_STYLE_CATALOG, type StyleCatalog } from "@shared/schema";
 
-const userNavItems = [
-  { title: "Workspaces", url: "/workspaces", icon: Building2 },
-  { title: "Dashboard", url: "/dashboard", icon: Image },
+const postsNavItem = { title: "Posts", url: "/dashboard", icon: Image };
+const workspaceSetupNavItem = { title: "Workspaces", url: "/workspaces", icon: Building2 };
+const companyDirectoryNavItem = { title: "Workspaces", url: "/admin/workspaces", icon: Building2, page: "workspaces" };
+const userNavItems: Array<typeof postsNavItem & { requiresAffiliate?: boolean }> = [
+  postsNavItem,
   { title: "Autopilot", url: "/autopilot", icon: Bot },
   { title: "Trash", url: "/trash", icon: Trash2 },
   { title: "Billing", url: "/billing", icon: CreditCard },
@@ -75,11 +77,10 @@ export function AppSidebar() {
   const [location, setLocation] = useLocation();
   const appName = useAppName();
   const { user, profile, brand: personalBrand, signOut } = useAuth();
-  const { activeWorkspace, workspaces, schemaReady, canCreateCompany, isPlatformAdmin, selectWorkspace } = useWorkspace();
+  const { activeWorkspace, workspaces, schemaReady, isPlatformAdmin, selectWorkspace } = useWorkspace();
   const company = activeWorkspace?.kind === "company" ? activeWorkspace : null;
-  const brand = company ? null : personalBrand;
-  const home = company ? "/workspace-settings" : "/dashboard";
   const { isAdminMode, setAdminMode } = useAdminMode();
+  const brand = company || isAdminMode ? null : personalBrand;
   const { t } = useTranslation();
   const { data: styleCatalog } = useQuery<StyleCatalog>({
     queryKey: ["/api/style-catalog"],
@@ -91,18 +92,18 @@ export function AppSidebar() {
   const showSwitcher = Boolean(isAdmin || isPlatformAdmin) || workspaces.some((workspace) => workspace.kind === "company");
   const switchToWorkspace = (workspaceId: string | null) => {
     if (!selectWorkspace(workspaceId)) return;
-    const next = workspaces.find((workspace) => workspace.id === workspaceId);
     setAdminMode(false);
-    setLocation(next?.kind === "company" ? "/workspace-settings" : "/dashboard");
+    setLocation("/dashboard");
   };
-  const visibleUserNavItems = company || !brand
-    ? [
-        userNavItems[0],
-        ...(company ? [{ title: "Settings", url: "/workspace-settings", icon: Settings }] : []),
-      ]
+  const visibleUserNavItems = company ? [postsNavItem, { title: "Settings", url: "/settings", icon: Settings }]
+    : !brand ? [workspaceSetupNavItem]
     : userNavItems.filter(
         (item) => (!item.requiresAffiliate || isAffiliate) && !(item.title === "Billing" && (isAdmin || isAffiliate))
       );
+  const visibleAdminNavItems = [
+    ...(isAdmin ? adminNavItems : []),
+    ...(isPlatformAdmin ? [companyDirectoryNavItem] : []),
+  ];
   const styles = styleCatalog?.styles || DEFAULT_STYLE_CATALOG.styles;
   const brandStyle = styles.find((item) => item.id === brand?.mood);
   const adminPageSegment = location.startsWith("/admin") ? (location.split("/")[2] || "dashboard") : null;
@@ -179,23 +180,24 @@ export function AppSidebar() {
                       data-testid={`switch-workspace-${workspace.slug}`}
                     >
                       {workspace.kind === "personal" ? <Home className="mr-2 h-4 w-4" /> : <Building2 className="mr-2 h-4 w-4" />}
-                      <span className="min-w-0 flex-1 truncate">{workspace.kind === "personal" ? t("Personal workspace") : workspace.name}</span>
+                      <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
                       <span className="ml-2 text-xs capitalize text-muted-foreground">{t(workspace.role)}</span>
                       {activeWorkspace?.id === workspace.id && <Check className="ml-2 h-4 w-4" />}
                     </DropdownMenuItem>
                   ))}
                 </>
               )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => {
-                  setAdminMode(false);
-                  setLocation("/workspaces");
-                }}
-                data-testid="switch-all-workspaces"
-              >
-                {canCreateCompany ? t("Add or manage companies") : t("All workspaces")}
-              </DropdownMenuItem>
+              {isPlatformAdmin && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => {
+                    setAdminMode(true);
+                    setLocation("/admin/workspaces");
+                  }} data-testid="switch-all-workspaces">
+                    {t("Add or manage companies")}
+                  </DropdownMenuItem>
+                </>
+              )}
               {isAdmin && (
                 <>
                   <DropdownMenuSeparator />
@@ -203,7 +205,7 @@ export function AppSidebar() {
                   <DropdownMenuItem
                     onClick={() => {
                       setAdminMode(false);
-                      setLocation(home);
+                      setLocation("/dashboard");
                     }}
                     data-testid="switch-mode-regular"
                   >
@@ -226,7 +228,7 @@ export function AppSidebar() {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Link href={isAdminMode ? "/admin/dashboard" : home} className="min-w-0" data-testid="link-home">
+          <Link href="/dashboard" className="min-w-0" data-testid="link-home">
             {sidebarIdentity}
           </Link>
         )}
@@ -319,7 +321,7 @@ export function AppSidebar() {
             <SidebarGroupLabel>{t("Admin Navigation")}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
-                {adminNavItems.map((item) => (
+                {visibleAdminNavItems.map((item) => (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
                       asChild

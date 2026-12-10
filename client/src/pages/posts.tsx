@@ -610,7 +610,7 @@ export default function PostsPage() {
       <div className="w-full mx-auto p-6">
         <div className="mb-6">
           <h1 className="text-2xl font-bold tracking-tight" data-testid="text-posts-title">
-            {t("Dashboard")}
+            {t("Posts")}
           </h1>
           <p className="text-muted-foreground mt-1">
             {t("Your generated social media posts live here. Start a new one from the first tile.")}

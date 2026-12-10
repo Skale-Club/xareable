@@ -34,6 +34,7 @@ import adminSocialRoutes from "./admin-social.routes.js";
 import autopostRoutes from "./autopost.routes.js";
 import workspacesRoutes from "./workspaces.routes.js";
 import workspaceSettingsRoutes from "./workspace-settings.routes.js";
+import workspacePostsRoutes from "./workspace-posts.routes.js";
 
 // New route modules
 import adminRoutes from "./admin.routes.js";
@@ -142,6 +143,7 @@ export function createApiRouter(): Router {
     router.use(autopostRoutes);
     router.use(workspacesRoutes);
     router.use(workspaceSettingsRoutes);
+    router.use(workspacePostsRoutes);
 
     // Brand references (Phase 18) + platform style reference boards (Phase 25)
     router.use(brandReferencesRoutes);

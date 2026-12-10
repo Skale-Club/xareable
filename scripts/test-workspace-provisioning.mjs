@@ -73,6 +73,7 @@ try {
     "20261117000000_workspace_platform_admin.sql",
     "20261209003000_workspace_provisioning.sql",
     "20261209004000_workspace_brand_settings.sql",
+    "20261209005000_workspace_posts.sql",
   ]) {
     const SQL = await readFile(new URL("../supabase/migrations/" + filename, import.meta.url), "utf8");
     await db.exec(SQL);
@@ -123,7 +124,34 @@ try {
   assert.equal(audit.rows[0].count, 1);
   const ownBrand = await db.query("select company_name from public.brands where user_id=$1", [admin]);
   assert.deepEqual(ownBrand.rows, [{ company_name: "Existing Studio" }]);
-  console.log("PASS workspace migrations, role and exact-owner checks, retry, two workspaces, brand isolation, last owner, and legacy account deletion");
+
+  await db.query("insert into public.workspace_members (workspace_id, user_id, role) values ($1,$2,'viewer')", [company.id, viewer]);
+  const createPost = (tx, workspaceId, caption) => tx.query(
+    "insert into public.workspace_posts (workspace_id, caption) values ($1,$2) returning id, created_by", [workspaceId, caption],
+  );
+  const { rows: [companyPost] } = await asRole("authenticated", admin, tx => createPost(tx, company.id, "SimulaGol only"));
+  assert.equal(companyPost.created_by, admin);
+  await asRole("authenticated", other, tx => createPost(tx, unrelatedId, "Other company only"));
+  await assert.rejects(asRole("authenticated", admin, tx => createPost(tx, unrelatedId, "Platform admin has no membership")), isSqlError("42501"));
+  await assert.rejects(asRole("authenticated", admin, tx => createPost(tx, legacy.rows[0].id, "Personal data stays on its own path")), isSqlError("42501"));
+  await assert.rejects(asRole("authenticated", viewer, tx => createPost(tx, company.id, "Viewer cannot create")), isSqlError("42501"));
+  await assert.rejects(asRole("anon", null, tx => tx.query("select * from public.workspace_posts")), isSqlError("42501"));
+  const viewerGallery = await asRole("authenticated", viewer, tx => tx.query("select caption from public.workspace_posts"));
+  assert.deepEqual(viewerGallery.rows, [{ caption: "SimulaGol only" }]);
+  const viewerEdit = await asRole("authenticated", viewer, tx =>
+    tx.query("update public.workspace_posts set caption = 'Forbidden' where id = $1 returning id", [companyPost.id]));
+  assert.deepEqual(viewerEdit.rows, []);
+  const adminGallery = await asRole("authenticated", admin, tx => tx.query("select caption from public.workspace_posts"));
+  assert.deepEqual(adminGallery.rows, [{ caption: "SimulaGol only" }]);
+  const unrelatedGallery = await asRole("authenticated", other, tx => tx.query("select caption from public.workspace_posts"));
+  assert.deepEqual(unrelatedGallery.rows, [{ caption: "Other company only" }]);
+  await assert.rejects(asRole("authenticated", admin, tx =>
+    tx.query("update public.workspace_posts set workspace_id = $1 where id = $2", [unrelatedId, companyPost.id])),
+  isSqlError("42501"));
+  const ownerEdit = await asRole("authenticated", admin, tx =>
+    tx.query("update public.workspace_posts set caption = 'SimulaGol updated' where id = $1 returning caption", [companyPost.id]));
+  assert.deepEqual(ownerEdit.rows, [{ caption: "SimulaGol updated" }]);
+  console.log("PASS workspace provisioning, last-owner protection, isolated company settings, and company draft read/write isolation");
 } finally {
   await db.close();
 }

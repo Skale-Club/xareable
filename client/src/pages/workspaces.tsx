@@ -19,7 +19,7 @@ import { canManageMembers } from "@shared/workspace-permissions";
 
 type PlatformCompany = Omit<WorkspaceSummary, "role"> & { member_count: number; owners: string[] };
 
-export default function WorkspacesPage() {
+export default function WorkspacesPage({ administration = false }: { administration?: boolean }) {
   const { t, language: interfaceLanguage } = useTranslation();
   const { session, user } = useAuth();
   const [, setLocation] = useLocation();
@@ -39,7 +39,7 @@ export default function WorkspacesPage() {
     queryFn: ({ signal }) => workspaceRequest<{ workspaces: PlatformCompany[]; schemaReady: boolean }>(
       accessToken, "GET", "/api/admin/workspaces", { signal },
     ),
-    enabled: isPlatformAdmin && Boolean(accessToken),
+    enabled: administration && isPlatformAdmin && Boolean(accessToken),
   });
 
   const createWorkspace = useMutation({
@@ -73,7 +73,7 @@ export default function WorkspacesPage() {
 
   function openWorkspace(workspace?: WorkspaceSummary) {
     if (selectWorkspace(workspace?.id ?? null)) {
-      setLocation(workspace?.kind === "company" ? "/workspace-settings" : "/dashboard");
+      setLocation("/dashboard");
     }
   }
 
@@ -84,7 +84,7 @@ export default function WorkspacesPage() {
       <div className="mx-auto w-full max-w-6xl p-6">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
           <h1 className="text-2xl font-bold tracking-tight">{t("Workspaces")}</h1>
-          {canCreateCompany && (
+          {administration && canCreateCompany && (
             <Button onClick={() => {
               setOwnerEmail(user?.email ?? "");
               setLanguage(interfaceLanguage);
@@ -106,7 +106,7 @@ export default function WorkspacesPage() {
           </Card>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {!administration && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {!workspaces.some((workspace) => workspace.kind === "personal") && (
             <Card data-testid="workspace-card-personal">
               <CardHeader>
@@ -157,9 +157,9 @@ export default function WorkspacesPage() {
               </CardContent>
             </Card>
           ))}
-        </div>
+        </div>}
 
-        {isPlatformAdmin && (
+        {administration && isPlatformAdmin && (
           <section className="mt-12" data-testid="platform-companies">
             <div className="mb-4 flex items-center gap-2">
               <ShieldCheck className="h-5 w-5 text-emerald-400" />

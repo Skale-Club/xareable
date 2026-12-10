@@ -1,0 +1,189 @@
+import { useState, type FormEvent } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { ImageIcon, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { useToast } from "@/hooks/use-toast";
+import { useTranslation } from "@/hooks/useTranslation";
+import { useAuth } from "@/lib/auth";
+import { queryClient } from "@/lib/queryClient";
+import { workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
+import { roleCan } from "@shared/workspace-permissions";
+import {
+  workspacePostDraftSchema, workspacePostSchema, workspacePostsPageSchema, WORKSPACE_POST_PAGE_SIZE, type WorkspacePost,
+} from "@shared/workspace-posts";
+
+type DraftEditor = { id: string; isNew: boolean; caption: string; imageUrl: string };
+
+export default function WorkspacePostsPage({ workspace }: { workspace: WorkspaceSummary }) {
+  const { t, language } = useTranslation();
+  const { session, user } = useAuth();
+  const { toast } = useToast();
+  const [page, setPage] = useState(1);
+  const [editor, setEditor] = useState<DraftEditor | null>(null);
+  const [preview, setPreview] = useState<WorkspacePost | null>(null);
+  const [formError, setFormError] = useState("");
+  const canWrite = roleCan(workspace.role, "create_content");
+  const accessToken = session?.access_token ?? "";
+  const url = `/api/workspaces/${workspace.id}/posts`;
+  const queryKey = [url, user?.id] as const;
+
+  const posts = useQuery({
+    queryKey: [...queryKey, page],
+    queryFn: async ({ signal }) => workspacePostsPageSchema.parse(
+      await workspaceRequest(accessToken, "GET", `${url}?page=${page}`, { signal }),
+    ),
+    enabled: Boolean(accessToken),
+    gcTime: 0,
+  });
+  const save = useMutation({
+    mutationFn: async (input: DraftEditor) => workspacePostSchema.parse(await workspaceRequest(
+      accessToken,
+      input.isNew ? "POST" : "PUT",
+      input.isNew ? url : `${url}/${input.id}`,
+      { body: {
+        ...(input.isNew ? { id: input.id } : {}),
+        caption: input.caption,
+        image_url: input.imageUrl.trim() || null,
+      } },
+    )),
+    onSuccess: (_, input) => {
+      if (input.isNew) setPage(1);
+      void queryClient.invalidateQueries({ queryKey });
+      setEditor(null);
+      toast({ title: t("Draft saved.") });
+    },
+    onError: (error: Error) => setFormError(error.message),
+  });
+
+  function openDraft(post?: WorkspacePost) {
+    setFormError("");
+    setEditor({
+      id: post?.id ?? crypto.randomUUID(),
+      isNew: !post,
+      caption: post?.caption ?? "",
+      imageUrl: post?.image_url ?? "",
+    });
+  }
+
+  function submitDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editor || !canWrite || save.isPending) return;
+    if (!workspacePostDraftSchema.safeParse({
+      caption: editor.caption, image_url: editor.imageUrl.trim() || null,
+    }).success) {
+      setFormError(t("Enter a caption and, if provided, a valid HTTPS image URL."));
+      return;
+    }
+    setFormError("");
+    save.mutate(editor);
+  }
+
+  const totalPages = Math.ceil((posts.data?.totalCount ?? 0) / WORKSPACE_POST_PAGE_SIZE);
+
+  return (
+    <div className="flex-1 overflow-auto" data-testid="workspace-posts-page">
+      <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
+        <header className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm text-muted-foreground">{workspace.name}</p>
+            <h1 className="text-2xl font-bold tracking-tight">{t("Posts")}</h1>
+          </div>
+          {canWrite && (
+            <Button onClick={() => openDraft()} className="gap-2" data-testid="workspace-new-draft">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t("New draft")}
+            </Button>
+          )}
+        </header>
+
+        {posts.isPending ? (
+          <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>
+        ) : posts.isError ? (
+          <div className="space-y-3">
+            <p role="alert" className="text-sm text-destructive">{posts.error.message}</p>
+            <Button variant="outline" onClick={() => void posts.refetch()}>{t("Retry")}</Button>
+          </div>
+        ) : posts.data.posts.length === 0 ? (
+          <Card><CardContent className="p-6 text-muted-foreground">{t("This workspace has no posts yet.")}</CardContent></Card>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {posts.data.posts.map((post) => (
+              <Card key={post.id} data-testid={`workspace-post-${post.id}`}>
+                <CardContent className="space-y-3 p-4">
+                  {post.image_url && (
+                    <img src={post.image_url} alt="" loading="lazy" referrerPolicy="no-referrer"
+                      className="aspect-square w-full rounded-md bg-muted object-contain" />
+                  )}
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    {post.image_url && <ImageIcon className="h-4 w-4" aria-hidden="true" />}
+                    <time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString(language)}</time>
+                    <span>{t("Draft")}</span>
+                  </div>
+                  <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm">{post.caption}</p>
+                  <Button variant="outline" size="sm" onClick={() => canWrite ? openDraft(post) : setPreview(post)}>
+                    {t(canWrite ? "Edit draft" : "View draft")}
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+        {(page > 1 || totalPages > 1) && (
+          <div className="flex justify-end gap-2">
+            <Button variant="outline" disabled={page === 1 || posts.isPending} onClick={() => setPage(page - 1)}>
+              {t("Previous")}
+            </Button>
+            <Button variant="outline" disabled={page >= totalPages || posts.isPending} onClick={() => setPage(page + 1)}>
+              {t("Next")}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open && !save.isPending) setEditor(null); }}>
+        {editor && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t(editor.isNew ? "New draft" : "Edit draft")}</DialogTitle>
+              <DialogDescription>{workspace.name}</DialogDescription>
+            </DialogHeader>
+            <form onSubmit={submitDraft} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="workspace-post-caption">{t("Caption")}</Label>
+                <Textarea id="workspace-post-caption" required maxLength={2200} value={editor.caption}
+                  disabled={save.isPending} onChange={(event) => setEditor({ ...editor, caption: event.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="workspace-post-image">{t("Image URL (optional)")}</Label>
+                <Input id="workspace-post-image" type="url" maxLength={2048} value={editor.imageUrl}
+                  disabled={save.isPending} onChange={(event) => setEditor({ ...editor, imageUrl: event.target.value })} />
+              </div>
+              {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+              <DialogFooter>
+                <Button variant="outline" type="button" disabled={save.isPending} onClick={() => setEditor(null)}>{t("Cancel")}</Button>
+                <Button type="submit" disabled={!canWrite || !editor.caption.trim() || save.isPending}>{t("Save draft")}</Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        )}
+      </Dialog>
+      <Dialog open={Boolean(preview)} onOpenChange={(open) => { if (!open) setPreview(null); }}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{t("View draft")}</DialogTitle>
+            <DialogDescription>{workspace.name}</DialogDescription>
+          </DialogHeader>
+          {preview?.image_url && (
+            <img src={preview.image_url} alt="" referrerPolicy="no-referrer" className="max-h-80 w-full rounded-md object-contain" />
+          )}
+          <p className="whitespace-pre-wrap break-words text-sm">{preview?.caption}</p>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

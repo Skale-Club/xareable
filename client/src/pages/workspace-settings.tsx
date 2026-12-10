@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Plus, X } from "lucide-react";
-import { Link } from "wouter";
+import { Plus, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { WorkspaceMembersDialog } from "@/components/workspace-members-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { Input } from "@/components/ui/input";
@@ -22,6 +22,7 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
   const { toast } = useToast();
   const { user, session } = useAuth();
   const [draft, setDraft] = useState<WorkspaceSettings>();
+  const [peopleOpen, setPeopleOpen] = useState(false);
   const userId = user?.id ?? "";
   const accessToken = session?.access_token ?? "";
   const url = `/api/workspaces/${workspace.id}/settings`;
@@ -78,9 +79,12 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
             <p className="text-sm text-muted-foreground">{t("Workspace settings")}</p>
             <h1 className="text-2xl font-bold tracking-tight">{data?.name ?? workspace.name}</h1>
           </div>
-          <Button variant="outline" asChild>
-            <Link href="/workspaces">{t("All workspaces")}</Link>
-          </Button>
+          {roleCan(workspace.role, "manage_members") && (
+            <Button variant="outline" onClick={() => setPeopleOpen(true)}>
+              <Users aria-hidden="true" />
+              {t("Manage people")}
+            </Button>
+          )}
         </header>
         {isPending ? (
           <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>
@@ -201,6 +205,8 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
           </form>
         )}
       </div>
+      <WorkspaceMembersDialog workspaceId={peopleOpen ? workspace.id : null}
+        workspaceName={settings?.name ?? workspace.name} onClose={() => setPeopleOpen(false)} />
     </div>
   );
 }

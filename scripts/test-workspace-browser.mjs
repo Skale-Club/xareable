@@ -44,6 +44,8 @@ const company = {
 const logoUrl = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
 let created = false;
 let saves = 0;
+let companyDraft = null;
+const personalPostId = "07e7fc3f-5c0b-4362-8fc3-2972d24b944b";
 let settings = { name: "SimulaGol", language: "pt", timezone: company.timezone, website_url: "",
   company_type: "", brand_colors: [], style_description: "" };
 
@@ -87,6 +89,14 @@ try {
       if (url.pathname === "/rest/v1/brands") {
         return json([{ id: personal.id, user_id: user.id, company_name: personal.name, company_type: "Studio", mood: "clean", logo_url: logoUrl }]);
       }
+      if (url.pathname === "/rest/v1/posts") {
+        assert.equal(url.searchParams.get("user_id"), "eq." + user.id);
+        if (req.method() === "HEAD") {
+          return route.fulfill({ status: 200, headers: { "Content-Range": "0-0/1", "Access-Control-Allow-Origin": origin,
+            "Access-Control-Expose-Headers": "content-range" } });
+        }
+        return json([{ id: personalPostId, created_at: "2026-01-01T00:00:00Z", content_type: "image", caption: "Existing Studio post" }]);
+      }
       return json([]);
     }
 
@@ -111,6 +121,21 @@ try {
       return json({ workspaces: created ? [{ ...company, member_count: 1, owners: [user.email] }] : [], schemaReady: true });
     }
     if (url.pathname === "/api/workspaces/accept-invites") return json({ accepted: 0 });
+    const postsPath = "/api/workspaces/" + company.id + "/posts";
+    if (url.pathname === postsPath) {
+      assert.ok(created);
+      assert.ok(req.headers().authorization?.startsWith("Bearer "));
+      if (req.method() === "POST") {
+        assert.equal(companyDraft, null);
+        companyDraft = { ...req.postDataJSON(), created_at: "2026-01-01T00:00:00Z" };
+        return route.fulfill({ status: 201, json: companyDraft });
+      }
+      return json({ posts: companyDraft ? [companyDraft] : [], totalCount: companyDraft ? 1 : 0 });
+    }
+    if (companyDraft && url.pathname === postsPath + "/" + companyDraft.id && req.method() === "PUT") {
+      companyDraft = { ...companyDraft, ...req.postDataJSON() };
+      return json(companyDraft);
+    }
     if (url.pathname === "/api/workspaces/" + company.id + "/settings") {
       assert.ok(created);
       if (req.method() === "PUT") {
@@ -125,24 +150,27 @@ try {
   });
 
   const page = await context.newPage();
-  await page.goto(origin + "/workspaces");
+  await page.goto(origin + "/admin/workspaces");
   await page.getByTestId("button-create-workspace").click();
   await page.locator("#workspace-name").fill(company.name);
   await page.locator("#workspace-owner").fill(user.email);
   await page.locator("#new-workspace-timezone").fill(company.timezone);
   await page.getByRole("button", { name: "Create company", exact: true }).click();
   await page.getByRole("dialog", { name: "Create company" }).waitFor({ state: "hidden" });
-  await page.getByTestId("workspace-card-simulagol").waitFor();
+  await page.getByTestId("platform-company-simulagol").waitFor();
+  assert.equal(await page.getByTestId("workspace-card-personal-test").count(), 0);
+  await page.getByTestId("btn-exit-admin").click();
+  await page.getByTestId("card-post-" + personalPostId).waitFor();
   const switcher = page.getByRole("button", { name: `Switch company: ${personal.name}` });
   const workspaceMenu = page.getByTestId("menu-workspace-switcher");
   const closeWorkspaceMenu = async () => {
-    await page.getByTestId("switch-all-workspaces").click();
+    await page.getByTestId("switch-workspace-personal-test").click();
     await workspaceMenu.waitFor({ state: "hidden" });
   };
   for (const target of [switcher.getByTestId("sidebar-brand-logo"), switcher.getByText(personal.name)]) {
     await target.click();
     await workspaceMenu.waitFor({ state: "visible" });
-    assert.ok(page.url().endsWith("/workspaces"));
+    assert.ok(page.url().endsWith("/dashboard"));
     await closeWorkspaceMenu();
   }
   const switcherBounds = await switcher.boundingBox();
@@ -153,7 +181,23 @@ try {
   await switcher.press("Enter");
   await workspaceMenu.waitFor({ state: "visible" });
   await page.getByTestId("switch-workspace-simulagol").press("Enter");
-  await page.waitForURL("**/workspace-settings");
+  await page.getByTestId("workspace-posts-page").waitFor();
+  await page.getByText("This workspace has no posts yet.").waitFor();
+  assert.equal(await page.getByTestId("card-post-" + personalPostId).count(), 0);
+  assert.equal(await page.getByTestId("nav-workspaces").count(), 0);
+  assert.equal(await page.getByTestId("platform-companies").count(), 0);
+  assert.equal(await page.getByTestId("nav-new-post").count(), 0);
+  await page.getByTestId("workspace-new-draft").click();
+  await page.getByLabel("Caption", { exact: true }).fill("SimulaGol draft");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByText("SimulaGol draft", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Edit draft" }).click();
+  await page.getByLabel("Caption", { exact: true }).fill("SimulaGol updated draft");
+  await page.getByRole("button", { name: "Save draft" }).click();
+  await page.getByText("SimulaGol updated draft", { exact: true }).waitFor();
+
+  await page.getByTestId("nav-settings").click();
+  await page.waitForURL("**/settings");
   await page.getByTestId("workspace-settings-page").waitFor();
   await page.locator("#workspace-settings-website").fill("https://simulagol.example.invalid");
   await Promise.all([
@@ -162,17 +206,19 @@ try {
   ]);
   assert.equal(saves, 1);
 
-  await page.goto(origin + "/posts");
-  await page.waitForURL("**/workspace-settings");
+  await page.goto(origin + "/settings");
   await page.locator("#workspace-settings-website").waitFor();
   assert.equal(await page.locator("#workspace-settings-website").inputValue(), "https://simulagol.example.invalid");
-  assert.equal(await page.getByTestId("nav-new-post").count(), 0);
+  await page.goto(origin + "/workspaces");
+  await page.waitForURL("**/dashboard");
+  await page.getByText("SimulaGol updated draft", { exact: true }).waitFor();
+  assert.equal(await page.getByTestId("platform-companies").count(), 0);
   await page.getByRole("button", { name: `Switch company: ${company.name}` }).getByText(company.name).click();
   await page.getByTestId("switch-workspace-personal-test").click();
-  await page.waitForURL("**/dashboard");
-  await page.getByTestId("nav-new-post").waitFor();
+  await page.getByTestId("card-post-" + personalPostId).waitFor();
+  assert.equal(await page.getByText("SimulaGol updated draft", { exact: true }).count(), 0);
   assert.equal(await page.getByTestId("workspace-settings-page").count(), 0);
-  console.log("PASS browser: the logo, labels, and button padding open the switcher, Enter opens and selects, admins can create SimulaGol, and company settings stay isolated");
+  console.log("PASS browser: separate admin directory, company first navigation, isolated post lists, company draft save and edit, and isolated settings");
 } finally {
   await browser?.close();
   await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

@@ -1,0 +1,92 @@
+import { Router, type RequestHandler } from "express";
+import { z } from "zod";
+import { isWorkspaceRole, roleCan } from "../../shared/workspace-permissions.js";
+import {
+  createWorkspacePostSchema, workspacePostDraftSchema, WORKSPACE_POST_PAGE_SIZE,
+} from "../../shared/workspace-posts.js";
+import { requireAuth, type AuthenticatedRequest } from "../middleware/auth.middleware.js";
+
+const router = Router();
+const authenticate: RequestHandler = (req, res, next) => requireAuth(req as AuthenticatedRequest, res, next);
+const path = "/api/workspaces/:id/posts";
+const uuid = z.string().uuid();
+const pageSchema = z.coerce.number().int().min(1).max(1000000).default(1);
+const columns = "id, caption, image_url, created_at";
+const notFound = { message: "Company workspace not found or access denied." };
+const unavailable = { message: "Company posts are temporarily unavailable." };
+
+const authorize: RequestHandler = async (req, res, next) => {
+  const workspaceId = uuid.safeParse(req.params.id);
+  res.set("Cache-Control", "no-store");
+  if (!workspaceId.success) {
+    res.status(404).json(notFound);
+    return;
+  }
+  const { supabase } = req as AuthenticatedRequest;
+  const { data: role, error } = await supabase.rpc("workspace_post_role", { target_workspace_id: workspaceId.data });
+  if (error) {
+    res.status(503).json(unavailable);
+    return;
+  }
+  if (!isWorkspaceRole(role)) {
+    res.status(404).json(notFound);
+    return;
+  }
+  if (req.method !== "GET" && req.method !== "HEAD" && !roleCan(role, "create_content")) {
+    res.status(403).json({ message: "You do not have permission to edit company posts." });
+    return;
+  }
+  next();
+};
+
+router.get(path, authenticate, authorize, async (req, res) => {
+  const page = pageSchema.safeParse(req.query.page);
+  if (!page.success) return res.status(400).json({ message: "Invalid company posts page." });
+  const { supabase } = req as AuthenticatedRequest;
+  const from = (page.data - 1) * WORKSPACE_POST_PAGE_SIZE;
+  const { data, count, error } = await supabase.from("workspace_posts")
+    .select(columns, { count: "exact" })
+    .eq("workspace_id", req.params.id)
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, from + WORKSPACE_POST_PAGE_SIZE - 1);
+  if (error) return res.status(503).json(unavailable);
+  return res.json({ posts: data, totalCount: count ?? 0 });
+});
+
+router.post(path, authenticate, authorize, async (req, res) => {
+  const parsed = createWorkspacePostSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: "Invalid company post draft." });
+  const { user, supabase } = req as AuthenticatedRequest;
+  const { data, error } = await supabase.from("workspace_posts")
+    .insert({ ...parsed.data, workspace_id: req.params.id }).select(columns).single();
+  if (error?.code === "23505") {
+    const existing = await supabase.from("workspace_posts").select(columns)
+      .eq("workspace_id", req.params.id).eq("id", parsed.data.id).eq("created_by", user.id).maybeSingle();
+    if (existing.error) return res.status(503).json(unavailable);
+    if (existing.data?.caption === parsed.data.caption && existing.data.image_url === parsed.data.image_url) {
+      return res.json(existing.data);
+    }
+    return res.status(409).json({ message: "This draft identifier is already in use." });
+  }
+  if (error?.code === "42501") return res.status(403).json(notFound);
+  if (error) return res.status(503).json(unavailable);
+  return res.status(201).json(data);
+});
+
+router.put(path + "/:postId", authenticate, authorize, async (req, res) => {
+  const postId = uuid.safeParse(req.params.postId);
+  if (!postId.success) return res.status(404).json({ message: "Company post not found." });
+  const parsed = workspacePostDraftSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ message: "Invalid company post draft." });
+  const { supabase } = req as AuthenticatedRequest;
+  const { data, error } = await supabase.from("workspace_posts")
+    .update(parsed.data).eq("workspace_id", req.params.id).eq("id", postId.data)
+    .select(columns).maybeSingle();
+  if (error?.code === "42501") return res.status(403).json(notFound);
+  if (error) return res.status(503).json(unavailable);
+  if (!data) return res.status(404).json({ message: "Company post not found." });
+  return res.json(data);
+});
+
+export default router;
