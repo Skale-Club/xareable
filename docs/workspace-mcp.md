@@ -39,7 +39,7 @@ The name `xareable-remote` can coexist with the earlier local `xareable` entry. 
 ## Deployment and verification
 
 - Apply `supabase/migrations/20261210000000_workspace_mcp.sql` to the intended database before deploying the server. Set `XAREABLE_MCP_ORIGIN` for staging or local development to its HTTPS origin or loopback HTTP origin. The default origin is `https://xareable.com`.
-- The OAuth approval page reuses the existing Xareable sign-in. Confirm the Supabase Auth redirect allow-list covers `/mcp/authorize` on the corresponding app origin for Google sign-in after a cold start.
+- The OAuth approval page reuses the existing Xareable sign-in. Google sign-in returns to the app origin and resumes consent in the same tab. If the browser blocks session storage, the direct consent URL has to be on the Supabase Auth redirect allow-list.
 - Access tokens last one hour, and rotating refresh credentials last up to 90 days from authorization. The OAuth access, refresh, and Hermes key secrets are stored as hashes. Removing a member revokes their connections for that company. Role changes apply to active connections.
 - The service supports the first-party metadata IDs and published callback rules for Claude, Claude Code, and Codex, plus dynamic client registration. It resolves those known client IDs from pinned records and never fetches a caller-supplied metadata URL.
 - Run `npm run test:workspace-mcp` for the HTTP and PostgreSQL integration check. After staging deployment, verify a cold sign-in from Claude and Codex and a read-only `get_workspace` call with a separate Hermes key before testing an approved draft.

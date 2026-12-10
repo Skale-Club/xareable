@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { supabase } from "@/lib/supabase";
 import { useAuthDialog, type AuthDialogTab } from "@/lib/auth-dialog";
+import { clearMcpGoogleReturn, rememberMcpGoogleReturn } from "@/lib/mcp-google-return";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -230,7 +231,8 @@ export function AuthDialog() {
     setGoogleLoading(true);
     const sb = supabase();
     const ref = getStoredAffiliateRef();
-    const oauthRedirectUrl = new URL(`${window.location.origin}${redirectPath}`);
+    const mcpReturn = rememberMcpGoogleReturn(redirectPath);
+    const oauthRedirectUrl = new URL(`${window.location.origin}${mcpReturn ? "/" : redirectPath}`);
     if (ref) {
       oauthRedirectUrl.searchParams.set("ref", ref);
     }
@@ -243,6 +245,7 @@ export function AuthDialog() {
     });
     setGoogleLoading(false);
     if (error) {
+      if (mcpReturn) clearMcpGoogleReturn();
       toast({ title: t("Google sign in failed"), description: error.message, variant: "destructive" });
     }
   }

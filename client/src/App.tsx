@@ -22,6 +22,7 @@ import { PageLoader } from "@/components/page-loader";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { AuthDialogProvider, useAuthDialog, type AuthDialogTab } from "@/lib/auth-dialog";
 import { WorkspaceProvider, useWorkspace } from "@/lib/workspace";
+import { takeMcpGoogleReturn } from "@/lib/mcp-google-return";
 
 const LandingPage = lazy(() => import("@/pages/landing"));
 const PrivacyPage = lazy(() => import("@/pages/privacy"));
@@ -504,6 +505,15 @@ function LoginRoute() {
 }
 
 function AppRouter() {
+  const [location, navigate] = useLocation();
+  const { session, loading } = useAuth();
+
+  useEffect(() => {
+    if (location !== "/" || loading || !session) return;
+    const next = takeMcpGoogleReturn();
+    if (next) navigate(next, { replace: true });
+  }, [location, navigate, session, loading]);
+
   return (
     <Suspense fallback={<FullScreenSuspenseFallback />}>
       <Switch>
