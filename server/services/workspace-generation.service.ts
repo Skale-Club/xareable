@@ -5,6 +5,7 @@ import { type WorkspaceGenerationRequest } from "../../shared/workspace-generati
 import { workspacePostSchema } from "../../shared/workspace-posts.js";
 import { config } from "../config/index.js";
 import { LEGACY_BUCKET, parseAssetUrl, publicUrlForKey } from "../lib/r2.js";
+import { browserAssetUrl } from "../lib/local-dev-stack.js";
 import { decryptSecret } from "../lib/secret-crypto.js";
 import { getStyleCatalogPayload } from "../routes/style-catalog.routes.js";
 import { uploadFile } from "../storage.js";
@@ -43,7 +44,7 @@ async function loadWorkspaceLogo(workspaceId: string, url: string | undefined, s
   const canonical = asset.backend === "r2"
     ? await publicUrlForKey(asset.key)
     : createAdminSupabase().storage.from(LEGACY_BUCKET).getPublicUrl(asset.key).data.publicUrl;
-  if (url !== canonical) throw new WorkspaceGenerationError(422, "Upload a logo for this workspace first.");
+  if (url !== browserAssetUrl(canonical)) throw new WorkspaceGenerationError(422, "Upload a logo for this workspace first.");
   const response = await fetch(canonical, { redirect: "error", signal });
   if (!response.ok) throw new WorkspaceGenerationError(422, "Could not load this workspace's logo.");
   return sharp(Buffer.from(await response.arrayBuffer())).resize({ width: 1024, height: 1024, fit: "inside", withoutEnlargement: true }).png().toBuffer();

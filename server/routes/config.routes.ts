@@ -5,6 +5,7 @@
 
 import { Router, Response } from "express";
 import { config } from "../config/index.js";
+import { browserSupabaseUrl } from "../lib/local-dev-stack.js";
 
 const router = Router();
 
@@ -14,7 +15,7 @@ const router = Router();
  */
 router.get("/api/config", (_, res: Response) => {
     res.json({
-        supabaseUrl: config.SUPABASE_URL,
+        supabaseUrl: browserSupabaseUrl(config.SUPABASE_URL),
         supabaseAnonKey: config.SUPABASE_ANON_KEY,
     });
 });

@@ -80,7 +80,7 @@ router.get("/api/posts", async (req: Request, res: Response): Promise<void> => {
     // Get posts for current page
     let postsResult: any = await supabase
         .from("posts")
-        .select("id, created_at, image_url, thumbnail_url, content_type, caption, expires_at")
+        .select("id, created_at, image_url, thumbnail_url, content_type, slide_count, caption, expires_at")
         .eq("user_id", user.id)
         .is("trashed_at", null)
         .order("created_at", { ascending: false })
@@ -132,7 +132,8 @@ router.get("/api/posts", async (req: Request, res: Response): Promise<void> => {
         image_url: post.thumbnail_url || post.image_url || null,
         original_image_url: post.image_url || null,
         thumbnail_url: post.thumbnail_url || null,
-        content_type: post.content_type === "video" ? "video" : "image",
+        content_type: post.content_type ?? "image",
+        slide_count: post.slide_count ?? null,
         caption: post.caption || null,
         version_count: 0,
         expires_at: post.expires_at || null,
