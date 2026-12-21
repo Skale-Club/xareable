@@ -16,7 +16,9 @@ export function initializeSupabase(): Promise<SupabaseClient> {
       if (!config.supabaseUrl || !config.supabaseAnonKey) {
         throw new Error("Missing Supabase configuration");
       }
-      client = createClient(config.supabaseUrl, config.supabaseAnonKey);
+      // "/" is the local development stack, served on this page's own origin.
+      const url = config.supabaseUrl === "/" ? window.location.origin : config.supabaseUrl;
+      client = createClient(url, config.supabaseAnonKey);
       return client;
     })
     .catch((err) => {

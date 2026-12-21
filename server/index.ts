@@ -7,6 +7,7 @@ import { logConfigStatus } from "./config/index.js";
 import { startCronJobs } from "./services/cleanup-cron.service.js";
 import { captureException, installProcessSafetyNets } from "./lib/observability.js";
 import { mcpBodyLimits } from "./middleware/mcp-body.middleware.js";
+import { mountLocalDevStack } from "./lib/local-dev-stack.js";
 
 const app = express();
 const httpServer = createServer(app);
@@ -20,6 +21,7 @@ declare module "http" {
   }
 }
 
+mountLocalDevStack(app);
 app.use(mcpBodyLimits);
 app.use(
   express.json({
@@ -92,6 +94,12 @@ export function log(message: string, source = "express") {
   const port = parseInt(process.env.PORT || "8888", 10);
   httpServer.listen(port, "0.0.0.0", () => {
     log(`serving on port ${port}`);
+    // Jobs trash posts, bill overage and publish. A development server must never run them:
+    // its .env has pointed at the production database.
+    if (process.env.NODE_ENV !== "production") {
+      log("scheduled jobs are off outside production");
+      return;
+    }
     startCronJobs().catch((err) =>
       captureException(err, { source: "startCronJobs" }),
     );

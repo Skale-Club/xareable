@@ -118,6 +118,10 @@ shared/
 
 ## Database Tables (Supabase)
 
+Development uses the home lab stack with fictional data, never the production project:
+see `docs/local-dev-database.md` (`npm run db:dev:setup`). Scheduled jobs start only with
+`NODE_ENV=production`.
+
 - `profiles` — auto-created on signup via trigger; stores `api_key`, `is_admin`
 - `brands` — company info, colors (1-4), mood, logo_url; one per user
 - `posts` — generated content; image_url, caption, ai_prompt_used, status

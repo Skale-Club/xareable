@@ -38,6 +38,7 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2Settings, isR2Enabled, type R2Settings } from "../services/r2-settings.service.js";
+import { browserAssetUrl } from "./local-dev-stack.js";
 
 export { isR2Enabled };
 
@@ -233,7 +234,7 @@ async function putObjectViaSupabase({
         throw new Error(`Upload failed: ${error.message}`);
     }
 
-    return admin.storage.from(LEGACY_BUCKET).getPublicUrl(key).data.publicUrl;
+    return browserAssetUrl(admin.storage.from(LEGACY_BUCKET).getPublicUrl(key).data.publicUrl);
 }
 
 /** Delete objects by key from R2 (or the Supabase bucket when R2 is off). */
