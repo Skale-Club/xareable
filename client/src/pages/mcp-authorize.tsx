@@ -11,7 +11,7 @@ import { workspaceRequest } from "@/lib/workspace";
 type Consent = {
   client_name: string;
   redirect_origin: string;
-  workspaces: { id: string; name: string; can_write: boolean }[];
+  workspaces: { id: string; name: string; can_write: boolean; can_publish: boolean }[];
 };
 
 export default function McpAuthorizePage() {
@@ -24,6 +24,7 @@ export default function McpAuthorizePage() {
   const token = session?.access_token ?? "";
   const [selection, setSelection] = useState("");
   const [allowWriting, setAllowWriting] = useState(false);
+  const [allowPublishing, setAllowPublishing] = useState(false);
   const consent = useQuery({
     queryKey: ["mcp-consent", user?.id, request],
     enabled: Boolean(token && valid), retry: false,
@@ -31,7 +32,7 @@ export default function McpAuthorizePage() {
   });
   const workspace = consent.data?.workspaces.find(item => item.id === selection);
   const submit = useMutation({
-    mutationFn: (body: { decision: "approve"; workspace_id: string; can_write: boolean } | { decision: "deny" }) =>
+    mutationFn: (body: { decision: "approve"; workspace_id: string; can_write: boolean; can_publish: boolean } | { decision: "deny" }) =>
       workspaceRequest<{ redirect_url: string }>(token, "POST", url, { body }),
     onSuccess: ({ redirect_url }) => { window.location.replace(redirect_url); },
   });
@@ -57,12 +58,13 @@ export default function McpAuthorizePage() {
               {consent.data.workspaces.length ? (
                 <form className="space-y-4" onSubmit={event => {
                   event.preventDefault();
-                  if (workspace) submit.mutate({ decision: "approve", workspace_id: workspace.id, can_write: workspace.can_write && allowWriting });
+                  if (workspace) submit.mutate({ decision: "approve", workspace_id: workspace.id,
+                    can_write: workspace.can_write && allowWriting, can_publish: workspace.can_publish && allowPublishing });
                 }}>
                   <div className="space-y-2">
                     <Label htmlFor="mcp-workspace">{t("Company workspace")}</Label>
                     <select id="mcp-workspace" className="w-full rounded-md border bg-background p-2" value={selection}
-                      onChange={event => { setSelection(event.target.value); setAllowWriting(false); }} required>
+                      onChange={event => { setSelection(event.target.value); setAllowWriting(false); setAllowPublishing(false); }} required>
                       <option value="">{t("Select a workspace")}</option>
                       {consent.data.workspaces.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
                     </select>
@@ -71,6 +73,10 @@ export default function McpAuthorizePage() {
                   {workspace?.can_write && <label className="flex items-start gap-2 text-sm">
                     <input className="mt-0.5" type="checkbox" checked={allowWriting} onChange={event => setAllowWriting(event.target.checked)} />
                     {t("Also allow uploads and draft changes")}
+                  </label>}
+                  {workspace?.can_publish && <label className="flex items-start gap-2 text-sm">
+                    <input className="mt-0.5" type="checkbox" checked={allowPublishing} onChange={event => setAllowPublishing(event.target.checked)} />
+                    {t("Also allow publishing to the connected social accounts")}
                   </label>}
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" disabled={!workspace || submit.isPending}>{t("Allow connection")}</Button>

@@ -11,7 +11,9 @@ import { mcpBodyLimits } from "../server/middleware/mcp-body.middleware.js";
 process.env.SUPABASE_URL = "http://supabase.test";
 process.env.SUPABASE_ANON_KEY = "test-supabase-anon";
 process.env.SUPABASE_SERVICE_ROLE_KEY = "test-supabase-service";
+process.env.CREDENTIALS_ENCRYPTION_KEY = "7c".repeat(32);
 const { createCredential, hashCredential } = await import("../server/lib/workspace-mcp.js");
+const { encryptSecret } = await import("../server/lib/secret-crypto.js");
 const { createWorkspaceMcpRouter } = await import("../server/routes/workspace-mcp.routes.js");
 
 const db = new PGlite();
@@ -30,12 +32,14 @@ await db.exec(`
   create function auth.uid() returns uuid language sql as $$ select null::uuid $$;
   create table public.workspaces (id uuid primary key, name text, slug text, kind text);
   create table public.workspace_members (workspace_id uuid references public.workspaces, user_id uuid references auth.users, role text, primary key (workspace_id, user_id));
+  create table public.user_zernio_settings (zernio_profile_id text, global_zernio_profile_id text);
   grant select, update on public.workspaces, public.workspace_members to service_role;
 `);
 for (const migration of ["20261209005000_workspace_posts.sql", "20261209006000_workspace_post_trash.sql",
-  "20261209009000_workspace_publications.sql", "20261209011000_workspace_autopilot.sql",
+  "20261209007000_workspace_zernio_settings.sql", "20261209009000_workspace_publications.sql", "20261209011000_workspace_autopilot.sql",
   "20261210000000_workspace_mcp.sql", "20261210001000_workspace_carousels.sql",
-  "20261210002000_workspace_mcp_carousels.sql"]) {
+  "20261210002000_workspace_mcp_carousels.sql", "20261225000000_workspace_post_formats.sql",
+  "20261225001000_workspace_mcp_publishing.sql"]) {
   await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), "utf8"));
 }
 await db.query("insert into auth.users(id) values ($1),($2)", [owner, viewer]);
@@ -46,8 +50,10 @@ await db.query("insert into workspace_posts (id,workspace_id,created_by,caption)
 // Translate the Supabase HTTP calls used by this router into actual PostgreSQL
 // statements. The test runs the migration and every permission/token RPC as
 // service_role, while Supabase Auth and object storage use local fixtures.
-const allowedTables = new Set(["mcp_clients", "mcp_authorizations", "mcp_connections", "workspace_members"]);
-const rpcFunctions = new Set(["mcp_decide_authorization", "mcp_exchange_token", "mcp_connection_actor", "mcp_list_posts_v2", "mcp_save_draft_v2"]);
+const allowedTables = new Set(["mcp_clients", "mcp_authorizations", "mcp_connections", "workspace_members",
+  "workspace_zernio_settings", "workspace_post_publications"]);
+const scalarFunctions = new Set(["mcp_decide_authorization", "mcp_exchange_token", "mcp_save_draft_v3", "reserve_workspace_mcp_publication"]);
+const rpcFunctions = new Set([...scalarFunctions, "mcp_connection_actor", "mcp_list_posts_v2"]);
 const identifier = (value: string) => {
   assert.match(value, /^[a-z_]+$/);
   return value;
@@ -67,12 +73,13 @@ const sqlFetch: typeof fetch = async (input, init) => {
     if (url.pathname.includes("/rpc/")) {
       assert(rpcFunctions.has(path), path);
       const args = Object.entries(payload).map(([key, value]) => `${identifier(key)} => ${param(value)}`).join(",");
-      const scalar = ["mcp_decide_authorization", "mcp_exchange_token", "mcp_save_draft_v2"].includes(path);
+      const scalar = scalarFunctions.has(path);
       const response = await run(scalar ? `select ${path}(${args}) as value` : `select * from ${path}(${args})`);
       return Response.json(scalar ? response.rows[0]?.value : response.rows);
     }
     assert(allowedTables.has(path), path);
     const where = [...url.searchParams.entries()].filter(([key]) => !["select", "order"].includes(key)).map(([key, filter]) => {
+      if (filter === "is.null") return `${path}.${identifier(key)} is null`;
       const split = filter.indexOf(".");
       const operator = { eq: "=", gt: ">" }[filter.slice(0, split)];
       assert(operator, filter);
@@ -85,6 +92,8 @@ const sqlFetch: typeof fetch = async (input, init) => {
       const columns = Object.keys(payload).map(identifier).join(",");
       const values = Object.values(payload).map(param).join(",");
       query = `insert into ${path} (${columns}) values (${values}) returning *`;
+    } else if (method === "PATCH") {
+      query = `update ${path} set ${Object.entries(payload).map(([key, value]) => `${identifier(key)} = ${param(value)}`).join(",")}${filter} returning *`;
     } else if (method === "DELETE") {
       query = `delete from ${path}${filter} returning *`;
     } else if (path === "workspace_members") {
@@ -104,6 +113,40 @@ const sqlFetch: typeof fetch = async (input, init) => {
     if (!error.code) throw error;
     return Response.json({ code: error.code, message: error.message }, { status: 400 });
   }
+};
+
+// Publishing goes through the real services, which build their own database
+// client. Only the social provider is a fixture; every other address is refused.
+type ProviderPost = { content?: string; mediaItems: unknown[]; platforms: unknown[]; externalId?: string; publishNow: boolean };
+const http = globalThis.fetch;
+const sent: ProviderPost[] = [];
+let providerReply: "accept" | "refuse" | "lose" = "accept";
+let providerStatus = "pending";
+globalThis.fetch = async (input, init) => {
+  const request = new Request(input, init);
+  const url = new URL(request.url);
+  if (url.hostname === "127.0.0.1") return http(input, init);
+  const body = request.method === "GET" ? undefined : await request.text();
+  if (url.hostname === "supabase.test") return sqlFetch(url.href, { method: request.method, headers: request.headers, body });
+  assert.equal(url.origin, "https://zernio.com");
+  assert.equal(request.headers.get("authorization"), "Bearer company-provider-key");
+  if (url.pathname === "/api/v1/accounts") {
+    return Response.json({ accounts: [
+      { _id: "company-instagram", platform: "instagram", displayName: "SimulaGol", profileId: "company-profile" },
+      { _id: "company-facebook", platform: "facebook", displayName: "SimulaGol page", profileId: "company-profile" },
+      { _id: "other-instagram", platform: "instagram", displayName: "Other", profileId: "other-profile" },
+    ] });
+  }
+  if (request.method === "POST") {
+    assert.equal(url.pathname, "/api/v1/posts");
+    if (providerReply === "refuse") return Response.json({ message: "Video too long" }, { status: 400 });
+    sent.push(JSON.parse(body!));
+    if (providerReply === "lose") throw new DOMException("Reply lost", "AbortError");
+    return Response.json({ post: { _id: `provider-${sent.length}`, status: "pending" } });
+  }
+  const externalId = url.searchParams.get("externalId");
+  if (externalId) return Response.json({ posts: [{ _id: "provider-recovered", externalId, status: providerStatus }] });
+  return Response.json({ post: { _id: url.pathname.split("/").at(-1), status: providerStatus } });
 };
 
 const admin = () => createClient("http://supabase.test", "test-only", {
@@ -130,10 +173,9 @@ app.use(mcpBodyLimits, createWorkspaceMcpRouter({
   prepare: async ({ contentType, contentLength, key, expiresIn }) => {
     assert(key.startsWith(`workspaces/${company}/posts/`));
     assert.equal(contentLength, 512);
-    assert.equal(contentType, "image/png");
-    assert.equal(expiresIn, 120);
+    assert.equal(expiresIn, contentType === "video/mp4" ? 900 : 120);
     return { key, uploadUrl: "https://storage.example.test/signed", headers: { "Content-Type": contentType },
-      publicUrl: "https://cdn.example.test/signed-artwork.png", expiresIn };
+      publicUrl: contentType === "video/mp4" ? "https://cdn.example.test/signed-video.mp4" : "https://cdn.example.test/signed-artwork.png", expiresIn };
   },
 }));
 const bodyError: ErrorRequestHandler = (error, _req, res, next) => {
@@ -152,7 +194,7 @@ const json = (body: unknown, token?: string): RequestInit => ({ method: "POST", 
 });
 const oauth = "/api/mcp/oauth";
 const tokenRequest = (fields: Record<string, string>, status = 200) => request(`${oauth}/token`, { method: "POST", body: new URLSearchParams(fields) }, status);
-async function consent(client_id: string, redirect_uri: string, actor: string, canWrite: boolean) {
+async function consent(client_id: string, redirect_uri: string, actor: string, canWrite: boolean, canPublish?: boolean) {
   const code_verifier = createCredential();
   const parameters = new URLSearchParams({ client_id, redirect_uri, resource, response_type: "code", state: "original-state",
     scope: "workspace:drafts offline_access", code_challenge: hashCredential(code_verifier), code_challenge_method: "S256",
@@ -164,7 +206,7 @@ async function consent(client_id: string, redirect_uri: string, actor: string, c
   const preview = await (await request(path, { headers: { Authorization: `Bearer ${actor}` } })).json();
   assert(preview.workspaces.some((item: { id: string }) => item.id === company));
   await request(path, json({ decision: "approve", workspace_id: randomUUID(), can_write: true }, actor), 403);
-  const approval = await (await request(path, json({ decision: "approve", workspace_id: company, can_write: canWrite }, actor))).json();
+  const approval = await (await request(path, json({ decision: "approve", workspace_id: company, can_write: canWrite, can_publish: canPublish }, actor))).json();
   const callback = new URL(approval.redirect_url);
   assert.equal(callback.searchParams.get("state"), "original-state");
   assert.equal(callback.searchParams.get("iss"), origin);
@@ -202,7 +244,8 @@ try {
   await tokenRequest(grant, 400);
 
   const oauthClient = await clientFor(token.access_token);
-  assert.deepEqual((await oauthClient.listTools()).tools.map(tool => tool.name).sort(), ["get_workspace", "list_posts", "save_draft", "upload_artwork"]);
+  assert.deepEqual((await oauthClient.listTools()).tools.map(tool => tool.name).sort(), ["get_workspace", "list_posts", "save_draft", "upload_artwork", "upload_video"]);
+  assert.equal((await oauthClient.callTool({ name: "publish_post", arguments: { post_id: randomUUID(), account_ids: ["company-instagram"] } })).isError, true);
   assert.equal(structured(await oauthClient.callTool({ name: "get_workspace" })).id, company);
   const invalid = await oauthClient.callTool({ name: "upload_artwork", arguments: { content_type: "image/png", data: "aGVsbG8=" } });
   assert.equal(invalid.isError, true);
@@ -271,6 +314,119 @@ try {
   assert(!JSON.stringify(listed).includes(hermes.key));
   const hermesClient = await clientFor(hermes.key);
   assert.equal(structured(await hermesClient.callTool({ name: "get_workspace" })).can_write, true);
+  assert.equal(structured(await hermesClient.callTool({ name: "get_workspace" })).can_publish, false);
+
+  // A key that existed before the grant, or was created without it, cannot publish.
+  await request(`${connections}/key`, json({ label: "Publisher", can_write: true, can_publish: true }, viewer), 403);
+  const publishKey = await (await request(`${connections}/key`, json({ label: "Publisher", can_write: true, can_publish: true }, owner), 201)).json();
+  const publisher = await clientFor(publishKey.key);
+  const publishTools = ["check_publication", "get_workspace", "list_posts", "list_publish_targets", "publish_post", "save_draft", "upload_artwork", "upload_video"];
+  assert.deepEqual((await publisher.listTools()).tools.map(tool => tool.name).sort(), publishTools);
+  const call = (name: string, args: Record<string, unknown> = {}) => publisher.callTool({ name, arguments: args });
+  assert.deepEqual(structured(await call("list_publish_targets")).accounts, []);
+  await db.query("insert into workspace_zernio_settings values ($1,$2,'company-profile','SimulaGol')", [company, encryptSecret("company-provider-key")]);
+  assert.deepEqual((structured(await call("list_publish_targets")).accounts as { id: string }[]).map(account => account.id), ["company-instagram", "company-facebook"]);
+
+  const video = structured(await call("upload_video", { content_type: "video/mp4", content_length: 512 }));
+  assert.equal(video.video_url, "https://cdn.example.test/signed-video.mp4");
+  assert.equal((await call("upload_video", { content_type: "video/mp4", content_length: 301 * 1024 * 1024 })).isError, true);
+  const cover = "https://cdn.example.test/cover.png";
+  const both = ["company-instagram", "company-facebook"];
+  const save = async (fields: Record<string, unknown>) => {
+    const id = randomUUID();
+    const input = { id, action: "create", caption: "Goal of the week", image_url: null, ...fields };
+    const saved = structured(await call("save_draft", input));
+    assert.deepEqual(structured(await call("save_draft", input)), saved);
+    return id;
+  };
+  for (const invalid of [
+    { format: "feed", video_url: video.video_url }, { video_url: video.video_url },
+    { format: "story", image_url: cover, video_url: video.video_url },
+    { format: "reel", image_url: slides[0], image_urls: slides, video_url: video.video_url },
+  ]) {
+    assert.equal((await call("save_draft", { id: randomUUID(), action: "create", caption: "Invalid", image_url: null, ...invalid })).isError, true);
+  }
+
+  // Every format reaches the provider once, in the shape each network expects.
+  const instagram = { platform: "instagram", accountId: "company-instagram" };
+  const facebook = { platform: "facebook", accountId: "company-facebook" };
+  const story = { contentType: "story" };
+  const videoItem = [{ type: "video", url: video.video_url }];
+  const imageItem = [{ type: "image", url: cover }];
+  for (const { fields, expected } of [
+    { fields: { image_url: cover }, expected: { content: "Goal of the week", mediaItems: imageItem, platforms: [instagram, facebook] } },
+    { fields: { format: "story", image_url: cover }, expected: { mediaItems: imageItem,
+      platforms: [{ ...instagram, platformSpecificData: story }, { ...facebook, platformSpecificData: story }] } },
+    { fields: { format: "story", video_url: video.video_url }, expected: { mediaItems: videoItem,
+      platforms: [{ ...instagram, platformSpecificData: story }, { ...facebook, platformSpecificData: story }] } },
+    { fields: { format: "reel", video_url: video.video_url }, expected: { content: "Goal of the week", mediaItems: videoItem,
+      platforms: [instagram, { ...facebook, platformSpecificData: { contentType: "reel" } }] } },
+    { fields: { format: "reel", image_url: cover, video_url: video.video_url }, expected: { content: "Goal of the week", mediaItems: videoItem,
+      platforms: [{ ...instagram, platformSpecificData: { instagramThumbnail: cover } }, { ...facebook, platformSpecificData: { contentType: "reel" } }] } },
+  ]) {
+    const id = await save(fields);
+    const before = sent.length;
+    assert.equal((await call("publish_post", { post_id: id, account_ids: ["other-instagram"] })).isError, true);
+    assert.equal(sent.length, before);
+    assert.deepEqual(structured(await call("publish_post", { post_id: id, account_ids: both })), { post_id: id, status: "submitted" });
+    assert.deepEqual(structured(await call("publish_post", { post_id: id, account_ids: both })), { post_id: id, status: "submitted" });
+    assert.equal(sent.length, before + 1);
+    const { externalId, ...payload } = sent.at(-1)!;
+    assert.deepEqual(payload, { ...expected, publishNow: true });
+    assert.equal(Boolean(externalId), "format" in fields);
+    assert.equal((await call("save_draft", { id, action: "update", caption: "Changed", image_url: null })).isError, true);
+    assert.equal((await call("save_draft", { id, action: "update", caption: "Goal of the week", ...fields, image_url: null, format: "story", video_url: "https://cdn.example.test/other.mp4" })).isError, true);
+    providerStatus = "published";
+    assert.equal(structured(await call("check_publication", { post_id: id })).status, "published");
+    providerStatus = "pending";
+  }
+
+  // An update can change the format, and keeps it when the field is omitted.
+  const changing = await save({ image_url: cover });
+  const update = (fields: Record<string, unknown>) => call("save_draft", { id: changing, action: "update", caption: "Edited", image_url: null, ...fields });
+  assert.equal(structured(await update({ format: "reel", video_url: video.video_url })).format, "reel");
+  assert.equal((await update({ format: "feed" })).isError, true);
+  assert.deepEqual([structured(await update({ image_url: cover }))].map(row => [row.format, row.video_url, row.image_url]), [["reel", video.video_url, cover]]);
+
+  // Nothing is sent without media, for another company, after a refusal, or twice after a lost reply.
+  const attempts = sent.length;
+  assert.equal((await call("publish_post", { post_id: await save({ format: "reel", image_url: cover }), account_ids: both })).isError, true);
+  assert.equal((await call("publish_post", { post_id: differentPost, account_ids: both })).isError, true);
+  assert.equal((await call("check_publication", { post_id: changing })).isError, true);
+  assert.equal(sent.length, attempts);
+  const refused = await save({ format: "reel", video_url: video.video_url });
+  providerReply = "refuse";
+  assert.equal(structured(await call("publish_post", { post_id: refused, account_ids: both })).status, "failed");
+  providerReply = "lose";
+  const lost = await save({ format: "reel", video_url: video.video_url });
+  assert.equal(structured(await call("publish_post", { post_id: lost, account_ids: both })).status, "submitted");
+  assert.equal(structured(await call("publish_post", { post_id: lost, account_ids: both })).status, "submitted");
+  assert.equal(sent.length, attempts + 1);
+  providerReply = "accept";
+
+  // The database itself refuses a reservation once the grant is gone.
+  const pendingPost = await save({ image_url: cover });
+  const reserve = (hash: string) => db.query<{ reservation: unknown }>(
+    "select reserve_workspace_mcp_publication($1,$2,$3,'company-profile',$4,$5) as reservation", [company, owner, pendingPost, hash, resource]);
+  assert.equal((await reserve(hashCredential(hermes.key))).rows[0].reservation, null);
+  await db.query("update workspace_members set role = 'viewer' where workspace_id = $1 and user_id = $2", [company, owner]);
+  assert.deepEqual((await publisher.listTools()).tools.map(tool => tool.name).sort(), ["get_workspace", "list_posts"]);
+  assert.equal((await reserve(hashCredential(publishKey.key))).rows[0].reservation, null);
+  await db.query("update workspace_members set role = 'creator' where workspace_id = $1 and user_id = $2", [company, owner]);
+  const withPublisher = await (await request(connections, { headers: { Authorization: `Bearer ${owner}` } })).json();
+  const publisherRow = withPublisher.connections.find((item: { label: string }) => item.label === "Publisher");
+  assert.equal(publisherRow.can_publish, true);
+  await request(`${connections}/${publisherRow.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${owner}` } }, 204);
+  assert.equal((await reserve(hashCredential(publishKey.key))).rows[0].reservation, null);
+  await publisher.close();
+
+  // The consent screen carries the same separate grant through the token exchange.
+  const publishGrant = await consent(dcr.client_id, callback, owner, false, true);
+  const publishToken = await (await tokenRequest(publishGrant)).json();
+  const oauthPublisher = await clientFor(publishToken.access_token);
+  assert.deepEqual((await oauthPublisher.listTools()).tools.map(tool => tool.name).sort(), ["check_publication", "get_workspace", "list_posts", "list_publish_targets", "publish_post"]);
+  await oauthPublisher.close();
+  await request(`${oauth}/revoke`, { method: "POST", body: new URLSearchParams({ client_id: publishGrant.client_id, token: publishToken.refresh_token }) });
   await db.query("update workspace_members set role = 'viewer' where workspace_id = $1 and user_id = $2", [company, owner]);
   assert.deepEqual((await hermesClient.listTools()).tools.map(tool => tool.name).sort(), ["get_workspace", "list_posts"]);
   await request(`${connections}/${listed.connections[0].id}`, { method: "DELETE", headers: { Authorization: `Bearer ${viewer}` } }, 204);
@@ -291,8 +447,9 @@ try {
     await tx.exec("set local role authenticated");
     await tx.query("select * from public.mcp_list_posts_v2('hash', 'resource', null, null)");
   }), /permission denied/);
-  console.log("Workspace MCP: OAuth discovery, Claude DCR, Codex metadata, PKCE, refresh/replay, Hermes key, workspace isolation, artwork, draft retry and carousel edits passed.");
+  console.log("Workspace MCP: OAuth discovery, Claude DCR, Codex metadata, PKCE, refresh/replay, Hermes key, workspace isolation, artwork, draft retry, carousel edits, and separately granted feed, story and reel publishing passed.");
 } finally {
+  globalThis.fetch = http;
   await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
   await db.close();
 }

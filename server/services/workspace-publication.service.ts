@@ -1,17 +1,24 @@
 import { z } from "zod";
 import {
-  workspaceCarouselUrlsSchema, workspacePostHasMatchingCover, workspacePublicationStatusSchema,
+  workspaceCarouselUrlsSchema, workspacePostFormatSchema, workspacePostHasMatchingCover, workspacePostHasMedia,
+  workspacePostMediaFitsFormat, workspacePublicationStatusSchema,
   type WorkspacePublicationStatus,
 } from "../../shared/workspace-posts.js";
-import { createZernioPost, findZernioPostByExternalId, getZernioPost, ZernioApiError, type ZernioPost } from "../lib/zernio.js";
+import {
+  createZernioPost, findZernioPostByExternalId, getZernioPost, ZernioApiError,
+  type ZernioCreatePostPayload, type ZernioPlatformTarget, type ZernioPost,
+} from "../lib/zernio.js";
 import { createAdminSupabase } from "../supabase.js";
 import { getWorkspaceZernioConnection, listWorkspacePublishingAccounts } from "./workspace-zernio.service.js";
 
+const reservedPostSchema = z.object({
+  reserved: z.literal(true), id: z.string().uuid(), caption: z.string(),
+  format: workspacePostFormatSchema.default("feed"), image_url: z.string().nullable(),
+  image_urls: workspaceCarouselUrlsSchema.nullable().optional(), video_url: z.string().nullable().optional(),
+});
+type ReservedPost = z.infer<typeof reservedPostSchema>;
 const reservationSchema = z.discriminatedUnion("reserved", [
-  z.object({
-    reserved: z.literal(true), id: z.string().uuid(), caption: z.string(),
-    image_url: z.string(), image_urls: workspaceCarouselUrlsSchema.nullable().optional(),
-  }),
+  reservedPostSchema,
   z.object({ reserved: z.literal(false), status: workspacePublicationStatusSchema }),
 ]);
 const providerIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/);
@@ -30,6 +37,34 @@ function publicationStatus(post: ZernioPost): WorkspacePublicationStatus {
   }
 }
 
+/**
+ * Instagram turns a single video into a reel and refuses "reel" as a content
+ * type; Facebook needs it. Stories show no caption on either network.
+ */
+function providerPost(post: ReservedPost, targets: ZernioPlatformTarget[]): ZernioCreatePostPayload {
+  const { format, image_url, image_urls, video_url } = post;
+  const platforms = targets.map(target => {
+    if (format === "feed") return target;
+    if (format === "story") return { ...target, platformSpecificData: { contentType: "story" } };
+    if (target.platform === "facebook") return { ...target, platformSpecificData: { contentType: "reel" } };
+    return image_url ? { ...target, platformSpecificData: { instagramThumbnail: image_url } } : target;
+  });
+  return {
+    ...(format === "story" ? {} : { content: post.caption }),
+    mediaItems: video_url
+      ? [{ type: "video", url: video_url }]
+      : (image_urls ?? [image_url!]).map(url => ({ type: "image", url })),
+    ...(recoverable(post) ? { externalId: post.id } : {}),
+    platforms,
+    publishNow: true,
+  };
+}
+
+/** These submissions carry an external id, so a lost reply can be looked up instead of guessed. */
+function recoverable({ format, image_urls }: ReservedPost) {
+  return format !== "feed" || Boolean(image_urls);
+}
+
 export class WorkspacePublicationError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
 }
@@ -37,6 +72,7 @@ export class WorkspacePublicationError extends Error {
 export async function submitWorkspacePublication(input: {
   workspaceId: string; actorId: string; postId: string; accountIds: string[];
   schedule?: { itemId: string; profileId: string };
+  mcp?: { hash: string; resource: string };
 }): Promise<WorkspacePublicationStatus> {
   const { workspaceId, actorId, postId, accountIds } = input;
   const db = createAdminSupabase();
@@ -62,7 +98,9 @@ export async function submitWorkspacePublication(input: {
   };
   const { data, error } = input.schedule
     ? await db.rpc("reserve_workspace_autopilot_publication", { ...parameters, p_item_id: input.schedule.itemId })
-    : await db.rpc("reserve_workspace_publication", parameters);
+    : input.mcp
+      ? await db.rpc("reserve_workspace_mcp_publication", { ...parameters, p_hash: input.mcp.hash, p_resource: input.mcp.resource })
+      : await db.rpc("reserve_workspace_publication", parameters);
   if (error) throw new WorkspacePublicationError(503, "Could not reserve this publication.");
   if (!data) throw new WorkspacePublicationError(409, "This draft or Zernio connection is no longer available.");
   const reservation = reservationSchema.parse(data);
@@ -70,17 +108,14 @@ export async function submitWorkspacePublication(input: {
   if (!workspacePostHasMatchingCover(reservation)) {
     throw new WorkspacePublicationError(503, "The reserved carousel cover does not match its first slide.");
   }
+  if (!workspacePostHasMedia(reservation) || !workspacePostMediaFitsFormat(reservation)) {
+    throw new WorkspacePublicationError(503, "The reserved media does not match the post format.");
+  }
 
   let status: WorkspacePublicationStatus = "unknown";
   let providerPostId: string | null = null;
   try {
-    const reply = await createZernioPost(connection.key, {
-      content: reservation.caption,
-      mediaItems: (reservation.image_urls ?? [reservation.image_url]).map(url => ({ type: "image", url })),
-      ...(reservation.image_urls ? { externalId: reservation.id } : {}),
-      platforms,
-      publishNow: true,
-    }, reservation.id);
+    const reply = await createZernioPost(connection.key, providerPost(reservation, platforms), reservation.id);
     const id = providerIdSchema.safeParse(reply.post?._id);
     if (reply.post && id.success) {
       providerPostId = id.data;
@@ -94,7 +129,7 @@ export async function submitWorkspacePublication(input: {
   const saved = await db.from("workspace_post_publications").update({ status, provider_post_id: providerPostId })
     .eq("workspace_id", workspaceId).eq("id", reservation.id).eq("status", "sending");
   if (saved.error) throw new WorkspacePublicationError(503, "Submission was attempted. Check its status before taking further action.");
-  if (status === "unknown" && reservation.image_urls) {
+  if (status === "unknown" && recoverable(reservation)) {
     return refreshWorkspacePublication(workspaceId, postId).catch(() => status);
   }
   return status;

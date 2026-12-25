@@ -13,9 +13,9 @@ import { workspaceRequest } from "@/lib/workspace";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useToast } from "@/hooks/use-toast";
 
-type Connection = { id: string; label: string; type: "key" | "oauth"; can_write: boolean; expires_at: string };
+type Connection = { id: string; label: string; type: "key" | "oauth"; can_write: boolean; can_publish: boolean; expires_at: string };
 
-export function WorkspaceMcpSettings({ workspaceId, canWrite }: { workspaceId: string; canWrite: boolean }) {
+export function WorkspaceMcpSettings({ workspaceId, canWrite, canPublish }: { workspaceId: string; canWrite: boolean; canPublish: boolean }) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const { user, session } = useAuth();
@@ -23,6 +23,7 @@ export function WorkspaceMcpSettings({ workspaceId, canWrite }: { workspaceId: s
   const queryClient = useQueryClient();
   const [label, setLabel] = useState("Hermes");
   const [write, setWrite] = useState(false);
+  const [publish, setPublish] = useState(false);
   const [newKey, setNewKey] = useState<string>();
   const [revoke, setRevoke] = useState<Connection>();
   const url = `/api/mcp/connections/${workspaceId}`;
@@ -32,7 +33,9 @@ export function WorkspaceMcpSettings({ workspaceId, canWrite }: { workspaceId: s
     queryFn: ({ signal }) => workspaceRequest<{ resource: string; connections: Connection[] }>(token, "GET", url, { signal }),
   });
   const create = useMutation({
-    mutationFn: () => workspaceRequest<{ key: string }>(token, "POST", `${url}/key`, { body: { label, can_write: canWrite && write } }),
+    mutationFn: () => workspaceRequest<{ key: string }>(token, "POST", `${url}/key`, { body: {
+      label, can_write: canWrite && write, can_publish: canPublish && publish,
+    } }),
     onSuccess: ({ key }) => { setNewKey(key); void queryClient.invalidateQueries({ queryKey }); },
     onError: () => toast({ title: t("Could not create the MCP key."), variant: "destructive" }),
   });
@@ -41,6 +44,11 @@ export function WorkspaceMcpSettings({ workspaceId, canWrite }: { workspaceId: s
     onSuccess: () => { setRevoke(undefined); setNewKey(undefined); void queryClient.invalidateQueries({ queryKey }); },
     onError: () => toast({ title: t("Could not revoke the MCP connection."), variant: "destructive" }),
   });
+
+  function permissions(item: Connection) {
+    const allowed = [item.can_write && canWrite && t("Read and edit drafts"), item.can_publish && canPublish && t("Can publish")];
+    return allowed.filter(Boolean).join(" · ") || t("Read only");
+  }
 
   async function copy(value: string) {
     try {
@@ -79,6 +87,10 @@ export function WorkspaceMcpSettings({ workspaceId, canWrite }: { workspaceId: s
               <input className="mt-0.5" type="checkbox" checked={write} onChange={event => setWrite(event.target.checked)} />
               {t("Also allow uploads and draft changes")}
             </label>}
+            {canPublish && <label className="flex items-start gap-2 text-sm">
+              <input className="mt-0.5" type="checkbox" checked={publish} onChange={event => setPublish(event.target.checked)} />
+              {t("Also allow publishing to the connected social accounts")}
+            </label>}
             <Button type="submit" disabled={create.isPending || Boolean(newKey)}>{t("Create key")}</Button>
           </form>
           {newKey && <div className="space-y-2 rounded-lg border p-3" role="status">
@@ -95,7 +107,7 @@ export function WorkspaceMcpSettings({ workspaceId, canWrite }: { workspaceId: s
               <ul className="divide-y">{connections.data.connections.map(item => <li className="flex items-center justify-between gap-3 py-3" key={item.id}>
                 <div className="min-w-0 break-words">
                   <p className="font-medium">{item.label}</p>
-                  <p className="text-sm text-muted-foreground">{item.type === "oauth" ? "OAuth" : t("Access key")} · {item.can_write && canWrite ? t("Read and edit drafts") : t("Read only")} · {t("Expires")} {new Date(item.expires_at).toLocaleDateString()}</p>
+                  <p className="text-sm text-muted-foreground">{item.type === "oauth" ? "OAuth" : t("Access key")} · {permissions(item)} · {t("Expires")} {new Date(item.expires_at).toLocaleDateString()}</p>
                 </div>
                 <Button variant="outline" onClick={() => setRevoke(item)}>{t("Revoke")}</Button>
               </li>)}</ul>

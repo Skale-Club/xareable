@@ -267,8 +267,8 @@ try {
   assert.equal(paidCalls, 0);
   const first = await send("POST", root + "/generation/posts", sourceRequest);
   assert.equal(first.status, 201);
-  assert.deepEqual(await first.json(), generated);
-  assert.deepEqual(await (await send("POST", root + "/generation/posts", sourceRequest)).json(), generated);
+  assert.deepEqual(await first.json(), Object.assign({}, generated, { format: "feed" }));
+  assert.deepEqual(await (await send("POST", root + "/generation/posts", sourceRequest)).json(), Object.assign({}, generated, { format: "feed" }));
   assert.equal(paidCalls, 2);
   const trackRequest = {
     name: "Company news", cadence: "daily", timezone: "America/Sao_Paulo", posting_times: ["09:00"], weekly_day: null,

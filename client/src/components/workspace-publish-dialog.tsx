@@ -9,17 +9,20 @@ import { WorkspacePostMediaPreview } from "@/components/workspace-post-media";
 import { useTranslation } from "@/hooks/useTranslation";
 import { workspaceRequest } from "@/lib/workspace";
 import {
-  workspacePublishTargetsSchema, workspacePublishInputSchema, workspacePublicationStatusSchema, type WorkspacePublicationStatus,
+  workspacePublishTargetsSchema, workspacePublishInputSchema, workspacePublicationStatusSchema,
+  type WorkspacePostFormat, type WorkspacePublicationStatus,
 } from "@shared/workspace-posts";
 
 export default function WorkspacePublishDialog({
-  workspaceName, postId, baseUrl, token, imageUrls, onClose, onPublish,
+  workspaceName, postId, baseUrl, token, format, imageUrls, videoUrl, onClose, onPublish,
 }: {
   workspaceName: string;
   postId: string;
   baseUrl: string;
   token: string;
+  format: WorkspacePostFormat;
   imageUrls: readonly string[];
+  videoUrl?: string | null;
   onClose: () => void;
   onPublish: (status: WorkspacePublicationStatus) => void;
 }) {
@@ -54,7 +57,9 @@ export default function WorkspacePublishDialog({
           <DialogTitle>{t("Publish now")}</DialogTitle>
           <DialogDescription>{workspaceName} · {t("Select the social accounts that should receive this post.")}</DialogDescription>
         </DialogHeader>
-        {imageUrls.length > 1 && <WorkspacePostMediaPreview imageUrls={imageUrls} />}
+        {(imageUrls.length > 1 || format !== "feed") && <WorkspacePostMediaPreview imageUrls={imageUrls} videoUrl={videoUrl} />}
+        {format === "story" && <p className="text-sm text-muted-foreground">{t("This is published as a story, without the caption.")}</p>}
+        {format === "reel" && <p className="text-sm text-muted-foreground">{t("This is published as a reel.")}</p>}
         <form className="space-y-4" onSubmit={submit}>
           {targets.isPending && <p role="status">{t("Loading…")}</p>}
           {targets.isError && (

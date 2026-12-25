@@ -9,18 +9,22 @@
  * The bytes go straight to Cloudflare — they never transit the app container.
  */
 
+import { WORKSPACE_VIDEO_MAX_BYTES } from "@shared/workspace-posts";
 import { apiRequest } from "./queryClient";
 
 export type UploadKind =
   | "brand-logo"
   | "workspace-logo"
   | "workspace-post-image"
+  | "workspace-post-video"
   | "brand-reference"
   | "scenery-preview"
   | "style-board";
 
 /** Mirrors the server allow-list. SVG is intentionally absent. */
 const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+const ALLOWED_VIDEO_TYPES = ["video/mp4", "video/quicktime"];
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 
@@ -70,16 +74,17 @@ export async function uploadViaPresign({
   file,
   ...extras
 }: UploadOptions): Promise<string> {
-  if (!ALLOWED_TYPES.includes(file.type)) {
+  const video = kind === "workspace-post-video";
+  if (!(video ? ALLOWED_VIDEO_TYPES : ALLOWED_TYPES).includes(file.type)) {
     throw new Error(
-      `Unsupported file type${file.type ? ` (${file.type})` : ""}. Use PNG, JPEG, WebP or GIF.`,
+      `Unsupported file type${file.type ? ` (${file.type})` : ""}. Use ${video ? "MP4 or MOV" : "PNG, JPEG, WebP or GIF"}.`,
     );
   }
   if (file.size === 0) {
     throw new Error("File is empty");
   }
-  if (file.size > MAX_UPLOAD_BYTES) {
-    throw new Error("File exceeds the 5 MB limit");
+  if (file.size > (video ? WORKSPACE_VIDEO_MAX_BYTES : MAX_UPLOAD_BYTES)) {
+    throw new Error(`File exceeds the ${video ? 300 : 5} MB limit`);
   }
 
   const signRes = await apiRequest("POST", "/api/uploads/sign", {

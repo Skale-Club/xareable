@@ -86,10 +86,10 @@ const tokenSchema = z.discriminatedUnion("grant_type", [
   z.object({ ...clientFields, grant_type: z.literal("refresh_token"), refresh_token: oauthRefresh, scope: scopeSchema }),
 ]);
 const decisionSchema = z.discriminatedUnion("decision", [
-  z.object({ decision: z.literal("approve"), workspace_id: ref, can_write: z.boolean() }),
+  z.object({ decision: z.literal("approve"), workspace_id: ref, can_write: z.boolean(), can_publish: z.boolean().default(false) }),
   z.object({ decision: z.literal("deny") }),
 ]);
-const keySchema = z.object({ label: z.string().trim().min(1).max(100), can_write: z.boolean() }).strict();
+const keySchema = z.object({ label: z.string().trim().min(1).max(100), can_write: z.boolean(), can_publish: z.boolean().default(false) }).strict();
 
 function oauthError(res: Response, status: number, error: string) {
   return res.status(status).json({ error });
@@ -213,7 +213,10 @@ export function createWorkspaceMcpRouter({
     ]);
     if (request.error || memberships.error) return oauthError(res, 503, "temporarily_unavailable");
     if (!request.data) return oauthError(res, 404, "invalid_request");
-    const workspaces = memberships.data.map(({ role, workspace }) => ({ ...workspace, can_write: isWorkspaceRole(role) && roleCan(role, "create_content") }));
+    const workspaces = memberships.data.map(({ role, workspace }) => ({ ...workspace,
+      can_write: isWorkspaceRole(role) && roleCan(role, "create_content"),
+      can_publish: isWorkspaceRole(role) && roleCan(role, "publish"),
+    }));
     return res.json({ client_name: request.data.client.name, redirect_origin: new URL(request.data.redirect_uri).origin, workspaces });
   });
 
@@ -233,6 +236,7 @@ export function createWorkspaceMcpRouter({
     const { data: consumed, error: consumeError } = await db.rpc("mcp_decide_authorization", {
       p_request: id.data, p_user: user.id, p_workspace: decision.decision === "approve" ? decision.workspace_id : null,
       p_write: decision.decision === "approve" && decision.can_write, p_code_hash: hashCredential(code),
+      p_publish: decision.decision === "approve" && decision.can_publish,
     });
     if (consumeError) return oauthError(res, 503, "temporarily_unavailable");
     if (!consumed) return oauthError(res, 403, "access_denied");
@@ -297,7 +301,7 @@ export function createWorkspaceMcpRouter({
     const user = await verifyUser(req);
     if (!user) return oauthError(res, 401, "unauthorized");
     if (!workspace.success) return oauthError(res, 400, "invalid_request");
-    const { data, error } = await admin().from("mcp_connections").select("id,label,client_id,can_write,created_at,expires_at")
+    const { data, error } = await admin().from("mcp_connections").select("id,label,client_id,can_write,can_publish,created_at,expires_at")
       .eq("user_id", user.id).eq("workspace_id", workspace.data).eq("resource", resource).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false });
     if (error) return oauthError(res, 503, "temporarily_unavailable");
     return res.json({ resource, connections: data.map(row => ({ ...row, type: row.client_id ? "oauth" : "key", client_id: undefined })) });
@@ -314,11 +318,12 @@ export function createWorkspaceMcpRouter({
       .eq("user_id", user.id).eq("workspace_id", workspace.data).eq("workspace.kind", "company").maybeSingle();
     if (error) return oauthError(res, 503, "temporarily_unavailable");
     const role = membership?.role;
-    if (!isWorkspaceRole(role) || (parsed.data.can_write && !roleCan(role, "create_content"))) return oauthError(res, 403, "access_denied");
+    if (!isWorkspaceRole(role) || (parsed.data.can_write && !roleCan(role, "create_content")) ||
+      (parsed.data.can_publish && !roleCan(role, "publish"))) return oauthError(res, 403, "access_denied");
     const key = `xar_key_${createCredential()}`;
     const expires = new Date(Date.now() + MCP_KEY_TTL_DAYS * 86_400_000).toISOString();
     const { error: insertError } = await db.from("mcp_connections").insert({ label: parsed.data.label,
-      resource, scope: MCP_SCOPE, user_id: user.id, workspace_id: workspace.data, can_write: parsed.data.can_write,
+      resource, scope: MCP_SCOPE, user_id: user.id, workspace_id: workspace.data, can_write: parsed.data.can_write, can_publish: parsed.data.can_publish,
       access_hash: hashCredential(key), access_expires_at: expires, expires_at: expires,
     });
     if (insertError) return oauthError(res, insertError.code === "23503" ? 403 : 503, insertError.code === "23503" ? "access_denied" : "temporarily_unavailable");

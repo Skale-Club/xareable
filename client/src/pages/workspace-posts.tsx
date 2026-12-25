@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ImageIcon, Images, Plus, Sparkles } from "lucide-react";
+import { ImageIcon, Images, Plus, Sparkles, Video } from "lucide-react";
 import { useWorkspaceGeneration, WorkspaceGenerateDialog } from "@/components/workspace-generation";
 import { WorkspaceCarouselOrder, WorkspacePostMediaPreview, workspacePostImages } from "@/components/workspace-post-media";
 import WorkspacePublishDialog from "@/components/workspace-publish-dialog";
@@ -20,17 +20,22 @@ import { workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { roleCan } from "@shared/workspace-permissions";
 import {
   workspacePostDraftSchema, workspacePostSchema, workspacePostsPageSchema, WORKSPACE_POST_PAGE_SIZE,
-  workspacePublicationStatusSchema, WORKSPACE_CAROUSEL_MAX_SLIDES, type WorkspacePublicationStatus, type WorkspacePost,
+  workspacePostFormatSchema, workspacePostHasMedia, workspacePublicationStatusSchema, WORKSPACE_CAROUSEL_MAX_SLIDES,
+  type WorkspacePost, type WorkspacePostFormat, type WorkspacePublicationStatus,
 } from "@shared/workspace-posts";
 
-type DraftEditor = { id: string; instanceId: string; isNew: boolean; caption: string; imageUrls: string[]; error: string };
+type DraftEditor = { id: string; instanceId: string; isNew: boolean; caption: string; format: WorkspacePostFormat; imageUrls: string[]; videoUrl: string; error: string };
 const acceptedImages = "image/png,image/jpeg,image/webp";
+const acceptedVideos = "video/mp4,video/quicktime";
+const formatLabels: Record<WorkspacePostFormat, string> = { feed: "Feed", story: "Story", reel: "Reel" };
 
 function draftBody(input: DraftEditor) {
   return {
     caption: input.caption,
     image_url: input.imageUrls[0]?.trim() || null,
     image_urls: input.imageUrls.length > 1 ? input.imageUrls : null,
+    format: input.format,
+    video_url: input.videoUrl.trim() || null,
   };
 }
 
@@ -110,9 +115,24 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
     },
     onSuccess: ({ imageUrls, error }, { instanceId }) => {
       setEditor(current => current?.instanceId === instanceId
-        ? { ...current, imageUrls: imageUrls.length ? imageUrls : current.imageUrls, error }
+        ? { ...current, imageUrls: imageUrls.length ? imageUrls : current.imageUrls,
+          videoUrl: current.format === "story" && imageUrls.length ? "" : current.videoUrl, error }
         : current);
     },
+    onSettled: () => {
+      pendingUpload.current = false;
+    },
+  });
+
+  const uploadVideo = useMutation({
+    mutationFn: ({ file }: { instanceId: string; file: File }) =>
+      uploadViaPresign({ kind: "workspace-post-video", workspaceId: workspace.id, file }),
+    onSuccess: (videoUrl, { instanceId }) => setEditor(current => current?.instanceId === instanceId
+      ? { ...current, videoUrl, imageUrls: current.format === "story" ? [] : current.imageUrls, error: "" }
+      : current),
+    onError: (error: Error, { instanceId }) => setEditor(current => current?.instanceId === instanceId
+      ? { ...current, error: error.message }
+      : current),
     onSettled: () => {
       pendingUpload.current = false;
     },
@@ -150,7 +170,9 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
       instanceId: crypto.randomUUID(),
       isNew: !post,
       caption: post?.caption ?? "",
+      format: post?.format ?? "feed",
       imageUrls: post ? workspacePostImages(post) : [],
+      videoUrl: post?.video_url ?? "",
       error: "",
     });
   }, []);
@@ -166,7 +188,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
     event.preventDefault();
     if (!editor || !canWrite || save.isPending || pendingUpload.current) return;
     if (!workspacePostDraftSchema.safeParse(draftBody(editor)).success) {
-      setEditor({ ...editor, error: t("Enter a caption and, if provided, a valid HTTPS image URL.") });
+      setEditor({ ...editor, error: t("Enter a caption and, if provided, valid HTTPS media URLs.") });
       return;
     }
     setEditor({ ...editor, error: "" });
@@ -187,9 +209,26 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
     upload.mutate({ instanceId: editor.instanceId, files, initialUrls });
   }
 
+  function chooseVideo(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!editor || !file || !canWrite || save.isPending || pendingUpload.current) return;
+    pendingUpload.current = true;
+    setEditor({ ...editor, error: "" });
+    uploadVideo.mutate({ instanceId: editor.instanceId, file });
+  }
+
+  function changeFormat(format: WorkspacePostFormat) {
+    if (!editor) return;
+    // Keep only the media that the new format accepts.
+    const videoUrl = format === "feed" ? "" : editor.videoUrl;
+    const imageUrls = format === "feed" ? editor.imageUrls : format === "story" && videoUrl ? [] : editor.imageUrls.slice(0, 1);
+    setEditor({ ...editor, format, imageUrls, videoUrl, error: "" });
+  }
+
   const totalPages = Math.ceil((posts.data?.totalCount ?? 0) / WORKSPACE_POST_PAGE_SIZE);
   const editingCarousel = Boolean(editor && editor.imageUrls.length > 1);
-  const draftBusy = save.isPending || upload.isPending;
+  const draftBusy = save.isPending || upload.isPending || uploadVideo.isPending;
 
   return (
     <div className="flex-1 overflow-auto" data-testid={trash ? "workspace-trash-page" : "workspace-posts-page"}>
@@ -229,7 +268,10 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
             {posts.data.posts.map((post) => (
               <Card key={post.id} data-testid={`workspace-post-${post.id}`}>
                 <CardContent className="space-y-3 p-4">
-                  {post.image_url && (
+                  {post.video_url ? (
+                    <video src={post.video_url} poster={post.image_url ?? undefined} preload="metadata" muted playsInline
+                      className="aspect-square w-full rounded-md bg-muted object-contain" />
+                  ) : post.image_url && (
                     <img src={post.image_url} alt="" loading="lazy" referrerPolicy="no-referrer"
                       className="aspect-square w-full rounded-md bg-muted object-contain" />
                   )}
@@ -238,7 +280,9 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                       <span className="inline-flex items-center gap-1">
                         <Images className="h-4 w-4" aria-hidden="true" />{post.image_urls.length} {t("slides")}
                       </span>
-                    ) : post.image_url && <ImageIcon className="h-4 w-4" aria-hidden="true" />}
+                    ) : post.video_url ? <Video className="h-4 w-4" aria-hidden="true" />
+                      : post.image_url && <ImageIcon className="h-4 w-4" aria-hidden="true" />}
+                    {post.format !== "feed" && <span>{t(formatLabels[post.format])}</span>}
                     <time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString(language)}</time>
                     <span>{t(post.publication_status ? publicationLabels[post.publication_status] : "Draft")}</span>
                   </div>
@@ -247,11 +291,11 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                     <Button variant="outline" size="sm" onClick={() => canWrite && !trash && !post.publication_status ? openDraft(post) : setPreview(post)}>
                       {t(post.publication_status ? "View post" : canWrite && !trash ? "Edit draft" : "View draft")}
                     </Button>
-                    {canPublish && !trash && post.image_url && !post.publication_status && (
+                    {canPublish && !trash && workspacePostHasMedia(post) && !post.publication_status && (
                       <Button size="sm" onClick={() => setPublishPost(post)}>{t("Publish now")}</Button>
                     )}
                     {canPublish && !trash && (post.publication_status === "submitted" || post.publication_status === "sending" ||
-                      (post.publication_status === "unknown" && post.image_urls)) && (
+                      (post.publication_status === "unknown" && (post.image_urls || post.format !== "feed"))) && (
                       <Button size="sm" variant="outline" disabled={refreshPublication.isPending}
                         onClick={() => refreshPublication.mutate(post.id)}>{t("Refresh status")}</Button>
                     )}
@@ -295,7 +339,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
 
       {publishPost && (
         <WorkspacePublishDialog workspaceName={workspace.name} postId={publishPost.id} baseUrl={url} token={accessToken}
-          imageUrls={workspacePostImages(publishPost)}
+          format={publishPost.format} imageUrls={workspacePostImages(publishPost)} videoUrl={publishPost.video_url}
           onClose={() => {
             void queryClient.invalidateQueries({ queryKey });
             setPublishPost(null);
@@ -316,6 +360,15 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
             </DialogHeader>
             <form onSubmit={submitDraft} className="space-y-4">
               <div className="space-y-2">
+                <Label htmlFor="workspace-post-format">{t("Format")}</Label>
+                <select id="workspace-post-format" className="w-full rounded-md border bg-background p-2" value={editor.format}
+                  disabled={draftBusy} onChange={event => changeFormat(workspacePostFormatSchema.parse(event.target.value))}>
+                  {workspacePostFormatSchema.options.map(format => <option key={format} value={format}>{t(formatLabels[format])}</option>)}
+                </select>
+                {editor.format === "story" && <p className="text-xs text-muted-foreground">{t("Use one vertical image or one video. Stories show no caption, so it stays as an internal note.")}</p>}
+                {editor.format === "reel" && <p className="text-xs text-muted-foreground">{t("Use one vertical 9:16 video. The image is an optional cover, used on Instagram.")}</p>}
+              </div>
+              <div className="space-y-2">
                 <Label htmlFor="workspace-post-caption">{t("Caption")}</Label>
                 <Textarea id="workspace-post-caption" required maxLength={2200} value={editor.caption}
                   disabled={save.isPending} onChange={(event) => {
@@ -323,12 +376,23 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                     setEditor(current => current?.instanceId === editor.instanceId ? { ...current, caption } : current);
                   }} />
               </div>
+              {editor.format !== "feed" && (
+                <div className="space-y-2">
+                  <Label htmlFor="workspace-post-video-file">{t("Upload video")}</Label>
+                  <Input id="workspace-post-video-file" type="file" accept={acceptedVideos} disabled={draftBusy} onChange={chooseVideo} />
+                  {uploadVideo.isPending && <p role="status" className="text-sm text-muted-foreground">{t("Uploading video…")}</p>}
+                  <Label htmlFor="workspace-post-video">{t("Video URL")}</Label>
+                  <Input id="workspace-post-video" type="url" maxLength={2048} value={editor.videoUrl} disabled={draftBusy}
+                    onChange={event => setEditor({ ...editor, videoUrl: event.target.value,
+                      imageUrls: editor.format === "story" && event.target.value ? [] : editor.imageUrls })} />
+                </div>
+              )}
               <div className="space-y-2">
-                <Label htmlFor="workspace-post-image-file">{t(editingCarousel ? "Add slides" : "Upload image")}</Label>
-                <Input id="workspace-post-image-file" type="file" accept={acceptedImages} multiple
+                <Label htmlFor="workspace-post-image-file">{t(editingCarousel ? "Add slides" : editor.format === "reel" ? "Upload cover" : "Upload image")}</Label>
+                <Input id="workspace-post-image-file" type="file" accept={acceptedImages} multiple={editor.format === "feed"}
                   disabled={draftBusy || editor.imageUrls.length >= WORKSPACE_CAROUSEL_MAX_SLIDES}
                   onChange={event => uploadImages(event, editingCarousel)} />
-                {!editingCarousel && <p className="text-xs text-muted-foreground">{t("Select multiple images to create a carousel.")}</p>}
+                {!editingCarousel && editor.format === "feed" && <p className="text-xs text-muted-foreground">{t("Select multiple images to create a carousel.")}</p>}
                 {upload.isPending && <p role="status" className="text-sm text-muted-foreground">{t("Uploading images…")}</p>}
               </div>
               {editingCarousel ? (
@@ -346,8 +410,9 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                   <Input id="workspace-post-image" type="url" maxLength={2048} value={editor.imageUrls[0] ?? ""}
                     disabled={draftBusy} onChange={event => setEditor({
                       ...editor, imageUrls: event.target.value ? [event.target.value] : [],
+                      videoUrl: editor.format === "story" && event.target.value ? "" : editor.videoUrl,
                     })} />
-                  {editor.imageUrls[0]?.trim().startsWith("https://") && (
+                  {editor.format === "feed" && editor.imageUrls[0]?.trim().startsWith("https://") && (
                     <>
                       <Input ref={appendInput} type="file" accept={acceptedImages} multiple className="hidden"
                         onChange={event => uploadImages(event, true)} />
@@ -373,7 +438,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
             <DialogDescription>{workspace.name}</DialogDescription>
           </DialogHeader>
           {preview && (
-            <WorkspacePostMediaPreview key={preview.id} imageUrls={workspacePostImages(preview)} />
+            <WorkspacePostMediaPreview key={preview.id} imageUrls={workspacePostImages(preview)} videoUrl={preview.video_url} />
           )}
           <p className="whitespace-pre-wrap break-words text-sm">{preview?.caption}</p>
         </DialogContent>

@@ -116,7 +116,7 @@ globalThis.fetch = async (input, init) => {
     assert.equal(url.searchParams.get("created_by"), "eq." + owner);
     return Response.json(storedDraft ? [storedDraft] : []);
   }
-  assert.match(url.searchParams.get("select") ?? "", /image_urls/);
+  assert.match(url.searchParams.get("select") ?? "", /image_urls, ?format, ?video_url|image_urls,format,video_url/);
   const filter = url.searchParams.get("trashed_at");
   seenFilters.push(filter);
   const matches = isTrashed === (filter === "not.is.null");
@@ -178,6 +178,20 @@ try {
   const singleImage = await write("PUT", `${posts}/${carouselId}`, { caption: "Edited", image_url: slides[0], image_urls: null });
   assert.equal(singleImage.status, 200);
   assert.equal((await singleImage.json()).image_urls, null);
+
+  const video = "https://cdn.example.invalid/reel.mp4";
+  const media = (fields: Record<string, unknown>) => ({ id: carouselId, caption: "Edited", image_url: null, ...fields });
+  for (const invalid of [
+    { video_url: video }, { format: "feed", video_url: video }, { format: "story", image_url: slides[0], video_url: video },
+    { format: "reel", image_url: slides[0], image_urls: slides, video_url: video }, { format: "clip" },
+    { format: "reel", video_url: "http://cdn.example.invalid/reel.mp4" },
+  ]) assert.equal((await write("POST", posts, media(invalid))).status, 400);
+  const { id: _id, ...reel } = media({ format: "reel", video_url: video });
+  const reelSaved = await write("PUT", `${posts}/${carouselId}`, reel);
+  assert.equal(reelSaved.status, 200);
+  assert.deepEqual([(await reelSaved.json())].map(row => [row.format, row.video_url]), [["reel", video]]);
+  assert.equal((await write("POST", posts, media({ format: "reel", video_url: video }))).status, 200);
+  assert.equal((await write("POST", posts, media({ format: "story", video_url: video }))).status, 409);
 
   const { refreshWorkspacePublication, submitWorkspacePublication } = await import("../server/services/workspace-publication.service.js");
   const publication = { workspaceId: studio, actorId: owner, postId: carouselId, accountIds: ["fixture-instagram"] };

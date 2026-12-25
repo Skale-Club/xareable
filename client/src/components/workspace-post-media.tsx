@@ -8,10 +8,14 @@ export function workspacePostImages(post: WorkspacePost) {
   return post.image_urls ?? (post.image_url ? [post.image_url] : []);
 }
 
-export function WorkspacePostMediaPreview({ imageUrls }: { imageUrls: readonly string[] }) {
+export function WorkspacePostMediaPreview({ imageUrls, videoUrl }: { imageUrls: readonly string[]; videoUrl?: string | null }) {
   const { t } = useTranslation();
   const [index, setIndex] = useState(0);
   const src = imageUrls[index];
+  if (videoUrl) {
+    return <video src={videoUrl} poster={src} controls playsInline preload="metadata"
+      className="max-h-64 w-full rounded-md bg-muted object-contain" />;
+  }
   if (!src) return null;
 
   return (

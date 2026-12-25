@@ -27,6 +27,7 @@ import { Router, Request, Response } from "express";
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import { authenticateUser, AuthenticatedRequest } from "../middleware/auth.middleware.js";
+import { WORKSPACE_VIDEO_MAX_BYTES } from "../../shared/workspace-posts.js";
 import { isWorkspaceRole, roleCan } from "../../shared/workspace-permissions.js";
 import { validateBase64Upload } from "../lib/upload-validation.js";
 import {
@@ -54,7 +55,13 @@ const ALLOWED_IMAGE_TYPES = [
     "image/gif",
 ] as const;
 
+/** Company reels and stories. Signed uploads only: a video never passes through this process. */
+const ALLOWED_VIDEO_TYPES = ["video/mp4", "video/quicktime"] as const;
+const VIDEO_UPLOAD_EXPIRY_SECONDS = 900;
+
 const EXT_BY_MIME: Record<string, string> = {
+    "video/mp4": "mp4",
+    "video/quicktime": "mov",
     "image/png": "png",
     "image/jpeg": "jpg",
     "image/webp": "webp",
@@ -65,6 +72,7 @@ const uploadKindSchema = z.enum([
     "brand-logo",
     "workspace-logo",
     "workspace-post-image",
+    "workspace-post-video",
     "brand-reference",
     "scenery-preview",
     "style-board",
@@ -84,8 +92,8 @@ const slugSchema = z
 
 const signRequestSchema = z.object({
     kind: uploadKindSchema,
-    contentType: z.enum(ALLOWED_IMAGE_TYPES),
-    contentLength: z.number().int().positive().max(MAX_UPLOAD_BYTES),
+    contentType: z.enum([...ALLOWED_IMAGE_TYPES, ...ALLOWED_VIDEO_TYPES]),
+    contentLength: z.number().int().positive().max(WORKSPACE_VIDEO_MAX_BYTES),
     /** Required for `scenery-preview` — the scenery the image belongs to. */
     sceneryId: z.string().uuid().optional(),
     workspaceId: z.string().uuid().optional(),
@@ -93,6 +101,14 @@ const signRequestSchema = z.object({
     scope: slugSchema.optional(),
     /** Required for `style-board` — the style/mood the board belongs to. */
     styleId: slugSchema.optional(),
+}).superRefine(({ kind, contentType, contentLength }, ctx) => {
+    const video = contentType.startsWith("video/");
+    if (video !== (kind === "workspace-post-video")) {
+        ctx.addIssue({ code: "custom", path: ["contentType"], message: "File type does not match the upload kind" });
+    }
+    if (!video && contentLength > MAX_UPLOAD_BYTES) {
+        ctx.addIssue({ code: "custom", path: ["contentLength"], message: "Image exceeds the 5 MB limit" });
+    }
 });
 
 const directRequestSchema = z.object({
@@ -154,7 +170,8 @@ function resolveKey(
             };
 
         case "workspace-post-image":
-            if (!workspaceId) return "workspaceId is required for company post images";
+        case "workspace-post-video":
+            if (!workspaceId) return "workspaceId is required for company post media";
             return {
                 key: `workspaces/${workspaceId}/posts/${randomUUID()}.${ext}`,
                 cacheControl: IMMUTABLE_CACHE_CONTROL,
@@ -185,7 +202,7 @@ function resolveKey(
  * they are admin-only. Brand assets belong to the caller and are not.
  */
 async function kindAllowedFor(kind: UploadKind, auth: Extract<Awaited<ReturnType<typeof authenticateUser>>, { success: true }>, workspaceId?: string): Promise<boolean> {
-    if (kind === "workspace-logo" || kind === "workspace-post-image") {
+    if (kind === "workspace-logo" || kind === "workspace-post-image" || kind === "workspace-post-video") {
         if (!workspaceId) return false;
         const { data, error } = await auth.supabase.rpc("workspace_post_role", { target_workspace_id: workspaceId });
         const capability = kind === "workspace-logo" ? "edit_settings" : "create_content";
@@ -233,6 +250,10 @@ router.post("/api/uploads/sign", async (req: Request, res: Response): Promise<vo
 
     // No R2 → tell the client to come back through the proxy transport.
     if (!(await isR2Enabled())) {
+        if (kind === "workspace-post-video") {
+            res.status(503).json({ message: "Video uploads need R2 storage. Paste a public HTTPS video URL instead." });
+            return;
+        }
         res.json({ mode: "proxy", uploadPath: "/api/uploads/direct" });
         return;
     }
@@ -250,6 +271,7 @@ router.post("/api/uploads/sign", async (req: Request, res: Response): Promise<vo
             contentType,
             contentLength,
             cacheControl: policy.cacheControl,
+            ...(kind === "workspace-post-video" ? { expiresIn: VIDEO_UPLOAD_EXPIRY_SECONDS } : {}),
         });
         res.json({ mode: "presign", ...signed });
     } catch (error) {

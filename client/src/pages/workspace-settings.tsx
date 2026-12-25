@@ -108,7 +108,8 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
         ) : section === "logo" ? (
           <WorkspaceLogoSettings workspace={workspace} canEdit={canEdit} />
         ) : section === "mcp" ? (
-          <WorkspaceMcpSettings key={workspace.id} workspaceId={workspace.id} canWrite={roleCan(workspace.role, "create_content")} />
+          <WorkspaceMcpSettings key={workspace.id} workspaceId={workspace.id} canWrite={roleCan(workspace.role, "create_content")}
+            canPublish={roleCan(workspace.role, "publish")} />
         ) : section === "social" ? (
           canEdit ? <WorkspaceZernioSettings key={workspace.id} workspaceId={workspace.id} /> : (
             <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
