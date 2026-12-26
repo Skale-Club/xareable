@@ -308,10 +308,31 @@ try {
   const connections = `/api/mcp/connections/${company}`;
   await request(`${connections}/key`, json({ label: "Hermes", can_write: true }, viewer), 403);
   const hermes = await (await request(`${connections}/key`, json({ label: "Hermes", can_write: true }, owner), 201)).json();
-  assert(Date.parse(hermes.expires_at) - Date.now() > 179 * 86_400_000);
+  assert.equal(hermes.expires_at, null);
   const listed = await (await request(connections, { headers: { Authorization: `Bearer ${owner}` } })).json();
   assert.deepEqual(listed.connections.map((item: { label: string }) => item.label), ["Hermes"]);
   assert(!JSON.stringify(listed).includes(hermes.key));
+  assert.equal(listed.connections[0].expires_at, null);
+
+  // Keys made under the old 180-day rule: SimulaGol's live publishing ones stop expiring. An expired one stays dead; a draft-only one and another company's keep their date.
+  const dated = async (workspace: string, label: string, expires: string, publish = true) => {
+    const key = `xar_key_${createCredential()}`;
+    await db.query(`insert into mcp_connections (label,resource,scope,user_id,workspace_id,can_write,can_publish,access_hash,access_expires_at,expires_at)
+      select $1,resource,scope,$2::uuid,$3::uuid,false,$7::boolean,$4,$5::timestamptz,$5::timestamptz from mcp_connections where access_hash = $6`,
+      [label, owner, workspace, hashCredential(key), expires, hashCredential(hermes.key), publish]);
+    return key;
+  };
+  const soon = new Date(Date.now() + 86_400_000).toISOString();
+  const [old, dead] = [await dated(company, "Old", soon), await dated(company, "Dead", "2026-01-01T00:00:00Z"), await dated(other, "Elsewhere", soon)];
+  await dated(company, "Replaced", soon, false);
+  await db.exec(await readFile(new URL("../supabase/migrations/20261225002000_simulagol_lasting_keys.sql", import.meta.url), "utf8"));
+  const ends = await db.query("select label, expires_at = 'infinity' and access_expires_at = 'infinity' as forever from mcp_connections where label in ('Old','Dead','Elsewhere','Replaced') order by label");
+  assert.deepEqual(ends.rows, [{ label: "Dead", forever: false }, { label: "Elsewhere", forever: false }, { label: "Old", forever: true }, { label: "Replaced", forever: false }]);
+  const oldClient = await clientFor(old);
+  assert.equal(structured(await oldClient.callTool({ name: "get_workspace" })).id, company);
+  await oldClient.close();
+  await request("/api/mcp", { headers: { Authorization: `Bearer ${dead}` } }, 401);
+  await db.query("delete from mcp_connections where label in ('Old','Dead','Elsewhere','Replaced')");
   const hermesClient = await clientFor(hermes.key);
   assert.equal(structured(await hermesClient.callTool({ name: "get_workspace" })).can_write, true);
   assert.equal(structured(await hermesClient.callTool({ name: "get_workspace" })).can_publish, false);

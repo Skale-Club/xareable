@@ -13,7 +13,7 @@ import { workspaceRequest } from "@/lib/workspace";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useToast } from "@/hooks/use-toast";
 
-type Connection = { id: string; label: string; type: "key" | "oauth"; can_write: boolean; can_publish: boolean; expires_at: string };
+type Connection = { id: string; label: string; type: "key" | "oauth"; can_write: boolean; can_publish: boolean; expires_at: string | null };
 
 export function WorkspaceMcpSettings({ workspaceId, canWrite, canPublish }: { workspaceId: string; canWrite: boolean; canPublish: boolean }) {
   const { t } = useTranslation();
@@ -82,7 +82,7 @@ export function WorkspaceMcpSettings({ workspaceId, canWrite, canPublish }: { wo
               <Label htmlFor="mcp-key-label">{t("Key name")}</Label>
               <Input id="mcp-key-label" value={label} required maxLength={100} onChange={event => setLabel(event.target.value)} />
             </div>
-            <p className="text-sm text-muted-foreground">{t("Use a 180-day key for Hermes or another service with bearer authentication.")}</p>
+            <p className="text-sm text-muted-foreground">{t("Use a key for Hermes or another service with bearer authentication. It works until you revoke it.")}</p>
             {canWrite && <label className="flex items-start gap-2 text-sm">
               <input className="mt-0.5" type="checkbox" checked={write} onChange={event => setWrite(event.target.checked)} />
               {t("Also allow uploads and draft changes")}
@@ -107,7 +107,7 @@ export function WorkspaceMcpSettings({ workspaceId, canWrite, canPublish }: { wo
               <ul className="divide-y">{connections.data.connections.map(item => <li className="flex items-center justify-between gap-3 py-3" key={item.id}>
                 <div className="min-w-0 break-words">
                   <p className="font-medium">{item.label}</p>
-                  <p className="text-sm text-muted-foreground">{item.type === "oauth" ? "OAuth" : t("Access key")} · {permissions(item)} · {t("Expires")} {new Date(item.expires_at).toLocaleDateString()}</p>
+                  <p className="text-sm text-muted-foreground">{item.type === "oauth" ? "OAuth" : t("Access key")} · {permissions(item)} · {item.expires_at ? `${t("Expires")} ${new Date(item.expires_at).toLocaleDateString()}` : t("Does not expire")}</p>
                 </div>
                 <Button variant="outline" onClick={() => setRevoke(item)}>{t("Revoke")}</Button>
               </li>)}</ul>

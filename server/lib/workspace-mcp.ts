@@ -17,7 +17,8 @@ import { DEFAULT_MAX_UPLOAD_BYTES, validateBase64Upload } from "./upload-validat
 export const MCP_PATH = "/api/mcp";
 export const MCP_SCOPE = "workspace:drafts";
 export const MCP_TOKEN_TTL = 3600;
-export const MCP_KEY_TTL_DAYS = 180;
+/** PostgreSQL's own "never": an access key works until it is revoked or its member loses the role. */
+export const MCP_KEY_EXPIRY = "infinity";
 export const MCP_OPAQUE_CREDENTIAL = /^[a-zA-Z0-9_-]{43}$/;
 
 export function hashCredential(value: string) {

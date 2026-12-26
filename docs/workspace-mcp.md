@@ -27,7 +27,7 @@ The name `xareable-remote` can coexist with the earlier local `xareable` entry. 
 
 ## Hermes on Xmail
 
-1. Open **SimulaGol → Settings → MCP**, name the key `Hermes`, and enable uploads and draft changes. Enable publishing only if Hermes should publish after an approval in the conversation. An existing key cannot be upgraded: create a new one, replace it on the host, and revoke the old one. Copy the key at creation. It expires after 180 days. Revoke it from the same screen when rotating or disconnecting the integration.
+1. Open **SimulaGol → Settings → MCP**, name the key `Hermes`, and enable uploads and draft changes. Enable publishing only if Hermes should publish after an approval in the conversation. An existing key cannot be upgraded: create a new one, replace it on the host, and revoke the old one. Copy the key at creation. It does not expire: it stops when it is revoked or when its member loses the role. Revoke it from the same screen when rotating or disconnecting the integration.
 2. In the protected Hermes configuration on the Xmail host, add this entry under the existing `mcp_servers:` key. Keep the actual key out of Git, logs, and chat.
 
    ```yaml

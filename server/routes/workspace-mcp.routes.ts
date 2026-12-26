@@ -8,7 +8,7 @@ import { extractToken } from "../middleware/auth.middleware.js";
 import { createAdminSupabase, createServerSupabase } from "../supabase.js";
 import { presignPut, putObject } from "../lib/r2.js";
 import {
-  buildWorkspaceMcp, createCredential, hashCredential, MCP_KEY_TTL_DAYS, MCP_OPAQUE_CREDENTIAL,
+  buildWorkspaceMcp, createCredential, hashCredential, MCP_KEY_EXPIRY, MCP_OPAQUE_CREDENTIAL,
   MCP_PATH, MCP_SCOPE, MCP_TOKEN_TTL, type McpActor,
 } from "../lib/workspace-mcp.js";
 
@@ -304,7 +304,8 @@ export function createWorkspaceMcpRouter({
     const { data, error } = await admin().from("mcp_connections").select("id,label,client_id,can_write,can_publish,created_at,expires_at")
       .eq("user_id", user.id).eq("workspace_id", workspace.data).eq("resource", resource).gt("expires_at", new Date().toISOString()).order("created_at", { ascending: false });
     if (error) return oauthError(res, 503, "temporarily_unavailable");
-    return res.json({ resource, connections: data.map(row => ({ ...row, type: row.client_id ? "oauth" : "key", client_id: undefined })) });
+    return res.json({ resource, connections: data.map(row => ({ ...row, type: row.client_id ? "oauth" : "key", client_id: undefined,
+      expires_at: Number.isNaN(Date.parse(row.expires_at)) ? null : row.expires_at })) });
   });
 
   router.post(`${browserPath}/:workspaceId/key`, limited, async (req, res) => {
@@ -321,13 +322,12 @@ export function createWorkspaceMcpRouter({
     if (!isWorkspaceRole(role) || (parsed.data.can_write && !roleCan(role, "create_content")) ||
       (parsed.data.can_publish && !roleCan(role, "publish"))) return oauthError(res, 403, "access_denied");
     const key = `xar_key_${createCredential()}`;
-    const expires = new Date(Date.now() + MCP_KEY_TTL_DAYS * 86_400_000).toISOString();
     const { error: insertError } = await db.from("mcp_connections").insert({ label: parsed.data.label,
       resource, scope: MCP_SCOPE, user_id: user.id, workspace_id: workspace.data, can_write: parsed.data.can_write, can_publish: parsed.data.can_publish,
-      access_hash: hashCredential(key), access_expires_at: expires, expires_at: expires,
+      access_hash: hashCredential(key), access_expires_at: MCP_KEY_EXPIRY, expires_at: MCP_KEY_EXPIRY,
     });
     if (insertError) return oauthError(res, insertError.code === "23503" ? 403 : 503, insertError.code === "23503" ? "access_denied" : "temporarily_unavailable");
-    return res.status(201).json({ key, expires_at: expires });
+    return res.status(201).json({ key, expires_at: null });
   });
 
   router.delete(`${browserPath}/:workspaceId/:id`, async (req, res) => {
