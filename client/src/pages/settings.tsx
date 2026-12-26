@@ -24,8 +24,6 @@ import {
   X,
   ShieldCheck,
   Trash2,
-  Instagram,
-  Facebook,
 } from "lucide-react";
 import {
   DEFAULT_STYLE_CATALOG,
@@ -46,6 +44,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { queryClient, apiRequest } from "@/lib/queryClient";
+import { SocialPlatformIcon } from "@/components/social-platform-icon";
+import { SOCIAL_PLATFORMS, SOCIAL_PLATFORM_NAMES, type SocialPlatform } from "@shared/social-platforms";
 
 function isValidHex(val: string) {
   return /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(val);
@@ -118,7 +118,7 @@ export default function SettingsPage() {
   const [editingZernioKey, setEditingZernioKey] = useState(false);
   const [savingZernioKey, setSavingZernioKey] = useState(false);
   const [removingZernioKey, setRemovingZernioKey] = useState(false);
-  const [connectingPlatform, setConnectingPlatform] = useState<"instagram" | "facebook" | null>(null);
+  const [connectingPlatform, setConnectingPlatform] = useState<SocialPlatform | null>(null);
   const [pendingDisconnectAccountId, setPendingDisconnectAccountId] = useState<string | null>(null);
   const [disconnectingAccount, setDisconnectingAccount] = useState(false);
 
@@ -493,7 +493,7 @@ export default function SettingsPage() {
     }
   }
 
-  async function handleConnectSocial(platform: "instagram" | "facebook") {
+  async function handleConnectSocial(platform: SocialPlatform) {
     setConnectingPlatform(platform);
     try {
       const res = await apiRequest("POST", "/api/social/connect", { platform });
@@ -1205,32 +1205,22 @@ export default function SettingsPage() {
                     </ul>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      variant="outline"
-                      onClick={() => handleConnectSocial("instagram")}
-                      disabled={changingZernioKey || connectingPlatform !== null}
-                      data-testid="button-connect-instagram"
-                    >
-                      {connectingPlatform === "instagram" ? (
-                        <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
-                      ) : (
-                        <Instagram aria-hidden="true" className="mr-2 h-4 w-4" />
-                      )}
-                      {t("Connect Instagram")}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => handleConnectSocial("facebook")}
-                      disabled={changingZernioKey || connectingPlatform !== null}
-                      data-testid="button-connect-facebook"
-                    >
-                      {connectingPlatform === "facebook" ? (
-                        <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
-                      ) : (
-                        <Facebook aria-hidden="true" className="mr-2 h-4 w-4" />
-                      )}
-                      {t("Connect Facebook")}
-                    </Button>
+                    {SOCIAL_PLATFORMS.map((platform) => (
+                      <Button
+                        key={platform}
+                        variant="outline"
+                        onClick={() => handleConnectSocial(platform)}
+                        disabled={changingZernioKey || connectingPlatform !== null}
+                        data-testid={`button-connect-${platform}`}
+                      >
+                        {connectingPlatform === platform ? (
+                          <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <SocialPlatformIcon platform={platform} className="mr-2 h-4 w-4" />
+                        )}
+                        {t(`Connect ${SOCIAL_PLATFORM_NAMES[platform]}`)}
+                      </Button>
+                    ))}
                   </div>
                 </div>
               )}

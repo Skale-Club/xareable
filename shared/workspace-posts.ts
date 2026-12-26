@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { socialPlatformSchema } from "./social-platforms.js";
 
 export const WORKSPACE_POST_PAGE_SIZE = 12;
 export const WORKSPACE_CAROUSEL_MAX_SLIDES = 10;
@@ -56,6 +57,6 @@ export const workspacePublishInputSchema = z.object({
 
 export const workspacePublishTargetsSchema = z.array(z.object({
   id: z.string(),
-  platform: z.enum(["instagram", "facebook"]),
+  platform: socialPlatformSchema,
   name: z.string(),
 }));

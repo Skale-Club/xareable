@@ -20,6 +20,7 @@ import {
     ZernioApiError,
     type ZernioCreatePostPayload,
     type ZernioMediaItem,
+    tiktokPostSettings,
     type ZernioPlatformTarget,
 } from "../lib/zernio.js";
 import { resolveZernioCredentials, type ZernioCredentials } from "./zernio-credentials.service.js";
@@ -137,8 +138,11 @@ function buildMediaItems(post: PublishSourcePost, slides: PublishSourceSlide[]):
 
 function buildPlatformSpecificData(
     platform: string,
+    video: boolean,
     instagramOptions: InstagramPublishOptions | undefined,
 ): Record<string, unknown> {
+    // TikTok's photo endpoint has no AI disclosure and refuses the flag.
+    if (platform === "tiktok") return { ...tiktokPostSettings(video), ...(video ? { videoMadeWithAi: true } : {}) };
     if (platform !== "instagram") return {};
 
     const mapped: Record<string, unknown> = {};
@@ -178,7 +182,7 @@ export function buildZernioPostPayload(
     const platforms: ZernioPlatformTarget[] = targets.map((target) => ({
         platform: target.platform,
         accountId: target.zernio_account_id,
-        platformSpecificData: buildPlatformSpecificData(target.platform, opts.instagram_options),
+        platformSpecificData: buildPlatformSpecificData(target.platform, post.content_type === "video", opts.instagram_options),
     }));
 
     const timing = isEffectivelyNow(opts.scheduled_for)

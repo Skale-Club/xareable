@@ -51,7 +51,7 @@ await db.query("insert into workspace_posts (id,workspace_id,created_by,caption)
 // statements. The test runs the migration and every permission/token RPC as
 // service_role, while Supabase Auth and object storage use local fixtures.
 const allowedTables = new Set(["mcp_clients", "mcp_authorizations", "mcp_connections", "workspace_members",
-  "workspace_zernio_settings", "workspace_post_publications"]);
+  "workspace_zernio_settings", "workspace_post_publications", "workspace_posts"]);
 const scalarFunctions = new Set(["mcp_decide_authorization", "mcp_exchange_token", "mcp_save_draft_v3", "reserve_workspace_mcp_publication"]);
 const rpcFunctions = new Set([...scalarFunctions, "mcp_connection_actor", "mcp_list_posts_v2"]);
 const identifier = (value: string) => {
@@ -134,6 +134,8 @@ globalThis.fetch = async (input, init) => {
     return Response.json({ accounts: [
       { _id: "company-instagram", platform: "instagram", displayName: "SimulaGol", profileId: "company-profile" },
       { _id: "company-facebook", platform: "facebook", displayName: "SimulaGol page", profileId: "company-profile" },
+      { _id: "company-tiktok", platform: "tiktok", displayName: "SimulaGol videos", profileId: "company-profile" },
+      { _id: "company-other", platform: "linkedin", displayName: "Not supported", profileId: "company-profile" },
       { _id: "other-instagram", platform: "instagram", displayName: "Other", profileId: "other-profile" },
     ] });
   }
@@ -346,7 +348,7 @@ try {
   const call = (name: string, args: Record<string, unknown> = {}) => publisher.callTool({ name, arguments: args });
   assert.deepEqual(structured(await call("list_publish_targets")).accounts, []);
   await db.query("insert into workspace_zernio_settings values ($1,$2,'company-profile','SimulaGol')", [company, encryptSecret("company-provider-key")]);
-  assert.deepEqual((structured(await call("list_publish_targets")).accounts as { id: string }[]).map(account => account.id), ["company-instagram", "company-facebook"]);
+  assert.deepEqual((structured(await call("list_publish_targets")).accounts as { id: string }[]).map(account => account.id), ["company-instagram", "company-facebook", "company-tiktok"]);
 
   const video = structured(await call("upload_video", { content_type: "video/mp4", content_length: 512 }));
   assert.equal(video.video_url, "https://cdn.example.test/signed-video.mp4");
@@ -401,6 +403,25 @@ try {
     assert.equal(structured(await call("check_publication", { post_id: id })).status, "published");
     providerStatus = "pending";
   }
+
+  // TikTok takes a reel with its cover and a photo post, always with its settings stated, and never a story.
+  const settings = { privacyLevel: "PUBLIC_TO_EVERYONE", allowComment: true, contentPreviewConfirmed: true, expressConsentGiven: true };
+  const forVideo = { ...settings, allowDuet: true, allowStitch: true };
+  for (const { fields, expected } of [
+    { fields: { image_url: cover }, expected: settings },
+    { fields: { format: "reel", video_url: video.video_url }, expected: forVideo },
+    { fields: { format: "reel", image_url: cover, video_url: video.video_url }, expected: { ...forVideo, videoCoverImageUrl: cover } },
+  ]) {
+    const id = await save(fields);
+    assert.deepEqual(structured(await call("publish_post", { post_id: id, account_ids: ["company-tiktok"] })), { post_id: id, status: "submitted" });
+    const { platforms, content } = sent.at(-1)!;
+    assert.deepEqual({ platforms, content }, { content: "Goal of the week",
+      platforms: [{ platform: "tiktok", accountId: "company-tiktok", platformSpecificData: expected }] });
+  }
+  const storyForTiktok = await save({ format: "story", video_url: video.video_url }), beforeStory = sent.length;
+  assert.equal((await call("publish_post", { post_id: storyForTiktok, account_ids: ["company-instagram", "company-tiktok"] })).isError, true);
+  assert.equal(sent.length, beforeStory);
+  assert.deepEqual(structured(await call("publish_post", { post_id: storyForTiktok, account_ids: ["company-instagram"] })), { post_id: storyForTiktok, status: "submitted" });
 
   // An update can change the format, and keeps it when the field is omitted.
   const changing = await save({ image_url: cover });

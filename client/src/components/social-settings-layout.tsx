@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Facebook, Instagram, Link2 } from "lucide-react";
+import { SocialPlatformIcon } from "@/components/social-platform-icon";
+import { isSocialPlatform, SOCIAL_PLATFORM_NAMES } from "@shared/social-platforms";
 
 export function SocialSettingsLayout({ children }: { children: ReactNode }) {
   return (
@@ -34,8 +35,7 @@ export function SocialAccountIdentity({ platform, name, username }: {
   name?: string | null;
   username?: string | null;
 }) {
-  const Icon = platform === "instagram" ? Instagram : platform === "facebook" ? Facebook : Link2;
-  const platformName = platform.charAt(0).toUpperCase() + platform.slice(1);
+  const platformName = isSocialPlatform(platform) ? SOCIAL_PLATFORM_NAMES[platform] : platform.charAt(0).toUpperCase() + platform.slice(1);
   const displayName = name?.trim();
   const normalizedUsername = username?.trim().replace(/^@+/, "");
   const handle = normalizedUsername ? "@" + normalizedUsername : "";
@@ -46,7 +46,7 @@ export function SocialAccountIdentity({ platform, name, username }: {
   return (
     <span className="flex min-w-0 items-center gap-3">
       <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg border bg-muted/50 text-muted-foreground">
-        <Icon className="size-4" />
+        <SocialPlatformIcon platform={platform} className="size-4" />
       </span>
       <span className="min-w-0">
         <span className="block break-words text-sm font-medium">{title}</span>

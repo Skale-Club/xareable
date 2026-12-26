@@ -158,7 +158,8 @@ try {
         companyProfile = zernioProfile;
       }
       if (url.pathname === zernioPath + "/accounts") {
-        return json({ profile_id: zernioProfile.id, accounts: [{ id: "company-ig", platform: "instagram", name: "simula.gol.fixture", active: true }] });
+        return json({ profile_id: zernioProfile.id, accounts: [{ id: "company-ig", platform: "instagram", name: "simula.gol.fixture", active: true },
+          { id: "company-tt", platform: "tiktok", name: "simula.gol.videos", active: true }] });
       }
       return json({ profile: companyProfile, can_save: true });
     }
@@ -191,7 +192,8 @@ try {
       return json(generated);
     }
     if (url.pathname === postsPath + "/publish-targets") {
-      return json(companyProfile ? [{ id: "company-ig", platform: "instagram", name: "simula.gol.fixture" }] : []);
+      return json(companyProfile ? [{ id: "company-ig", platform: "instagram", name: "simula.gol.fixture" },
+        { id: "company-tt", platform: "tiktok", name: "simula.gol.videos" }] : []);
     }
     if (url.pathname === postsPath + "/" + generatedPostId + "/publish") {
       assert.deepEqual(req.postDataJSON().account_ids, ["company-ig"]);
@@ -349,6 +351,8 @@ try {
   await page.getByRole("button", { name: "Save key", exact: true }).click();
   await page.getByText("simula.gol.fixture", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Connect Instagram" }).waitFor();
+  await page.getByRole("button", { name: "Connect TikTok" }).waitFor();
+  await page.getByText("simula.gol.videos", { exact: true }).waitFor();
   assert.equal(await page.getByLabel("Zernio API Key", { exact: true }).count(), 0);
 
   await page.goto(origin + "/workspace-settings");
@@ -405,6 +409,11 @@ try {
   await generatedCard.getByText("SimulaGol generated launch").waitFor();
   await generatedCard.getByRole("button", { name: "Publish now" }).click();
   const publishing = page.getByRole("dialog", { name: "Publish now" });
+  const tiktokNote = publishing.getByText("On TikTok this is published for everyone", { exact: false });
+  await publishing.getByRole("checkbox", { name: "simula.gol.videos · TikTok" }).check();
+  await tiktokNote.waitFor();
+  await publishing.getByRole("checkbox", { name: "simula.gol.videos · TikTok" }).uncheck();
+  await tiktokNote.waitFor({ state: "hidden" });
   await publishing.getByRole("checkbox", { name: "simula.gol.fixture · Instagram" }).check();
   await publishing.getByRole("button", { name: "Publish now" }).click();
   await generatedCard.getByText("Awaiting Zernio confirmation").waitFor();

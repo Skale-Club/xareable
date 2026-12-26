@@ -298,7 +298,7 @@ Three further guards keep the sweep from degenerating:
 
 - Scheduling via Zernio queues (`queuedFromProfile`) — we pass explicit
   `scheduledFor` only.
-- Other Zernio platforms (LinkedIn, TikTok, X, …) — schema already
+- Other Zernio platforms (LinkedIn, X, …) — schema already
   platform-agnostic (`platform text`).
 - Post analytics ingestion (`/v1/analytics/*`).
 - Auto-publish on generation ("create & post" one-click) — trivial follow-up

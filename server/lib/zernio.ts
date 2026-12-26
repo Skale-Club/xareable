@@ -305,6 +305,21 @@ export interface ZernioPlatformTarget {
     platformSpecificData?: Record<string, unknown>;
 }
 
+/**
+ * TikTok publishes nothing by default: who can see the post, what others may do
+ * with it and the member's consent must all be stated. Business accounts only
+ * take public videos. The person who publishes sees these choices first.
+ */
+export function tiktokPostSettings(video: boolean): Record<string, unknown> {
+    return {
+        privacyLevel: "PUBLIC_TO_EVERYONE",
+        allowComment: true,
+        ...(video ? { allowDuet: true, allowStitch: true } : {}),
+        contentPreviewConfirmed: true,
+        expressConsentGiven: true,
+    };
+}
+
 export interface ZernioCreatePostPayload {
     content?: string;
     mediaItems?: ZernioMediaItem[];

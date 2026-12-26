@@ -5,7 +5,7 @@ import {
   type WorkspacePublicationStatus,
 } from "../../shared/workspace-posts.js";
 import {
-  createZernioPost, findZernioPostByExternalId, getZernioPost, ZernioApiError,
+  createZernioPost, findZernioPostByExternalId, getZernioPost, tiktokPostSettings, ZernioApiError,
   type ZernioCreatePostPayload, type ZernioPlatformTarget, type ZernioPost,
 } from "../lib/zernio.js";
 import { createAdminSupabase } from "../supabase.js";
@@ -39,11 +39,18 @@ function publicationStatus(post: ZernioPost): WorkspacePublicationStatus {
 
 /**
  * Instagram turns a single video into a reel and refuses "reel" as a content
- * type; Facebook needs it. Stories show no caption on either network.
+ * type; Facebook needs it. Stories show no caption on either network. TikTok
+ * has no stories here: a video is a video post and images are a photo post.
  */
 function providerPost(post: ReservedPost, targets: ZernioPlatformTarget[]): ZernioCreatePostPayload {
   const { format, image_url, image_urls, video_url } = post;
   const platforms = targets.map(target => {
+    if (target.platform === "tiktok") {
+      return { ...target, platformSpecificData: {
+        ...tiktokPostSettings(Boolean(video_url)),
+        ...(video_url && image_url ? { videoCoverImageUrl: image_url } : {}),
+      } };
+    }
     if (format === "feed") return target;
     if (format === "story") return { ...target, platformSpecificData: { contentType: "story" } };
     if (target.platform === "facebook") return { ...target, platformSpecificData: { contentType: "reel" } };
@@ -91,6 +98,11 @@ export async function submitWorkspacePublication(input: {
     .map(({ platform, id }) => ({ platform, accountId: id }));
   if (platforms.length !== accountIds.length || new Set(platforms.map(account => account.accountId)).size !== accountIds.length) {
     throw new WorkspacePublicationError(400, "Select active accounts from this workspace.");
+  }
+  if (platforms.some(account => account.platform === "tiktok")) {
+    const post = await db.from("workspace_posts").select("format").eq("workspace_id", workspaceId).eq("id", postId).maybeSingle();
+    if (post.error) throw new WorkspacePublicationError(503, "Could not read this draft.");
+    if (post.data?.format === "story") throw new WorkspacePublicationError(400, "TikTok does not take stories. Use a feed post or a reel.");
   }
 
   const parameters = {

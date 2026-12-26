@@ -12,6 +12,7 @@ import {
   workspacePublishTargetsSchema, workspacePublishInputSchema, workspacePublicationStatusSchema,
   type WorkspacePostFormat, type WorkspacePublicationStatus,
 } from "@shared/workspace-posts";
+import { SOCIAL_PLATFORM_NAMES } from "@shared/social-platforms";
 
 export default function WorkspacePublishDialog({
   workspaceName, postId, baseUrl, token, format, imageUrls, videoUrl, onClose, onPublish,
@@ -78,16 +79,23 @@ export default function WorkspacePublishDialog({
             {targets.data?.map((account, index) => {
               const id = `workspace-publish-target-${index}`;
               const checked = selected.includes(account.id);
+              const unsupported = format === "story" && account.platform === "tiktok";
               return (
                 <div className="flex items-center gap-3" key={account.id}>
-                  <Checkbox id={id} checked={checked} disabled={publish.isPending || (!checked && selected.length >= 10)}
+                  <Checkbox id={id} checked={checked} disabled={unsupported || publish.isPending || (!checked && selected.length >= 10)}
                     onCheckedChange={value => setSelected(current =>
                       value === true ? [...current, account.id] : current.filter(item => item !== account.id))} />
-                  <Label htmlFor={id}>{account.name} · {account.platform === "instagram" ? "Instagram" : "Facebook"}</Label>
+                  <Label htmlFor={id}>{account.name} · {SOCIAL_PLATFORM_NAMES[account.platform]}</Label>
                 </div>
               );
             })}
           </div>
+          {format !== "story" && targets.data?.some(account => account.platform === "tiktok" && selected.includes(account.id)) && (
+            <p className="text-sm text-muted-foreground">{t("On TikTok this is published for everyone, with comments, duets and stitches allowed.")}</p>
+          )}
+          {format === "story" && targets.data?.some(account => account.platform === "tiktok") && (
+            <p className="text-sm text-muted-foreground">{t("TikTok does not take stories. Use a feed post or a reel.")}</p>
+          )}
           {publish.isError && <p role="alert" className="text-sm text-destructive">{t(publish.error.message)}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={publish.isPending} onClick={onClose}>{t("Cancel")}</Button>

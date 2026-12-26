@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SOCIAL_PLATFORMS, socialPlatformSchema } from "./social-platforms";
 
 // ── Language Support ─────────────────────────────────────────────────────────
 
@@ -2014,8 +2015,7 @@ export type UpdateBillingPlanRequest = z.infer<typeof updateBillingPlanRequestSc
 // See docs/zernio-social-publishing.md for the credential hierarchy and full
 // endpoint contract. Schemas below mirror supabase/migrations/20260808000000_zernio_social_publishing.sql.
 
-export const SOCIAL_PLATFORMS = ["instagram", "facebook"] as const;
-export const socialPlatformSchema = z.enum(SOCIAL_PLATFORMS);
+export { SOCIAL_PLATFORMS, socialPlatformSchema };
 
 export const socialAccountSchema = z.object({
   id: z.string().uuid(),

@@ -19,6 +19,7 @@ import {
   type WorkspaceAutopilotTrack, type WorkspaceAutopilotTrackInput,
 } from "@shared/workspace-autopilot";
 import type { WorkspaceGenerationSettings } from "@shared/workspace-generation";
+import { SOCIAL_PLATFORM_NAMES } from "@shared/social-platforms";
 import { workspacePublishTargetsSchema } from "@shared/workspace-posts";
 import { roleCan } from "@shared/workspace-permissions";
 import type { z } from "zod";
@@ -171,7 +172,7 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
                           ? [...current.account_ids.filter(accountId => accounts.some(option => option.id === accountId)), account.id]
                           : current.account_ids.filter(accountId => accountId !== account.id),
                       }))} />
-                    <Label className="min-w-0 flex-1 cursor-pointer break-words leading-normal" htmlFor={accountInput}>{account.name} · {account.platform === "instagram" ? "Instagram" : "Facebook"}</Label>
+                    <Label className="min-w-0 flex-1 cursor-pointer break-words leading-normal" htmlFor={accountInput}>{account.name} · {SOCIAL_PLATFORM_NAMES[account.platform]}</Label>
                   </div>;
                 })}
               </div>

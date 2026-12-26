@@ -20,6 +20,7 @@ process.env.APP_URL = "https://workspace-app.invalid";
 const http = globalThis.fetch;
 let stored: { api_key_ciphertext: string; profile_id: string; profile_name: string } | null = null;
 let providerCalls = 0;
+let tiktokLogin = "https://business-api.tiktok.com/portal/auth?app_id=fixture";
 let sends = 0;
 let publication: Record<string, unknown> | null = null;
 globalThis.fetch = async (input, init) => {
@@ -56,8 +57,9 @@ globalThis.fetch = async (input, init) => {
         { _id: "unknown-profile", platform: "instagram", displayName: "No profile" },
       ] });
     }
-    assert.equal(url.pathname, "/api/v1/connect/instagram");
     assert.equal(url.searchParams.get("redirect_url"), "https://workspace-app.invalid/settings?tab=social");
+    if (url.pathname === "/api/v1/connect/tiktok") return Response.json({ authUrl: tiktokLogin });
+    assert.equal(url.pathname, "/api/v1/connect/instagram");
     return Response.json({ authUrl: "https://www.instagram.com/oauth/authorize?state=fixture" });
   }
 
@@ -145,6 +147,9 @@ try {
     { id: "company-facebook", platform: "facebook", name: "SimulaGol page", active: false },
   ]);
   assert.equal((await request("POST", endpoint + "/connect", { platform: "instagram" })).status, 200);
+  assert.deepEqual(await (await request("POST", endpoint + "/connect", { platform: "tiktok" })).json(), { auth_url: tiktokLogin });
+  tiktokLogin = "https://tiktok.com.example.invalid/portal/auth";
+  assert.equal((await request("POST", endpoint + "/connect", { platform: "tiktok" })).status, 502);
   assert.equal((await request("POST", endpoint + "/connect", { platform: "unsupported" })).status, 400);
   const postsEndpoint = `${base}/${company}/posts`;
   const publish = postsEndpoint + "/" + postId + "/publish";

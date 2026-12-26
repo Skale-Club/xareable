@@ -141,7 +141,7 @@ router.get(path + "/accounts", authenticate, authorize, async (req, res) => {
 
 router.post(path + "/connect", authenticate, authorize, async (req, res) => {
   const parsed = workspaceZernioConnectSchema.safeParse(req.body);
-  if (!parsed.success) return res.status(400).json({ message: "Choose Instagram or Facebook." });
+  if (!parsed.success) return res.status(400).json({ message: "Choose Instagram, Facebook or TikTok." });
   if (!config.APP_URL) return res.status(503).json(unavailable);
   const connection = await getConnection(req as AuthenticatedRequest, res);
   if (!connection) return;
@@ -149,7 +149,7 @@ router.post(path + "/connect", authenticate, authorize, async (req, res) => {
     const redirect = new URL("/settings?tab=social", config.APP_URL);
     const { authUrl } = await getZernioConnectUrl(connection.key, parsed.data.platform, connection.profileId, redirect.href);
     const destination = new URL(authUrl);
-    const allowedHosts = ["zernio.com", "instagram.com", "facebook.com"];
+    const allowedHosts = ["zernio.com", "instagram.com", "facebook.com", "tiktok.com"];
     if (destination.protocol !== "https:" || destination.username || destination.password ||
       !allowedHosts.some(host => destination.hostname === host || destination.hostname.endsWith("." + host))) {
       return res.status(502).json({ message: "Zernio returned an invalid connection link." });

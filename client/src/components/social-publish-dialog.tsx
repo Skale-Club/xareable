@@ -40,6 +40,7 @@ import {
   LayoutPanelTop,
   Info,
 } from "lucide-react";
+import { SiTiktok } from "react-icons/si";
 import type { Post, SocialAccount, SocialStatusResponse, PostPublication } from "@shared/schema";
 
 type PublishablePost = Pick<Post, "id" | "caption" | "content_type" | "slide_count">;
@@ -61,6 +62,7 @@ type PublicationsResponse = { publications: PostPublication[] };
 function platformIcon(platform: string) {
   if (platform === "instagram") return Instagram;
   if (platform === "facebook") return Facebook;
+  if (platform === "tiktok") return SiTiktok;
   return Send;
 }
 
@@ -112,6 +114,10 @@ export function SocialPublishDialog({ open, onOpenChange, post }: SocialPublishD
   const publications = publicationsResp?.publications || [];
   const hasInstagramSelected = selectedAccountIds.some(
     (id) => accounts.find((a) => a.id === id)?.platform === "instagram",
+  );
+
+  const hasTiktokSelected = selectedAccountIds.some(
+    (id) => accounts.find((a) => a.id === id)?.platform === "tiktok",
   );
 
   const minDateTimeLocal = useMemo(() => {
@@ -200,7 +206,7 @@ export function SocialPublishDialog({ open, onOpenChange, post }: SocialPublishD
         <DialogHeader>
           <DialogTitle>{t("Publish to social media")}</DialogTitle>
           <DialogDescription>
-            {t("Send this post directly to your connected Instagram and Facebook accounts.")}
+            {t("Send this post directly to your connected social accounts.")}
           </DialogDescription>
         </DialogHeader>
 
@@ -212,7 +218,7 @@ export function SocialPublishDialog({ open, onOpenChange, post }: SocialPublishD
           <div className="flex flex-col items-center text-center gap-3 py-8">
             <Send className="w-8 h-8 text-muted-foreground" />
             <p className="text-sm text-muted-foreground max-w-sm">
-              {t("Connect a Zernio account to publish directly to Instagram and Facebook from Xareable.")}
+              {t("Connect a Zernio account to publish directly to Instagram, Facebook and TikTok from Xareable.")}
             </p>
             <Button onClick={handleGoToSettings} data-testid="button-goto-settings-social">
               {t("Go to Settings")}
@@ -330,6 +336,12 @@ export function SocialPublishDialog({ open, onOpenChange, post }: SocialPublishD
                 />
               )}
             </div>
+
+            {hasTiktokSelected && (
+              <p className="text-sm text-muted-foreground">
+                {t("On TikTok this is published for everyone, with comments, duets and stitches allowed.")}
+              </p>
+            )}
 
             {/* Instagram options */}
             {hasInstagramSelected && (

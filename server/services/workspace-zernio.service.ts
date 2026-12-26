@@ -1,3 +1,4 @@
+import { isSocialPlatform } from "../../shared/social-platforms.js";
 import { decryptSecret } from "../lib/secret-crypto.js";
 import { listZernioAccounts } from "../lib/zernio.js";
 import { createAdminSupabase } from "../supabase.js";
@@ -17,7 +18,7 @@ export async function listWorkspacePublishingAccounts(connection: { key: string;
   return accounts.flatMap(account => {
     const id = account._id ?? (account as { id?: string }).id;
     const { platform } = account;
-    if (!id || account.isActive === false || (platform !== "instagram" && platform !== "facebook")) return [];
+    if (!id || account.isActive === false || !isSocialPlatform(platform)) return [];
     return [{ id, platform, name: account.displayName || account.username || platform }];
   });
 }

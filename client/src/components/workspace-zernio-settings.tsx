@@ -14,6 +14,7 @@ import {
   workspaceZernioAccountsSchema, workspaceZernioProfilesSchema, workspaceZernioSettingsSchema,
   type WorkspaceZernioProfile,
 } from "@shared/workspace-zernio";
+import { SOCIAL_PLATFORMS, SOCIAL_PLATFORM_NAMES, type SocialPlatform } from "@shared/social-platforms";
 
 export function WorkspaceZernioSettings({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
@@ -73,7 +74,7 @@ export function WorkspaceZernioSettings({ workspaceId }: { workspaceId: string }
     },
   });
   const connectAccount = useMutation({
-    mutationFn: async (platform: "instagram" | "facebook") => z.object({ auth_url: z.string().url().startsWith("https://") })
+    mutationFn: async (platform: SocialPlatform) => z.object({ auth_url: z.string().url().startsWith("https://") })
       .parse(await workspaceRequest(accessToken, "POST", endpoint + "/connect", { body: { platform } })),
     onSuccess: data => window.location.assign(data.auth_url),
   });
@@ -218,8 +219,11 @@ export function WorkspaceZernioSettings({ workspaceId }: { workspaceId: string }
                 </ul>
               ) : <p className="text-sm text-muted-foreground">{t("This Zernio profile has no connected accounts.")}</p>}
               <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" disabled={busy} onClick={() => connectAccount.mutate("instagram")}>{t("Connect Instagram")}</Button>
-                <Button type="button" variant="outline" disabled={busy} onClick={() => connectAccount.mutate("facebook")}>{t("Connect Facebook")}</Button>
+                {SOCIAL_PLATFORMS.map(platform => (
+                  <Button key={platform} type="button" variant="outline" disabled={busy} onClick={() => connectAccount.mutate(platform)}>
+                    {t(`Connect ${SOCIAL_PLATFORM_NAMES[platform]}`)}
+                  </Button>
+                ))}
                 <Button type="button" variant="ghost" disabled={accounts.isFetching} onClick={() => void accounts.refetch()}>
                   {t("Refresh accounts")}
                 </Button>

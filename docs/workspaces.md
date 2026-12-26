@@ -6,7 +6,7 @@ Selecting a workspace opens its posts. A company has its own draft gallery, bran
 
 The company sidebar offers a post creation action, Posts, Autopilot, Trash, Settings, and Integrations. The post creation action opens generation when a source is available. Members with draft editing permission can move drafts to Trash and restore them. The mobile sidebar closes on navigation. If the selected workspace cannot be loaded, the page offers a retry or an explicit return to the personal workspace.
 
-Company Settings has Info, Colors, Logo, Style, and Social tabs. The Integrations shortcut opens Social directly. An owner or manager enters a Zernio API key, selects a profile, and can view its social accounts or open the Instagram and Facebook connection flows. The app stores the key encrypted for the company and rejects a profile assigned to a different workspace. Saving the key does not publish posts or start Autopilot.
+Company Settings has Info, Colors, Logo, Style, and Social tabs. The Integrations shortcut opens Social directly. An owner or manager enters a Zernio API key, selects a profile, and can view its social accounts or open the Instagram, Facebook and TikTok connection flows. The app stores the key encrypted for the company and rejects a profile assigned to a different workspace. Saving the key does not publish posts or start Autopilot.
 
 ## Company content workflow
 
@@ -14,7 +14,7 @@ A platform administrator can allow a company-owned OpenRouter key and set a mont
 
 Company draft editors can upload a single image or 2 to 10 distinct images for a carousel. The first slide is the cover. Editors can add, remove and reorder images before saving. The publication dialog previews each slide. Drafts submitted through the workspace MCP use the same ordered media fields.
 
-Members with publishing access choose one or more connected Instagram or Facebook accounts. The server verifies the accounts against the company's Zernio profile, reserves a submission, and sends every image in order. After an ambiguous carousel submission, Refresh status checks the existing receipt in the original Zernio profile without creating another publication.
+Members with publishing access choose one or more connected Instagram, Facebook or TikTok accounts. TikTok takes feed images (as a photo post) and reels, never stories; the post is public with comments, duets and stitches allowed, and the publish dialog says so. A reel's cover is sent as the TikTok cover too. A TikTok post cannot be deleted through the API, and Business accounts take at most 15 videos and 15 photo posts in 24 hours. The server verifies the accounts against the company's Zernio profile, reserves a submission, and sends every image in order. After an ambiguous carousel submission, Refresh status checks the existing receipt in the original Zernio profile without creating another publication.
 
 Autopilot supports multiple tracks with daily or weekly local times and an approval setting. Approval tracks generate up to 12 hours ahead. Automatic tracks generate at the slot. The sweep verifies the workspace manager, the active track revision and its Zernio profile before handing a post to Zernio. It marks stale slots without publishing them late. Tracking and review never use the personal workspace.
 

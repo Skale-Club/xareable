@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { socialPlatformSchema } from "./social-platforms.js";
 
 const apiKey = z.string().trim().min(10).max(512).regex(/^[!-~]+$/);
 const profileId = z.string().trim().min(1).max(128);
@@ -24,5 +25,5 @@ export const workspaceZernioAccountsSchema = z.object({
     active: z.boolean(),
   })),
 });
-export const workspaceZernioConnectSchema = z.object({ platform: z.enum(["instagram", "facebook"]) }).strict();
+export const workspaceZernioConnectSchema = z.object({ platform: socialPlatformSchema }).strict();
 export type WorkspaceZernioProfile = z.infer<typeof workspaceZernioProfileSchema>;

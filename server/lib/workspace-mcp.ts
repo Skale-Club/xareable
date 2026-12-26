@@ -201,7 +201,7 @@ export function buildWorkspaceMcp(db: SupabaseClient, actor: McpActor, hash: str
 
   function registerPublishTools() {
     server.registerTool("list_publish_targets", {
-      description: "List the active Instagram and Facebook accounts of this workspace that can receive a publication.",
+      description: "List the active Instagram, Facebook and TikTok accounts of this workspace that can receive a publication. TikTok takes feed posts and reels, not stories, and publishes them as public with comments, duets and stitches allowed.",
       inputSchema: {}, annotations: { ...readOnly, openWorldHint: true },
     }, async () => {
       try {

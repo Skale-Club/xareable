@@ -366,7 +366,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                   {workspacePostFormatSchema.options.map(format => <option key={format} value={format}>{t(formatLabels[format])}</option>)}
                 </select>
                 {editor.format === "story" && <p className="text-xs text-muted-foreground">{t("Use one vertical image or one video. Stories show no caption, so it stays as an internal note.")}</p>}
-                {editor.format === "reel" && <p className="text-xs text-muted-foreground">{t("Use one vertical 9:16 video. The image is an optional cover, used on Instagram.")}</p>}
+                {editor.format === "reel" && <p className="text-xs text-muted-foreground">{t("Use one vertical 9:16 video. The image is an optional cover, used on Instagram and TikTok.")}</p>}
               </div>
               <div className="space-y-2">
                 <Label htmlFor="workspace-post-caption">{t("Caption")}</Label>
