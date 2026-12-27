@@ -114,6 +114,9 @@ try {
       return json([]);
     }
 
+    if (url.origin === "https://assets.example.invalid" && req.method() === "GET") {
+      return route.fulfill({ status: 200, contentType: "image/gif", body: Buffer.from(logoUrl.split(",")[1], "base64") });
+    }
     if (url.origin !== origin) return route.abort();
     if (url.pathname === "/api/config") {
       return json({ supabaseUrl: mockSupabase, supabaseAnonKey: "fixture-anon-key" });
@@ -286,7 +289,7 @@ try {
   }
   const switcherBounds = await switcher.boundingBox();
   assert.ok(switcherBounds);
-  await switcher.click({ position: { x: switcherBounds.width - 4, y: 4 } });
+  await switcher.click({ position: { x: switcherBounds.width - 12, y: 12 } });
   await workspaceMenu.waitFor({ state: "visible" });
   await closeWorkspaceMenu();
   await switcher.press("Enter");
@@ -336,18 +339,18 @@ try {
   await page.getByTestId("settings-nav-colors").press("Enter");
   await page.getByRole("button", { name: "Add color" }).waitFor();
   await page.getByTestId("settings-nav-style").press("Enter");
-  await page.getByLabel("Style description").waitFor();
+  await page.getByRole("textbox", { name: "Visual Style" }).waitFor();
   await page.getByTestId("settings-nav-logo").press("Enter");
   await page.getByLabel("Upload logo").setInputFiles({
     name: "company.gif", mimeType: "image/gif", buffer: Buffer.from(logoUrl.split(",")[1], "base64"),
   });
-  await page.getByRole("button", { name: "Save logo" }).click();
   await page.getByTestId("sidebar-brand-logo").waitFor();
   assert.equal(await page.getByTestId("sidebar-brand-logo").getAttribute("src"), "https://assets.example.invalid/company.png");
   await page.getByTestId("nav-integrations").click();
   await page.getByLabel("Zernio API Key", { exact: true }).fill("fixture-company-key");
   await page.getByRole("button", { name: "Find Zernio profiles" }).click();
-  await page.getByRole("combobox", { name: "Zernio profile", exact: true }).selectOption("simula-fixture-profile");
+  await page.getByRole("combobox", { name: "Zernio profile", exact: true }).click();
+  await page.getByRole("option", { name: "SimulaGol profile" }).click();
   await page.getByRole("button", { name: "Save key", exact: true }).click();
   await page.getByText("simula.gol.fixture", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Connect Instagram" }).waitFor();
@@ -399,7 +402,7 @@ try {
   await policy.getByRole("button", { name: "Save changes" }).click();
   await policy.getByText("Workspace settings saved.").waitFor();
   await page.goto(origin + "/dashboard");
-  await page.getByRole("button", { name: "Generate post", exact: true }).click();
+  await page.getByTestId("nav-new-draft").click();
   const generationDialog = page.getByRole("dialog", { name: "Generate post" });
   await generationDialog.getByLabel("What should this post say?").fill("SimulaGol club launch");
   assert.equal(await generationDialog.getByLabel("Generation source", { exact: true }).count(), 0);
@@ -410,11 +413,11 @@ try {
   await generatedCard.getByRole("button", { name: "Publish now" }).click();
   const publishing = page.getByRole("dialog", { name: "Publish now" });
   const tiktokNote = publishing.getByText("On TikTok this is published for everyone", { exact: false });
-  await publishing.getByRole("checkbox", { name: "simula.gol.videos · TikTok" }).check();
+  await publishing.getByRole("checkbox", { name: /simula\.gol\.videos/ }).check();
   await tiktokNote.waitFor();
-  await publishing.getByRole("checkbox", { name: "simula.gol.videos · TikTok" }).uncheck();
+  await publishing.getByRole("checkbox", { name: /simula\.gol\.videos/ }).uncheck();
   await tiktokNote.waitFor({ state: "hidden" });
-  await publishing.getByRole("checkbox", { name: "simula.gol.fixture · Instagram" }).check();
+  await publishing.getByRole("checkbox", { name: /simula\.gol\.fixture/ }).check();
   await publishing.getByRole("button", { name: "Publish now" }).click();
   await generatedCard.getByText("Awaiting Zernio confirmation").waitFor();
   await generatedCard.getByRole("button", { name: "Refresh status" }).click();
@@ -424,8 +427,8 @@ try {
   const trackDialog = page.getByRole("dialog", { name: "New track" });
   await trackDialog.getByLabel("Track name").fill("SimulaGol news");
   await trackDialog.getByLabel("Creative brief").fill("Generate illustrated fixture announcements");
-  await trackDialog.getByRole("checkbox", { name: "simula.gol.fixture · Instagram" }).check();
-  await trackDialog.getByRole("checkbox", { name: "Activate track" }).check();
+  await trackDialog.getByRole("checkbox", { name: /simula\.gol\.fixture/ }).check();
+  await trackDialog.getByRole("switch", { name: "Activate track" }).check();
   await trackDialog.getByRole("button", { name: "Save track" }).click();
   await page.getByText("Scheduled company caption").waitFor();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
