@@ -25,7 +25,7 @@ export function PostComposer() {
 
   return (
     <section className="relative isolate overflow-hidden px-4 pb-10 pt-8 sm:px-8 sm:pb-14 sm:pt-14">
-      <div className="pointer-events-none absolute -right-16 -top-16 -z-10 w-56 rotate-12 sm:-right-10 sm:-top-24 sm:w-80 lg:right-10 lg:w-[26rem]">
+      <div className="pointer-events-none absolute -right-12 -top-14 -z-10 w-44 rotate-12 sm:-top-16 sm:right-4 sm:w-60 lg:right-12 lg:w-72">
         <XMark className="x-mark-bloom w-full" />
       </div>
       <h2 className="max-w-[11ch] font-display text-[2.75rem] font-black leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl">
@@ -33,7 +33,7 @@ export function PostComposer() {
       </h2>
       <form
         onSubmit={submit}
-        className="mt-7 max-w-3xl rounded-[1.75rem] bg-white p-3 text-violet-950 shadow-2xl shadow-black/40 focus-within:ring-4 focus-within:ring-violet-400 sm:mt-9 sm:p-4"
+        className="mt-7 rounded-[1.75rem] border border-input bg-card p-3 shadow-2xl shadow-black/40 transition-colors focus-within:border-foreground/50 sm:mt-9 sm:p-4"
       >
         <textarea
           value={text}
@@ -47,7 +47,7 @@ export function PostComposer() {
           rows={2}
           aria-label={t("What are we posting today?")}
           placeholder={t("Example: Friday deal, buy one coffee and get another")}
-          className="block w-full resize-none bg-transparent px-2 py-1 text-lg leading-snug outline-none placeholder:text-violet-950/55 sm:text-xl"
+          className="block w-full resize-none bg-transparent px-2 py-1 text-lg leading-snug outline-none placeholder:text-muted-foreground sm:text-xl"
           data-testid="composer-text"
         />
         <div className="mt-2 flex items-center gap-1.5">
@@ -59,8 +59,8 @@ export function PostComposer() {
                 aria-pressed={contentType === value}
                 onClick={() => setContentType(value)}
                 className={cn(
-                  "flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-700 sm:px-4",
-                  contentType === value ? "bg-violet-100 text-violet-800" : "text-violet-950/70 hover:bg-violet-50",
+                  "flex h-10 items-center gap-1.5 rounded-full px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-4",
+                  contentType === value ? "bg-white/10 text-foreground" : "text-muted-foreground hover:bg-white/5",
                 )}
                 data-testid={`composer-type-${value}`}
               >
@@ -69,7 +69,7 @@ export function PostComposer() {
               </button>
             ))}
           </div>
-          <Button type="submit" variant="brand" className="ml-auto w-10 px-0 text-base sm:min-h-12 sm:w-auto sm:px-6" data-testid="composer-submit">
+          <Button type="submit" className="ml-auto w-10 px-0 text-base sm:min-h-11 sm:w-auto sm:px-6" data-testid="composer-submit">
             <span className="sr-only sm:not-sr-only">{t("Create Post")}</span>
             <ArrowUp className="sm:hidden" aria-hidden="true" />
           </Button>

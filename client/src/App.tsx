@@ -291,12 +291,12 @@ function AppContent() {
         <PostCreatorProvider>
           <PostViewerProvider>
             <SidebarProvider style={style as React.CSSProperties}>
-              <div className="brand-surface flex h-dvh w-full">
+              <div className="bg-sidebar flex h-dvh w-full">
                 <AppSidebar />
                 <div className="flex min-w-0 flex-1 flex-col md:pb-2 md:pr-2 md:peer-data-[state=collapsed]:pl-2">
                   <header className="flex h-14 flex-shrink-0 items-center justify-between gap-2 px-4 text-white md:h-12 md:px-2">
                     <div className="flex items-center gap-3">
-                      <SidebarTrigger className="text-white hover:bg-white/15" data-testid="button-sidebar-toggle" />
+                      <SidebarTrigger className="text-muted-foreground hover:bg-white/5" data-testid="button-sidebar-toggle" />
                       <img src={appLogoUrl || "/logo.svg"} alt={appName} className="h-6 w-auto max-w-36 object-contain object-left md:hidden" />
                     </div>
                     <div className="flex items-center gap-2">
@@ -316,7 +316,7 @@ function AppContent() {
                       </Button>
                     </div>
                   </header>
-                  <main className="flex flex-1 flex-col overflow-hidden rounded-t-[1.75rem] bg-background md:rounded-[1.75rem]">
+                  <main className="flex flex-1 flex-col overflow-hidden rounded-t-[1.5rem] border-t border-card-border bg-background md:rounded-[1.5rem] md:border">
                     <Suspense fallback={<ContentSuspenseFallback />}>
                       {isCompanyDirectory ? <WorkspacesPage administration /> : <AdminPage initialTab={adminTab} />}
                     </Suspense>
@@ -351,12 +351,12 @@ function AppContent() {
         noindex
       />
       <SidebarProvider style={style as React.CSSProperties}>
-        <div className="brand-surface flex h-dvh w-full">
+        <div className="bg-sidebar flex h-dvh w-full">
           <AppSidebar />
           <div className="flex min-w-0 flex-1 flex-col md:pb-2 md:pr-2 md:peer-data-[state=collapsed]:pl-2">
             <header className="flex h-14 flex-shrink-0 items-center justify-between gap-2 px-4 text-white md:h-12 md:px-2">
               <div className="flex items-center gap-3">
-                <SidebarTrigger className="text-white hover:bg-white/15" data-testid="button-sidebar-toggle" />
+                <SidebarTrigger className="text-muted-foreground hover:bg-white/5" data-testid="button-sidebar-toggle" />
                 <img src={appLogoUrl || "/logo.svg"} alt={appName} className="h-6 w-auto max-w-36 object-contain object-left md:hidden" />
               </div>
               <div className="flex items-center gap-2">
@@ -378,7 +378,7 @@ function AppContent() {
                 )}
               </div>
             </header>
-            <main className="flex flex-1 flex-col overflow-hidden rounded-t-[1.75rem] bg-background md:rounded-[1.75rem]">
+            <main className="flex flex-1 flex-col overflow-hidden rounded-t-[1.5rem] border-t border-card-border bg-background md:rounded-[1.5rem] md:border">
               <Suspense fallback={<ContentSuspenseFallback />}>
                 {company && location === "/settings" ? (
                   <WorkspaceSettingsPage key={company.id} workspace={company} />

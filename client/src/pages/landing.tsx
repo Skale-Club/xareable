@@ -231,7 +231,6 @@ export default function LandingPage() {
           <div className="flex items-center gap-3">
             <LanguageToggle />
             <Button
-              variant="onBrand"
               onClick={handleOpenSignup}
               className="font-semibold"
               data-testid="nav-signup"
@@ -297,7 +296,6 @@ export default function LandingPage() {
                   transition={{ type: "spring", stiffness: 400, damping: 10 }}
                 >
                   <Button
-                    variant="onBrand"
                     size="lg"
                     onClick={handleOpenSignup}
                     className="text-base px-8 font-semibold shadow-lg"
@@ -425,7 +423,7 @@ export default function LandingPage() {
                 <Card className="h-full hover-elevate border-border/50">
                   <CardContent className="p-6">
                     <div
-                      className="mb-5 flex h-12 w-12 items-center justify-center rounded-md bg-primary text-white"
+                      className="mb-5 flex h-12 w-12 items-center justify-center rounded-md bg-white/5 text-violet-300"
                     >
                       <feature.icon className="h-6 w-6" />
                     </div>
@@ -475,7 +473,7 @@ export default function LandingPage() {
                 className="relative"
               >
                 <div
-                  className="mb-3 font-display text-7xl font-black tracking-tight text-violet-400"
+                  className="mb-3 font-display text-7xl font-black tracking-tight text-muted-foreground/50"
                 >
                   {step.number}
                 </div>
@@ -535,8 +533,7 @@ export default function LandingPage() {
                     <p className="text-sm leading-relaxed mb-4">"{t(testimonial.text)}"</p>
                     <div className="flex items-center gap-3">
                       <div
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-violet-800 text-xs font-bold flex-shrink-0"
-                        style={{ background: "linear-gradient(45deg, #c4b5fd, #fbcfe8, #fed7aa)" }}
+                        className="w-8 h-8 rounded-full flex flex-shrink-0 items-center justify-center bg-muted text-xs font-bold"
                       >
                         {testimonial.name[0]}
                       </div>
@@ -579,7 +576,6 @@ export default function LandingPage() {
                   className="inline-block"
                 >
                   <Button
-                    variant="onBrand"
                     size="lg"
                     onClick={handleOpenSignup}
                     className="text-base px-8 font-semibold shadow-md"

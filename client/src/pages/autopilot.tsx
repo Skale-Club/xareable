@@ -924,7 +924,7 @@ function HistoryRow({ item, onRetry, busy }: HistoryRowProps) {
 
 function TracksSkeleton() {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4">
       {[0, 1, 2].map((i) => (
         <Card key={i}>
           <CardHeader className="pb-3">
@@ -1170,7 +1170,7 @@ export default function AutopilotPage() {
   const retryingId = retryItemMutation.isPending ? retryItemMutation.variables : null;
 
   return (
-    <div className="flex-1 overflow-auto p-6" data-testid="autopilot-page">
+    <div className="flex-1 overflow-auto p-4 sm:p-8" data-testid="autopilot-page">
       <header className="mb-8 flex items-start justify-between gap-4 flex-wrap">
         <div>
           <h1 className="page-title">
@@ -1198,7 +1198,7 @@ export default function AutopilotPage() {
             <p>{t("No tracks yet. Create one to start generating posts automatically.")}</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" data-testid="tracks-grid">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-4" data-testid="tracks-grid">
             {tracks.map((track) => (
               <TrackCard
                 key={track.id}

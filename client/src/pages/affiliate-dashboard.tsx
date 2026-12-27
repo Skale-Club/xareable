@@ -126,7 +126,7 @@ export default function AffiliateDashboardPage() {
 
   if (!profile?.is_affiliate || !data?.is_affiliate) {
     return (
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-8">
         <Card>
           <CardHeader>
             <CardTitle>{t("Affiliate Access Required")}</CardTitle>
@@ -153,7 +153,7 @@ export default function AffiliateDashboardPage() {
   const linkedAccounts = referredAccountsData?.accounts ?? [];
 
   return (
-    <div className="flex-1 overflow-y-auto p-6 space-y-6">
+    <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6">
       <div>
         <h1 className="page-title">{t("Affiliate Dashboard")}</h1>
         <p className="text-muted-foreground text-sm mt-1">

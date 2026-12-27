@@ -70,8 +70,8 @@ function NewPostButton({ company = false, draftOnly = false, onNavigate }: {
   const { t } = useTranslation();
   return (
     <Button
-      variant="onBrand"
-      className="mb-4 min-h-12 w-full text-base shadow-lg shadow-violet-950/25"
+      variant="brand"
+      className="mb-4 min-h-11 w-full"
       aria-expanded={isOpen}
       onClick={() => {
         onNavigate();
@@ -169,7 +169,7 @@ export function AppSidebar() {
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                className="w-full cursor-pointer justify-start rounded-lg bg-white/15 px-2.5 py-2 text-left hover:bg-white/20 focus-visible:ring-white focus-visible:ring-offset-0 data-[state=open]:bg-white/25"
+                className="w-full cursor-pointer justify-start rounded-lg bg-white/5 px-2.5 py-2 text-left text-white hover:bg-white/10 focus-visible:ring-white focus-visible:ring-offset-0 data-[state=open]:bg-white/10"
                 aria-label={workspaceName ? `${t("Switch company")}: ${workspaceName}` : t("Switch company")}
                 data-testid="button-workspace-switcher"
               >
@@ -250,7 +250,7 @@ export function AppSidebar() {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Link href="/dashboard" onClick={closeMobileMenu} className="flex min-w-0 rounded-lg bg-white/15 px-2.5 py-2" data-testid="link-home">
+          <Link href="/dashboard" onClick={closeMobileMenu} className="flex min-w-0 rounded-lg bg-white/5 px-2.5 py-2 text-white" data-testid="link-home">
             {sidebarIdentity}
           </Link>
         )}
@@ -325,10 +325,10 @@ export function AppSidebar() {
           </Button>
         )}
         <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold uppercase text-violet-800" aria-hidden="true">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-semibold uppercase text-white" aria-hidden="true">
             {account?.replace(/^\+/, "").charAt(0)}
           </span>
-          <p className="min-w-0 flex-1 truncate text-xs text-white/90">{account}</p>
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{account}</p>
           <Button
             variant="ghost"
             size="icon"

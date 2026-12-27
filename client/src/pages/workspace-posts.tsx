@@ -232,7 +232,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
 
   return (
     <div className="flex-1 overflow-auto" data-testid={trash ? "workspace-trash-page" : "workspace-posts-page"}>
-      <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
+      <div className="w-full space-y-6 p-4 sm:p-8">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm text-muted-foreground">{workspace.name}</p>
@@ -264,7 +264,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
             {t(trash ? "This workspace's trash is empty." : "This workspace has no posts yet.")}
           </CardContent></Card>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
             {posts.data.posts.map((post) => (
               <Card key={post.id} data-testid={`workspace-post-${post.id}`}>
                 <CardContent className="space-y-3 p-4">

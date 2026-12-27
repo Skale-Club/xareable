@@ -50,8 +50,6 @@
   --chart-5: 143 70% 28%;
   --font-sans: Inter, sans-serif;
   --font-display: Gabarito, Inter, sans-serif;
-  /* The app icon's own gradient: the frame of every screen. */
-  --brand-gradient: linear-gradient(135deg, #4a2fe0 0%, #8a22c8 24%, #c9247f 46%, #ee4b35 74%, #ff9a3c 100%);
   --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
   --radius: .5rem;
@@ -101,35 +99,35 @@
   --opaque-button-border-intensity: 9;
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
-  --background: 264 50% 9%;
-  --foreground: 270 40% 98%;
-  --border: 264 28% 23%;
-  --card: 264 40% 13.5%;
-  --card-foreground: 270 40% 98%;
-  --card-border: 264 34% 19%;
-  --sidebar: 262 60% 30%;
-  --sidebar-foreground: 0 0% 100%;
+  --background: 258 14% 7.5%;
+  --foreground: 260 12% 97%;
+  --border: 258 10% 18%;
+  --card: 258 12% 10.5%;
+  --card-foreground: 260 12% 97%;
+  --card-border: 258 10% 15%;
+  --sidebar: 258 18% 4.5%;
+  --sidebar-foreground: 258 8% 74%;
   --sidebar-border: 0 0% 100%;
   --sidebar-primary: 262 83% 58%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 0 0% 100%;
   --sidebar-accent-foreground: 0 0% 100%;
-  --sidebar-ring: 0 0% 100%;
-  --popover: 264 42% 15%;
-  --popover-foreground: 270 40% 98%;
-  --popover-border: 264 30% 25%;
-  --primary: 263 92% 62%;
+  --sidebar-ring: 262 90% 76%;
+  --popover: 258 12% 11.5%;
+  --popover-foreground: 260 12% 97%;
+  --popover-border: 258 10% 19%;
+  --primary: 262 78% 64%;
   --primary-foreground: 0 0% 100%;
-  --muted: 264 34% 18%;
-  --muted-foreground: 264 24% 75%;
-  --secondary: 264 34% 22%;
-  --secondary-foreground: 270 40% 97%;
-  --accent: 264 34% 22%;
-  --accent-foreground: 270 40% 98%;
+  --muted: 258 10% 14%;
+  --muted-foreground: 258 8% 68%;
+  --secondary: 258 10% 17%;
+  --secondary-foreground: 260 12% 96%;
+  --accent: 258 10% 17%;
+  --accent-foreground: 260 12% 97%;
   --destructive: 0 84% 32%;
   --destructive-foreground: 0 84% 98%;
-  --input: 264 28% 30%;
-  --ring: 262 100% 78%;
+  --input: 258 10% 25%;
+  --ring: 262 90% 76%;
   --chart-1: 258 90% 72%;
   --chart-2: 173 75% 68%;
   --chart-3: 23 85% 72%;
@@ -354,15 +352,6 @@
 }
 
 @layer utilities {
-  .brand-surface {
-    background-image: var(--brand-gradient);
-  }
-
-  /* On narrow, tall shapes the text reaches the far end, so it stops before the orange. */
-  .brand-surface-tall {
-    background-image: linear-gradient(165deg, #4a2fe0, #8a22c8 40%, #c9247f);
-  }
-
   .page-title {
     @apply font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl;
   }

@@ -276,7 +276,7 @@ export default function CreditsPage() {
 
   return (
     <div className="flex-1 overflow-auto">
-      <div className="max-w-5xl mx-auto p-6 space-y-6">
+      <div className="w-full space-y-6 p-4 sm:p-8">
         <div>
           <h1 className="page-title">{t("Billing")}</h1>
         </div>

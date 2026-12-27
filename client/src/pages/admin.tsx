@@ -81,7 +81,7 @@ export default function AdminPage({ initialTab = "dashboard" }: { initialTab?: s
   };
 
   return (
-    <div className="flex-1 overflow-auto p-6 space-y-6" data-testid="admin-page">
+    <div className="flex-1 overflow-auto p-4 sm:p-8 space-y-6" data-testid="admin-page">
       {renderTab()}
     </div>
   );

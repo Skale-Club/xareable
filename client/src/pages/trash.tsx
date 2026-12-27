@@ -97,7 +97,7 @@ export default function TrashPage() {
 
   if (error) {
     return (
-      <div className="flex-1 overflow-auto p-6">
+      <div className="flex-1 overflow-auto p-4 sm:p-8">
         <h1 className="page-title mb-4">{t("Trash")}</h1>
         <p className="text-destructive">{t("Failed to load trash.")}</p>
       </div>
@@ -105,7 +105,7 @@ export default function TrashPage() {
   }
 
   return (
-    <div className="flex-1 overflow-auto p-6" data-testid="trash-page">
+    <div className="flex-1 overflow-auto p-4 sm:p-8" data-testid="trash-page">
       <header className="mb-6">
         <h1 className="page-title">{t("Trash")}</h1>
         <p className="text-sm text-muted-foreground mt-1">
@@ -119,7 +119,7 @@ export default function TrashPage() {
           <p>{t("Trash is empty.")}</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4" data-testid="trash-grid">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-4" data-testid="trash-grid">
           {posts.map((post) => (
             <Card key={post.id} className="overflow-hidden relative" data-testid={`trash-card-${post.id}`}>
               <div className="relative aspect-square bg-muted">

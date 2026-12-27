@@ -676,7 +676,7 @@ export function PostViewerDialog() {
 
                                 {/* Download button */}
                                 <Button
-                                    className="w-full bg-violet-600 hover:bg-violet-700 text-white mt-4"
+                                    className="w-full mt-4"
                                     onClick={async () => {
                                         const mediaUrl = post.content_type === "carousel"
                                             ? (carouselSlides[currentSlideIndex]?.image_url || post.image_url)

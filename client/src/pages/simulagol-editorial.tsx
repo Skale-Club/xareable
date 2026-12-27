@@ -127,7 +127,7 @@ export default function SimulaGolEditorialPage() {
   if (queue.isPending) return <p role="status" className="p-6">Carregando a redação...</p>;
   if (queue.error || !queue.data) return <p role="alert" className="p-6">Entre com uma conta de dono ou gerente da área SimulaGol para acessar esta fila.</p>;
   const { drafts, mode, account, autoCompetitions } = queue.data;
-  return <main className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+  return <main className="w-full space-y-5 p-4 sm:p-8">
     <header>
       <h1 className="text-2xl font-semibold">Redação SimulaGol</h1>
       <p className="text-sm text-muted-foreground">{account ? "Instagram oficial · " + account : "Conecte o Instagram oficial em Configurações, Social, na área SimulaGol para publicar."}</p>

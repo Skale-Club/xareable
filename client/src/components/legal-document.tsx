@@ -90,7 +90,6 @@ export function LegalDocument({
           <div className="flex items-center gap-3">
             <LanguageToggle />
             <Button
-              variant="brand"
               size="sm"
               onClick={handleOpenSignup}
               className="font-semibold"

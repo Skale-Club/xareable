@@ -128,7 +128,7 @@ export function SettingsPageLayout({ title, description, eyebrow, headerAction, 
         <SettingsNavigation groups={groups} activeSection={activeSection} />
       </aside>
       <div ref={contentRef} className="min-w-0 flex-1 overflow-auto">
-        <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
+        <div className="w-full space-y-6 p-4 sm:p-8">
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               {eyebrow && <p className="text-sm text-muted-foreground">{eyebrow}</p>}

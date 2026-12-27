@@ -244,7 +244,7 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
   const canEditTrack = canManage && Boolean(sources.length && accounts.data?.length);
   return (
     <div className="flex-1 overflow-auto" data-testid="workspace-autopilot-page">
-      <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+      <div className="w-full space-y-6 p-4 sm:p-8">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div><p className="text-sm text-muted-foreground">{workspace.name}</p><h1 className="page-title">{t("Autopilot")}</h1></div>
           {canEditTrack && <Button onClick={() => setEditor(null)}><Plus aria-hidden="true" />{t("New track")}</Button>}
