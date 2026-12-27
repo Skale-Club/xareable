@@ -62,7 +62,7 @@ export const pt: Record<string, string> = {
   "Get started with AI-powered content creation": "Comece com a criação de conteúdo com IA",
   "Account created!": "Conta criada!",
   "You are now signed in.": "Você está logado.",
-  "By continuing, you agree to our": "Ao continuar, voce concorda com nossos",
+  "By continuing, you agree to our": "Ao continuar, você concorda com nossos",
   "Terms of Service": "Termos de Serviço",
   "and": "e",
   "Privacy Policy": "Política de Privacidade",
