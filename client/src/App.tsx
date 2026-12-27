@@ -220,7 +220,7 @@ function AppContent() {
           title={buildPageTitle("Onboarding", appName)}
           description={privateDescription}
           path="/onboarding"
-          favicon={settings?.favicon_url || "/favicon.png"}
+          favicon={settings?.favicon_url || "/pwa/icon-192.png"}
           noindex
         />
         <Suspense fallback={<FullScreenSuspenseFallback />}>

@@ -139,11 +139,11 @@ export function Seo({
       toAbsoluteUrl(image, origin) ||
       toAbsoluteUrl(settings?.og_image_url, origin) ||
       toAbsoluteUrl(settings?.logo_url, origin) ||
-      toAbsoluteUrl("/favicon.png", origin);
+      toAbsoluteUrl("/pwa/icon-512.png", origin);
     const faviconUrl =
       toAbsoluteUrl(favicon, origin) ||
       toAbsoluteUrl(settings?.favicon_url, origin) ||
-      toAbsoluteUrl("/favicon.png", origin);
+      toAbsoluteUrl("/pwa/icon-192.png", origin);
     const robots = noindex
       ? "noindex, nofollow, noarchive"
       : "index, follow, max-image-preview:large";

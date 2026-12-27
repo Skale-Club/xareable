@@ -18,7 +18,6 @@ import {
   Smile,
   Upload,
   Check,
-  Sparkles,
   Briefcase,
   Zap,
   Minimize2,
@@ -73,7 +72,7 @@ export default function OnboardingPage() {
     queryFn: () => fetch("/api/landing/content").then(res => res.json()),
   });
 
-  const iconUrl = landingContent?.icon_url || settings?.favicon_url || "/favicon.png";
+  const iconUrl = landingContent?.icon_url || settings?.favicon_url || "/pwa/icon-192.png";
 
   const handleLogoFile = useCallback((file: File | null | undefined) => {
     if (file) {
@@ -238,11 +237,7 @@ export default function OnboardingPage() {
           className="text-center mb-8"
         >
           <div className="w-12 h-12 flex items-center justify-center mx-auto mb-4">
-            {iconUrl && iconUrl !== "/favicon.png" ? (
-              <img src={iconUrl} alt="Logo" className="w-12 h-12 object-contain" />
-            ) : (
-              <Sparkles className="w-6 h-6 text-violet-800" />
-            )}
+            <img src={iconUrl} alt="Logo" className="w-12 h-12 object-contain" />
           </div>
           <h1 className="text-2xl font-bold tracking-tight">{t("Set Up Your Brand")}</h1>
           <p className="text-muted-foreground mt-1 text-sm">

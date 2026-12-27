@@ -80,7 +80,7 @@ export function AuthDialog() {
     queryFn: () => fetch("/api/landing/content").then((res) => res.json()),
     enabled: isOpen,
   });
-  const authFaviconUrl = content?.icon_url || settings?.favicon_url || "/favicon.png";
+  const authFaviconUrl = content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png";
 
   useEffect(() => {
     if (isOpen) {

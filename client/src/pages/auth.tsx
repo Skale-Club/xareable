@@ -96,7 +96,7 @@ export default function AuthPage() {
     queryKey: ["/api/landing/content"],
     queryFn: () => fetch("/api/landing/content").then(res => res.json()),
   });
-  const authFaviconUrl = content?.icon_url || settings?.favicon_url || "/favicon.png";
+  const authFaviconUrl = content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png";
 
   useEffect(() => {
     captureAffiliateRefFromCurrentUrl();

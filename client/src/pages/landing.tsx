@@ -233,7 +233,7 @@ export default function LandingPage() {
       name: appName,
       url: window.location.origin,
       description,
-      logo: content?.logo_url || settings?.logo_url || settings?.og_image_url || `${window.location.origin}/favicon.png`,
+      logo: content?.logo_url || settings?.logo_url || settings?.og_image_url || `${window.location.origin}/pwa/icon-512.png`,
     },
   ];
 
@@ -243,8 +243,8 @@ export default function LandingPage() {
         title={title}
         description={description}
         path="/"
-        image={settings?.og_image_url || settings?.logo_url || "/favicon.png"}
-        favicon={content?.icon_url || settings?.favicon_url || "/favicon.png"}
+        image={settings?.og_image_url || settings?.logo_url || "/pwa/icon-512.png"}
+        favicon={content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png"}
         jsonLd={structuredData}
       />
       <nav className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur-md">

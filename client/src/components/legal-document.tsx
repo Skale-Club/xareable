@@ -75,7 +75,7 @@ export function LegalDocument({
         title={buildPageTitle(title, appName)}
         description={summary}
         path={path}
-        image={settings?.og_image_url || settings?.logo_url || "/favicon.png"}
+        image={settings?.og_image_url || settings?.logo_url || "/pwa/icon-512.png"}
       />
 
       {/* Global Header - Same as Landing Page */}

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { useAdminMode } from "@/lib/admin-mode";
@@ -137,12 +138,14 @@ export function AppSidebar() {
       );
 
   const workspaceName = company?.name || brand?.company_name || activeWorkspace?.name;
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const logoUrl = isAdminMode ? null : company?.logo_url ?? brand?.logo_url;
   const sidebarIdentity = (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
-      {logoUrl ? (
+      {logoUrl && logoUrl !== failedLogoUrl ? (
         <img
           src={logoUrl}
+          onError={() => setFailedLogoUrl(logoUrl)}
           alt={workspaceName ?? appName}
           referrerPolicy="no-referrer"
           className="max-w-16 max-h-10 h-10 rounded-lg object-contain flex-shrink-0"
