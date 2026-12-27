@@ -81,6 +81,7 @@ export function AuthDialog() {
     enabled: isOpen,
   });
   const logoUrl = content?.logo_url || settings?.logo_url;
+  const iconUrl = content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png";
   const identity = isOpen ? identityConfig() : null;
 
   useEffect(() => {
@@ -347,12 +348,15 @@ export function AuthDialog() {
       >
         <div className="p-6">
           <div className="text-center mb-6">
-            <Logo
-              logoUrl={logoUrl || "/logo.svg"}
-              altLogoUrl={logoUrl ? content?.alt_logo_url : "/logo-color.svg"}
-              imageClassName="h-10 w-auto"
-              containerClassName="flex justify-center mb-3"
-            />
+            <div className="flex items-center justify-center gap-2 mb-3">
+              <img src={iconUrl} alt="" className="w-8 h-8 rounded-lg object-contain" data-testid="auth-dialog-favicon" />
+              <Logo
+                logoUrl={logoUrl || "/logo.svg"}
+                altLogoUrl={logoUrl ? content?.alt_logo_url : "/logo-color.svg"}
+                imageClassName="h-[22px] w-auto"
+                containerClassName="flex"
+              />
+            </div>
             <p className="text-xs text-muted-foreground mt-1">
               {t("AI-powered social media content creation")}
             </p>
