@@ -1053,7 +1053,6 @@ export const pt: Record<string, string> = {
   "Code": "Código",
   "Continue": "Continuar",
   "Send a new code": "Enviar novo código",
-  "Use your phone or Google. No password needed.": "Use seu telefone ou o Google. Não precisa de senha.",
   "Phone number": "Telefone",
   "Send code": "Enviar código",
   "Sign-in updated": "Acesso atualizado",
@@ -1062,6 +1061,4 @@ export const pt: Record<string, string> = {
   "Connect both, so you can still enter if you lose one of them.": "Conecte os dois. Assim você ainda entra se perder um deles.",
   "Phone": "Telefone",
   "Change": "Trocar",
-  "Continue to Xareable": "Entrar no Xareable",
-  "Already used Xareable with an email? Continue with Google using that same email.": "Já usava o Xareable com e-mail? Continue com o Google usando o mesmo e-mail.",
 };

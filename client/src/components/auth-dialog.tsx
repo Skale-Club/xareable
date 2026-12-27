@@ -19,7 +19,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Loader2 } from "lucide-react";
-import { useAppName, useAppSettings } from "@/lib/app-settings";
+import { useAppSettings } from "@/lib/app-settings";
 import { useQuery } from "@tanstack/react-query";
 import type { LandingContent } from "@shared/schema";
 import { Logo } from "@/components/logo";
@@ -46,7 +46,6 @@ function hasRecoveryHash(hash: string) {
 
 export function AuthDialog() {
   const { isOpen, initialTab, redirectPath, closeDialog } = useAuthDialog();
-  const appName = useAppName();
   const { settings } = useAppSettings();
   const { t } = useTranslation();
   const [, setLocation] = useLocation();
@@ -83,7 +82,6 @@ export function AuthDialog() {
   });
   const logoUrl = content?.logo_url || settings?.logo_url;
   const identity = isOpen ? identityConfig() : null;
-  const authFaviconUrl = content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png";
 
   useEffect(() => {
     if (isOpen) {
@@ -349,22 +347,12 @@ export function AuthDialog() {
       >
         <div className="p-6">
           <div className="text-center mb-6">
-            <div className="flex justify-center mb-3">
-              <img
-                src={authFaviconUrl}
-                alt={appName ? `${appName} favicon` : "Favicon"}
-                className="w-10 h-10 rounded-xl object-contain"
-                data-testid="auth-dialog-favicon"
-              />
-            </div>
-            {logoUrl && (
-              <Logo
-                logoUrl={logoUrl}
-                altLogoUrl={content?.alt_logo_url}
-                imageClassName="h-[28px] w-auto"
-                containerClassName="flex justify-center mb-2"
-              />
-            )}
+            <Logo
+              logoUrl={logoUrl || "/logo.svg"}
+              altLogoUrl={logoUrl ? content?.alt_logo_url : "/logo-color.svg"}
+              imageClassName="h-10 w-auto"
+              containerClassName="flex justify-center mb-3"
+            />
             <p className="text-xs text-muted-foreground mt-1">
               {t("AI-powered social media content creation")}
             </p>

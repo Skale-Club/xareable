@@ -166,12 +166,6 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
 
   return (
     <div className="space-y-4">
-      {purpose === "login" && (
-        <div>
-          <h3 className="text-lg font-semibold mb-1">{t("Continue to Xareable")}</h3>
-          <p className="text-sm text-muted-foreground">{t("Use your phone or Google. No password needed.")}</p>
-        </div>
-      )}
       {alert}
       {methods.includes("phone") && (
         <form
@@ -221,11 +215,6 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
           {busy === "google" ? spinner : <img src={GOOGLE_FAVICON_URL} alt="" className="w-4 h-4 mr-2 object-contain" />}
           {t("Continue with Google")}
         </Button>
-      )}
-      {purpose === "login" && (
-        <p className="text-center text-xs text-muted-foreground">
-          {t("Already used Xareable with an email? Continue with Google using that same email.")}
-        </p>
       )}
     </div>
   );
