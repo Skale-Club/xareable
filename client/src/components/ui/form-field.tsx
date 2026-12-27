@@ -15,7 +15,7 @@ export function FormField({ label, htmlFor, hint, error, optional = false, class
 }) {
   const { t } = useTranslation();
   return (
-    <div className={cn("space-y-2", className)}>
+    <div className={cn("space-y-label", className)}>
       <div className="flex items-baseline justify-between gap-2">
         <Label htmlFor={htmlFor}>{label}</Label>
         {optional && <span className="text-xs text-muted-foreground">{t("Optional")}</span>}

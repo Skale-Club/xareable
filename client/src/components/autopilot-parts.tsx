@@ -13,9 +13,9 @@ export const trackGridClass = "grid gap-4 md:grid-cols-2 xl:grid-cols-3";
 
 export function FormSection({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="space-y-4 border-t border-card-border pt-5 first:border-0 first:pt-0">
-      <h3 className="section-title text-base">{title}</h3>
-      {children}
+    <section className="mt-9 border-t border-card-border pt-9 first:mt-0 first:border-0 first:pt-0">
+      <h3 className="section-title mb-6">{title}</h3>
+      <div className="space-y-field">{children}</div>
     </section>
   );
 }

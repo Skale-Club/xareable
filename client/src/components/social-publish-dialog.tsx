@@ -198,7 +198,7 @@ export function SocialPublishDialog({ open, onOpenChange, post }: SocialPublishD
           <EmptyState compact icon={Send} title={t("Connect a Zernio account to publish directly to Instagram, Facebook and TikTok from Xareable.")}
             action={<Button onClick={handleGoToSettings} data-testid="button-goto-settings-social">{t("Go to Settings")}</Button>} />
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-field">
             <FormField label={t("Accounts")}>
               {accountsLoading ? <LoadingState className="py-4" label={t("Loading accounts...")} /> : accounts.length === 0 ? (
                 <p className="text-sm text-muted-foreground">
@@ -242,7 +242,7 @@ export function SocialPublishDialog({ open, onOpenChange, post }: SocialPublishD
             )}
 
             {hasInstagramSelected && (
-              <div className="space-y-4 rounded-xl border p-4">
+              <div className="space-y-field rounded-xl border p-5">
                 <p className="text-sm font-medium">{t("Instagram options")}</p>
                 <FormField label={t("Post as")}>
                   <SegmentedControl label={t("Post as")} value={igContentType} onChange={setIgContentType} className="flex"

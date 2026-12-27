@@ -26,7 +26,7 @@ import { canManageMembers } from "@shared/workspace-permissions";
 
 type PlatformCompany = Omit<WorkspaceSummary, "role"> & { member_count: number; owners: string[] };
 
-const gridClass = "grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4";
+const gridClass = "grid gap-4 sm:grid-cols-2 2xl:grid-cols-3";
 
 function WorkspaceCard({ name, logoUrl, detail, owners = [], official = false, current = false, actions, onOpen, testId, openTestId }: {
   name: string;
@@ -226,7 +226,7 @@ export default function WorkspacesPage({ administration = false }: { administrat
             <DialogTitle>{t("Create company")}</DialogTitle>
             <DialogDescription>{t("A company workspace keeps its work separate from every other company.")}</DialogDescription>
           </DialogHeader>
-          <form className="space-y-4" onSubmit={(event) => {
+          <form className="space-y-field" onSubmit={(event) => {
             event.preventDefault();
             if (canCreateCompany && !createWorkspace.isPending) createWorkspace.mutate();
           }}>
@@ -236,7 +236,7 @@ export default function WorkspacesPage({ administration = false }: { administrat
             <FormField label={t("Owner email")} htmlFor="workspace-owner">
               <Input id="workspace-owner" type="email" value={ownerEmail} onChange={(event) => setOwnerEmail(event.target.value)} maxLength={254} required />
             </FormField>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
               <FormField label={t("Content Language")}>
                 <ContentLanguageSelect value={language} onChange={setLanguage} label="" />
               </FormField>

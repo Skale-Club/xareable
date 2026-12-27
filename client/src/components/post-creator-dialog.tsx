@@ -897,7 +897,7 @@ export function PostCreatorDialog() {
         enhancement: { icon: Sparkles, label: "Enhancement", description: "AI-enhanced product photo" },
       };
       return (
-        <div className="space-y-5">
+        <div className="space-y-field">
           <StepIntro title={t("Choose what to create")} description={t("Select the type of content you want to generate with AI.")} />
           <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
             {effectiveTypes.map((type) => (
@@ -925,7 +925,7 @@ export function PostCreatorDialog() {
     // Upload Photo (Enhancement branch)
     if (currentStepTitle === "Upload Photo") {
       return (
-        <div className="space-y-5">
+        <div className="space-y-field">
           <StepIntro title={t("Upload your photo")} description={t("Upload a product photo to enhance. Any aspect ratio accepted — max 5 MB.")} />
           <MediaDropzone className="aspect-video h-auto" label={t("Click to upload")} icon={ImagePlus} testId="enhancement-upload-zone"
             hint={t("JPEG, PNG, WEBP · max 5 MB · Any aspect ratio accepted")} accept="image/jpeg,image/png,image/webp"
@@ -938,7 +938,7 @@ export function PostCreatorDialog() {
     // Scenery Picker (Enhancement branch)
     if (currentStepTitle === "Scenery Picker") {
       return (
-        <div className="space-y-5">
+        <div className="space-y-field">
           <StepIntro title={t("Choose a scenery")} description={t("Select the background environment for your product.")} />
           <div className="grid max-h-[24rem] grid-cols-2 gap-3 overflow-y-auto p-0.5 sm:grid-cols-3">
             {activeSceneries.map((scenery) => (
@@ -964,7 +964,7 @@ export function PostCreatorDialog() {
     if (currentStepTitle === "Slides") {
       const counts = [3, 4, 5, 6, 7, 8];
       return (
-        <div className="space-y-5">
+        <div className="space-y-field">
           <StepIntro title={t("How many slides?")} description={t("Choose how many slides to generate. All slides share one consistent visual style.")} />
           <div className="grid grid-cols-6 gap-2">
             {counts.map((n) => (
@@ -979,7 +979,7 @@ export function PostCreatorDialog() {
     // Reference Material
     if (currentStepTitle === "Reference") {
       return (
-        <div className="space-y-5">
+        <div className="space-y-field">
           <VoiceTextField id="post-reference" label={t("Describe your idea")} value={referenceText} onChange={setReferenceText}
             hint={t("Share business style, colors, post mood, and specific elements. Short and sweet works great.")}
             placeholder={t("For example: modern style, bold colors, confident mood, product in focus, clean background.")}
@@ -1018,7 +1018,7 @@ export function PostCreatorDialog() {
                 description={isSelectedInExtraPostMoods && selectedPostMood ? t(selectedPostMood.label)
                   : extraPostMoods.length > 0 ? t("See extra moods") : t("No extras yet")} />
             </PopoverTrigger>
-            <PopoverContent align="end" className="w-[min(24rem,calc(100vw-2rem))] p-3">
+            <PopoverContent align="start" className="w-[min(24rem,calc(100vw-2rem))] p-3">
               <p className="mb-3 text-sm font-medium">{t("Other Post Moods")}</p>
               <div className="grid max-h-72 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
                 {extraPostMoods.map(({ id, label, description }) => (
@@ -1035,7 +1035,7 @@ export function PostCreatorDialog() {
     // Text on Image (image only, skipped for video)
     if (currentStepTitle === "Text on Image") {
       return (
-        <div className="space-y-5">
+        <div className="space-y-field">
           <div className="grid gap-2 sm:grid-cols-2">
             <TextChoice selected={useText} onClick={() => setUseText(true)} label={t("With Text")} description={t("Add headline & subtext")} />
             <TextChoice selected={!useText} label={t("No Text")} description={t("Image only")} onClick={() => {
@@ -1079,7 +1079,7 @@ export function PostCreatorDialog() {
     const isHighResVideo = videoResolution === "1080p" || videoResolution === "4k";
 
     return (
-      <div className="space-y-5">
+      <div className="space-y-field">
         <FormatPicker formats={availableFormats} value={aspectRatio} onChange={(value) => setAspectRatio(value as typeof aspectRatio)}
           testId={(value) => `format-${value.replace(":", "x")}`} />
 

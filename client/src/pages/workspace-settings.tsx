@@ -125,7 +125,7 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
           <EmptyState icon={CircleAlert} title={<span role="alert">{error?.message ?? t("Could not load workspace settings.")}</span>}
             action={<Button variant="outline" onClick={() => void refetch()}>{t("Retry")}</Button>} />
         ) : (
-          <form className="space-y-5" onSubmit={(event) => {
+          <form className="space-y-field" onSubmit={(event) => {
             event.preventDefault();
             if (!canEdit || !draft || save.isPending) return;
             const parsed = workspaceSettingsSchema.safeParse(draft);
@@ -142,7 +142,7 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
             <SettingsPanel>
               {section === "info" && <>
                 <SettingsSection id="workspace-details" title={t("Company details")}>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
                     <FormField label={t("Company name")} htmlFor="workspace-settings-name">
                       <Input id="workspace-settings-name" value={settings.name} onChange={(event) => setField("name", event.target.value)} minLength={2} maxLength={120} readOnly={locked} required />
                     </FormField>
@@ -155,7 +155,7 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
                   </div>
                 </SettingsSection>
                 <SettingsSection id="workspace-preferences" title={t("Preferences")}>
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
                     <ContentLanguageSelect id="workspace-settings-language" value={settings.language} disabled={locked}
                       onChange={language => setField("language", language)} />
                     <FormField label={t("Time zone")} htmlFor="workspace-settings-timezone">

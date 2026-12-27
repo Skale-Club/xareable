@@ -60,7 +60,7 @@ export default function McpAuthorizePage() {
                 <p className="text-sm text-muted-foreground">{user?.email}</p>
               </div>
               {consent.data.workspaces.length ? (
-                <form className="space-y-4" onSubmit={event => {
+                <form className="space-y-field" onSubmit={event => {
                   event.preventDefault();
                   if (workspace) submit.mutate({ decision: "approve", workspace_id: workspace.id,
                     can_write: workspace.can_write && allowWriting, can_publish: workspace.can_publish && allowPublishing });
@@ -70,9 +70,11 @@ export default function McpAuthorizePage() {
                       onChange={value => { setSelection(value); setAllowWriting(false); setAllowPublishing(false); }}
                       options={consent.data.workspaces.map(item => ({ value: item.id, label: item.name }))} />
                   </FormField>
+                  {(workspace?.can_write || workspace?.can_publish) && <div className="space-y-2">
                   {workspace?.can_write && <CheckField checked={allowWriting} onChange={setAllowWriting} label={t("Also allow uploads and draft changes")} />}
                   {workspace?.can_publish && <CheckField checked={allowPublishing} onChange={setAllowPublishing}
                     label={t("Also allow publishing to the connected social accounts")} />}
+                  </div>}
                   <div className="flex flex-wrap gap-2">
                     <Button type="submit" disabled={!workspace || submit.isPending}>{t("Allow connection")}</Button>
                     <Button type="button" variant="outline" disabled={submit.isPending} onClick={() => submit.mutate({ decision: "deny" })}>{t("Deny")}</Button>

@@ -154,7 +154,7 @@ export default function AffiliateDashboardPage() {
   const linkedAccounts = referredAccountsData?.accounts ?? [];
 
   return (
-    <Page className="space-y-10">
+    <Page>
       <PageHeader title={t("Affiliate Dashboard")} description={t("Track referrals, commissions, and payout activity.")} />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">

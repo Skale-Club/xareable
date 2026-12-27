@@ -348,7 +348,7 @@ function TrackFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0">
           <FormSection title={t("Content and appearance")}>
             <FormField label={t("Track Name")} htmlFor="track-name">
               <Input id="track-name" value={form.name} onChange={(e) => update({ name: e.target.value })}
@@ -363,7 +363,7 @@ function TrackFormDialog({
               <AspectRatioPicker label={t("Aspect Ratio")} value={form.aspectRatio} onChange={(aspectRatio) => update({ aspectRatio })}
                 options={ASPECT_RATIO_OPTIONS.map((value) => ({ value }))} />
             </FormField>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
               <ContentLanguageSelect value={form.contentLanguage} onChange={(contentLanguage) => update({ contentLanguage })} />
               {/* m6 — a dropdown over the live style-catalog mood ids, not
                   free text: a typed value that doesn't match any catalog
@@ -384,7 +384,7 @@ function TrackFormDialog({
           </FormSection>
 
           <FormSection title={t("Days and times")}>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
               <FormField label={t("Cadence")}>
                 <SegmentedControl label={t("Cadence")} value={form.cadence} className="flex" onChange={(cadence) => update({ cadence })}
                   options={[{ value: "daily", label: t("Daily"), testId: "track-cadence-daily" }, { value: "weekly", label: t("Weekly"), testId: "track-cadence-weekly" }]} />
@@ -685,7 +685,7 @@ export default function AutopilotPage() {
   const retryingId = retryItemMutation.isPending ? retryItemMutation.variables : null;
 
   return (
-    <Page testId="autopilot-page" className="space-y-10">
+    <Page testId="autopilot-page">
       <PageHeader title={t("Autopilot")} description={t("Automatically generate and publish posts on a schedule.")} actions={
         <Button onClick={handleNewTrack} data-testid="button-new-track"><Plus aria-hidden="true" />{t("New Track")}</Button>
       } />

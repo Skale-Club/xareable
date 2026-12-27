@@ -325,7 +325,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
               <DialogTitle>{t(editor.isNew ? "New draft" : "Edit draft")}</DialogTitle>
               <DialogDescription>{workspace.name}</DialogDescription>
             </DialogHeader>
-            <form onSubmit={submitDraft} className="space-y-5">
+            <form onSubmit={submitDraft} className="space-y-field">
               <div className="grid gap-6 sm:grid-cols-2">
                 <div className="min-w-0 space-y-3">
                   {editor.format !== "feed" && (

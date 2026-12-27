@@ -503,7 +503,7 @@ export default function SettingsPage() {
         <SettingsPanel>
           <SettingsSection id="company-information" title={t("Company Information")} description={t("Your company details used in AI-generated content")}
             onSubmit={() => void handleSaveBrandInfo()}>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
               <FormField label={t("Company Name")} htmlFor="company-name">
                 <Input id="company-name" value={companyName} onChange={(e) => setCompanyName(e.target.value)}
                   placeholder={t("e.g., Acme Inc")} data-testid="input-company-name" />
@@ -535,7 +535,7 @@ export default function SettingsPage() {
                 <span className="font-medium text-foreground">{user?.email || "-"}</span>
                 {" · "}{t("Login methods")}: {authProviders.length ? authProviders.join(", ") : t("Unknown")}
               </p>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
                 <FormField label={t("New password")} htmlFor="new-password">
                   <Input id="new-password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
                     placeholder={t("At least 6 characters")} data-testid="input-settings-new-password" />

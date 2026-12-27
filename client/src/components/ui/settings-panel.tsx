@@ -24,13 +24,13 @@ export function SettingsSection({ id, title, description, badge, onSubmit, child
 }) {
   const Controls = onSubmit ? "form" : "div";
   return (
-    <section aria-labelledby={id} data-testid={testId} className="grid min-w-0 gap-5 p-5 sm:p-6 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] lg:gap-10">
+    <section aria-labelledby={id} data-testid={testId} className="grid min-w-0 gap-6 px-5 py-7 sm:p-8 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)] lg:gap-10">
       <div className="min-w-0 space-y-1.5">
         <h2 id={id} className="section-title">{title}</h2>
         {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
         {badge && <div className="pt-1">{badge}</div>}
       </div>
-      <Controls className={cn("min-w-0 space-y-4", className)}
+      <Controls className={cn("min-w-0 space-y-field", className)}
         {...(onSubmit ? { onSubmit: (event: FormEvent) => { event.preventDefault(); onSubmit(); } } : {})}>
         {children}
       </Controls>

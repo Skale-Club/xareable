@@ -16,7 +16,7 @@ export function StepHeader({ title, description, step, total }: { title: string;
   const { t } = useTranslation();
   return (
     <DialogHeader>
-      <div className="flex items-end justify-between gap-3">
+      <div className="flex items-center justify-between gap-3 pr-9">
         <DialogTitle>{title}</DialogTitle>
         <span className="text-xs tabular-nums text-muted-foreground">{t("Step")} {step + 1} {t("of")} {total}</span>
       </div>
@@ -102,7 +102,7 @@ export function LogoPicker({ useLogo, onUseLogo, position, onPosition, ratio, te
   const { t } = useTranslation();
   const [width, height] = ratio.split(":").map(Number);
   return (
-    <div className="space-y-5">
+    <div className="space-y-field">
       <div className="grid gap-2 sm:grid-cols-2">
         <TextChoice selected={useLogo} onClick={() => onUseLogo(true)} label={t("Include Logo")} description={t("Add brand logo to post")} />
         <TextChoice selected={!useLogo} onClick={() => onUseLogo(false)} label={t("No Logo")} description={t("Skip logo placement")} />
@@ -137,7 +137,7 @@ export function VoiceTextField({ id, label, hint, value, onChange, className, ..
   onChange: (update: string | ((previous: string) => string)) => void;
 } & Omit<ComponentPropsWithoutRef<typeof Textarea>, "id" | "value" | "onChange">) {
   return (
-    <div className="space-y-2">
+    <div className="space-y-label">
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2">
         <Label htmlFor={id}>{label}</Label>
         <VoiceInputButton onTranscription={text => onChange(previous => (previous ? `${previous} ${text}` : text))} />

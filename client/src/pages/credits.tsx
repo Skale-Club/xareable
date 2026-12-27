@@ -289,7 +289,7 @@ export default function CreditsPage() {
   const { controls } = overviewData;
 
   return (
-    <Page className="space-y-10">
+    <Page>
       <PageHeader title={t("Billing")} />
 
       {loadError && <Alert variant="destructive">{t("Failed to load billing data")}: {loadError.message || t("unknown error")}</Alert>}
@@ -355,7 +355,7 @@ export default function CreditsPage() {
           </div>
         </Section>
 
-        <div className="grid items-start gap-10 xl:grid-cols-2 xl:gap-6">
+        <div className="!mt-group grid items-start gap-group xl:grid-cols-2 xl:gap-6">
           <Section title={t("Resource usage")} id="billing-resources">
             {resources.length === 0 ? <EmptyState compact icon={BarChart3} title={t("No resource usage yet for this month.")} /> : (
               <Card className="overflow-hidden">

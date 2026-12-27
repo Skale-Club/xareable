@@ -161,7 +161,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-field">
       {alert}
       {methods.includes("phone") && (
         <form

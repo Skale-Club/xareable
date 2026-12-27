@@ -50,7 +50,7 @@ export function PostTile({ imageUrl, videoUrl, caption, meta, openLabel, onOpen,
             : imageUrl ? <img src={imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer" className={media} />
             : <ImageIcon aria-hidden="true" className="absolute inset-0 m-auto size-8 text-muted-foreground" />}
         </Frame>
-        {status && <div className="pointer-events-none absolute right-2 top-2 z-20">{status}</div>}
+        {status && <div className="pointer-events-none absolute right-2 top-2 z-20 flex max-w-[calc(100%-1rem)] justify-end [&>*]:block [&>*]:truncate">{status}</div>}
         {kind && <div className="pointer-events-none absolute bottom-2 left-2 z-20 flex flex-wrap gap-1">{kind}</div>}
       </div>
       {caption && <p className={cn("mb-1 line-clamp-2 break-words text-sm leading-snug", featured && "text-base font-medium")}>{caption}</p>}

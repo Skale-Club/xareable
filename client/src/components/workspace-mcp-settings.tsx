@@ -78,8 +78,10 @@ export function WorkspaceMcpSettings({ workspaceId, canWrite, canPublish }: { wo
             <FormField label={t("Key name")} htmlFor="mcp-key-label">
               <Input id="mcp-key-label" value={label} required maxLength={100} onChange={event => setLabel(event.target.value)} />
             </FormField>
-            {canWrite && <CheckField checked={write} onChange={setWrite} label={t("Also allow uploads and draft changes")} />}
-            {canPublish && <CheckField checked={publish} onChange={setPublish} label={t("Also allow publishing to the connected social accounts")} />}
+            {(canWrite || canPublish) && <div className="space-y-2">
+              {canWrite && <CheckField checked={write} onChange={setWrite} label={t("Also allow uploads and draft changes")} />}
+              {canPublish && <CheckField checked={publish} onChange={setPublish} label={t("Also allow publishing to the connected social accounts")} />}
+            </div>}
             <SettingsActions><Button type="submit" disabled={create.isPending}>{create.isPending && <Spinner />}{t("Create key")}</Button></SettingsActions>
           </>}
         </SettingsSection>

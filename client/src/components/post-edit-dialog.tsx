@@ -378,7 +378,7 @@ export function PostEditDialog({
   function renderStepContent() {
     if (currentStepTitle === "Edit Goal") {
       return (
-        <div className="space-y-5">
+        <div className="space-y-field">
           <FormField label={t("Focus areas")}>
             <div className="grid grid-cols-3 gap-2">
               {FOCUS_AREAS.map((item) => (
@@ -405,7 +405,7 @@ export function PostEditDialog({
       ];
 
       return (
-        <div className="space-y-5">
+        <div className="space-y-field">
           <StepIntro title={t("Text handling")} description={t("Define how text should be treated in this edited version.")} />
           <div className="grid gap-2 sm:grid-cols-2">
             {textModes.map((mode) => (
@@ -439,7 +439,7 @@ export function PostEditDialog({
         : (DEFAULT_STYLE_CATALOG.post_formats || []);
 
       return (
-        <div className="space-y-5">
+        <div className="space-y-field">
           <StepIntro title={t("Format & Logo")} description={t("Keeping the original format re-renders text and logo exactly as generated.")} />
           <FormatPicker formats={availableFormats} value={aspectRatio} onChange={(value) => setAspectRatio(value as typeof aspectRatio)}
             testId={(value) => `edit-aspect-ratio-${value.replace(":", "x")}`} />
@@ -451,7 +451,7 @@ export function PostEditDialog({
 
     if (currentStepTitle === "Refinement") {
       return (
-        <div className="space-y-5">
+        <div className="space-y-field">
           <StepIntro title={t("Layout & Notes")} description={t("Fine-tune layout behavior and add optional notes.")} />
           <SettingRow label={t("Preserve Layout")} htmlFor="edit-preserve-layout">
             <Switch id="edit-preserve-layout" checked={preserveLayout} onCheckedChange={setPreserveLayout} data-testid="edit-preserve-layout" />

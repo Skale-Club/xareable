@@ -93,7 +93,7 @@ function DraftCard({ draft, account, refresh }: { draft: EditorialDraft; account
     ) : artwork
       ? <img src={artwork} alt={draft.headline} loading="lazy" className="aspect-square w-full rounded-xl border bg-muted/40 object-contain" />
       : <div className="flex aspect-square items-center justify-center rounded-xl border border-dashed"><ImageIcon className="size-8 text-muted-foreground" /></div>}
-    <div className="min-w-0 space-y-4">
+    <div className="min-w-0 space-y-field">
       <div className="space-y-1.5">
         <div className="flex flex-wrap gap-1.5">
           <Badge variant="secondary">{draft.category === "champion" ? "Campeão" : "Notícia ilustrada"}</Badge>

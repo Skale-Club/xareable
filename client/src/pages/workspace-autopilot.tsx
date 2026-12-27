@@ -90,8 +90,8 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
           <DialogTitle>{t(track ? "Edit track" : "New track")}</DialogTitle>
           <DialogDescription>{workspace.name}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-5">
-          <fieldset disabled={save.isPending} className="min-w-0 space-y-6">
+        <form onSubmit={submit} className="space-y-field">
+          <fieldset disabled={save.isPending} className="min-w-0">
             <FormSection title={t("Content and appearance")}>
               <FormField label={t("Track name")} htmlFor={id + "-name"}>
                 <Input id={id + "-name"} value={value.name} required maxLength={100}
@@ -123,7 +123,7 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
             </FormSection>
 
             <FormSection title={t("Days and times")}>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
                 <FormField label={t("Cadence")}>
                   <SegmentedControl label={t("Cadence")} value={value.cadence} className="flex"
                     onChange={cadence => setValue({ ...value, cadence, weekly_day: cadence === "weekly" ? 1 : null })}

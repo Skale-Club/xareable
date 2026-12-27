@@ -62,7 +62,7 @@ export default function WorkspacePublishDialog({
         {(imageUrls.length > 1 || format !== "feed") && <WorkspacePostMediaPreview imageUrls={imageUrls} videoUrl={videoUrl} />}
         {format === "story" && <p className="text-sm text-muted-foreground">{t("This is published as a story, without the caption.")}</p>}
         {format === "reel" && <p className="text-sm text-muted-foreground">{t("This is published as a reel.")}</p>}
-        <form className="space-y-4" onSubmit={submit}>
+        <form className="space-y-field" onSubmit={submit}>
           {targets.isPending && <LoadingState />}
           {targets.isError && (
             <div className="space-y-2">

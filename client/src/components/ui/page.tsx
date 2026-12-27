@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 export function Page({ children, className, testId }: { children: ReactNode; className?: string; testId?: string }) {
   return (
     <div className="flex-1 overflow-auto" data-testid={testId}>
-      <div className={cn("w-full space-y-6 p-4 sm:p-8", className)}>{children}</div>
+      <div className={cn("w-full space-y-6 p-4 sm:p-8 [&>section]:!mt-group", className)}>{children}</div>
     </div>
   );
 }
@@ -38,7 +38,7 @@ export function Section({ title, description, actions, children, className, id }
   id?: string;
 }) {
   return (
-    <section className={cn("space-y-4", className)} aria-labelledby={id}>
+    <section className={cn("space-y-5", className)} aria-labelledby={id}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 id={id} className="section-title">{title}</h2>

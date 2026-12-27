@@ -5,6 +5,12 @@ export default {
   content: ["./client/index.html", "./client/src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
+      // The three distances of every form: label to field, field to field, group to group.
+      spacing: {
+        label: "0.625rem",
+        field: "1.75rem",
+        group: "2.75rem",
+      },
       borderRadius: {
         "3xl": "2rem", /* 32px: the landing picture */
         "2xl": "1.5rem", /* 24px: cards, dialogs, panels */

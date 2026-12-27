@@ -94,7 +94,7 @@ export function WorkspaceGenerationPolicyPanel({ workspaceId, token, userId }: {
       {load.isPending && <LoadingState />}
       {load.isError && <p role="alert" className="text-sm text-destructive">{t(load.error.message)}</p>}
       {policy && (
-        <form className="space-y-4" onSubmit={event => { event.preventDefault(); if (draft) save.mutate(draft); }}>
+        <form className="space-y-field" onSubmit={event => { event.preventDefault(); if (draft) save.mutate(draft); }}>
           <FormField label={t("Platform API requests per month")} htmlFor="workspace-platform-limit"
             hint={t("Set to zero to turn off the platform API for this workspace.")}>
             <Input id="workspace-platform-limit" type="number" min={0} max={10000} value={policy.platform_monthly_limit}
@@ -145,7 +145,7 @@ export function WorkspaceGenerateDialog({ workspaceId, workspaceName, token, sou
           <DialogTitle>{t("Generate post")}</DialogTitle>
           <DialogDescription>{workspaceName}</DialogDescription>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={submit}>
+        <form className="space-y-field" onSubmit={submit}>
           <FormField label={t("What should this post say?")} htmlFor="workspace-generation-prompt">
             <Textarea id="workspace-generation-prompt" className="min-h-32" required minLength={2} maxLength={6000} value={draft.prompt}
               disabled={save.isPending} onChange={event => update({ prompt: event.target.value })} />
