@@ -98,7 +98,7 @@ export default function TrashPage() {
   if (error) {
     return (
       <div className="flex-1 overflow-auto p-6">
-        <h1 className="text-2xl font-bold mb-4">{t("Trash")}</h1>
+        <h1 className="text-xl font-semibold tracking-tight mb-4">{t("Trash")}</h1>
         <p className="text-destructive">{t("Failed to load trash.")}</p>
       </div>
     );
@@ -107,7 +107,7 @@ export default function TrashPage() {
   return (
     <div className="flex-1 overflow-auto p-6" data-testid="trash-page">
       <header className="mb-6">
-        <h1 className="text-2xl font-bold">{t("Trash")}</h1>
+        <h1 className="text-xl font-semibold tracking-tight">{t("Trash")}</h1>
         <p className="text-sm text-muted-foreground mt-1">
           {t("Posts here will be permanently deleted after 30 days. Restore them to keep them.")}
         </p>
@@ -155,15 +155,16 @@ export default function TrashPage() {
                     {t("Restore")}
                   </Button>
                   <Button
-                    size="sm"
-                    variant="destructive"
-                    className="flex-1"
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
+                    aria-label={t("Delete Forever")}
+                    title={t("Delete Forever")}
                     disabled={busyId === post.id}
                     onClick={() => setPendingDeleteId(post.id)}
                     data-testid={`delete-forever-${post.id}`}
                   >
-                    <Trash2 className="w-3.5 h-3.5 mr-1" />
-                    {t("Delete Forever")}
+                    <Trash2 aria-hidden="true" />
                   </Button>
                 </div>
               </CardContent>

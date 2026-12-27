@@ -500,7 +500,7 @@ export function PostViewerDialog() {
                     <div className="h-full overflow-y-auto p-6">
                         <div className="flex flex-col md:flex-row gap-5 items-start">
                                 <div className="w-full md:w-1/2">
-                                <div className="min-h-[28px] flex items-center justify-between mb-3">
+                                <div className="mb-3 flex min-h-[28px] flex-col justify-center gap-1.5 pr-12 md:pr-0">
                                     <DialogTitle className="text-left leading-none m-0">{t("Post Details")}</DialogTitle>
                                     <div className="flex items-center gap-3 text-xs text-muted-foreground">
                                         <div className="flex items-center gap-1">
@@ -704,38 +704,40 @@ export function PostViewerDialog() {
                                     {t("Download")}
                                 </Button>
 
-                                <Button
-                                    variant="outline"
-                                    className="w-full mt-3"
-                                    onClick={handleQuickRemake}
-                                    disabled={!aiPromptUsed || isQuickRemaking || (post.content_type === "carousel" && carouselSlides.length === 0)}
-                                    data-testid="button-quick-remake"
-                                >
-                                    {isQuickRemaking ? (
-                                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                    ) : (
-                                        <RotateCcw className="w-4 h-4 mr-2" />
-                                    )}
-                                    {t("Quick Remake")}
-                                </Button>
-                                <Button
-                                    variant="outline"
-                                    className="w-full mt-3"
-                                    onClick={() => {
-                                        if (post.content_type === "carousel" && currentSlideIndex === 0) {
-                                            toast({
-                                                title: t("Editing slide 1"),
-                                                description: t("Slide 1 sets the visual style for the rest of the carousel. Edits may cause visual drift in other slides."),
-                                            });
-                                        }
-                                        setIsEditDialogOpen(true);
-                                    }}
-                                    disabled={post.content_type === "carousel" && carouselSlides.length === 0}
-                                    data-testid="button-open-edit-dialog"
-                                >
-                                    <Edit3 className="w-4 h-4 mr-2" />
-                                    {isCurrentVideo ? t("Edit Video") : t("Edit Image")}
-                                </Button>
+                                <div className="mt-3 grid grid-cols-2 gap-2">
+                                    <Button
+                                        variant="outline"
+                                        className="w-full"
+                                        onClick={handleQuickRemake}
+                                        disabled={!aiPromptUsed || isQuickRemaking || (post.content_type === "carousel" && carouselSlides.length === 0)}
+                                        data-testid="button-quick-remake"
+                                    >
+                                        {isQuickRemaking ? (
+                                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                        ) : (
+                                            <RotateCcw className="w-4 h-4 mr-2" />
+                                        )}
+                                        {t("Quick Remake")}
+                                    </Button>
+                                    <Button
+                                        variant="outline"
+                                        className="w-full"
+                                        onClick={() => {
+                                            if (post.content_type === "carousel" && currentSlideIndex === 0) {
+                                                toast({
+                                                    title: t("Editing slide 1"),
+                                                    description: t("Slide 1 sets the visual style for the rest of the carousel. Edits may cause visual drift in other slides."),
+                                                });
+                                            }
+                                            setIsEditDialogOpen(true);
+                                        }}
+                                        disabled={post.content_type === "carousel" && carouselSlides.length === 0}
+                                        data-testid="button-open-edit-dialog"
+                                    >
+                                        <Edit3 className="w-4 h-4 mr-2" />
+                                        {isCurrentVideo ? t("Edit Video") : t("Edit Image")}
+                                    </Button>
+                                </div>
                                 <Button
                                     variant="outline"
                                     className="w-full mt-3"
@@ -851,7 +853,7 @@ export function PostViewerDialog() {
                                 {captionRemakeProgress > 0 && (
                                     <div className="mb-2 h-0.5 w-full rounded-full bg-border/40 overflow-hidden">
                                         <div
-                                            className="h-full [background:linear-gradient(45deg,#8b5cf6,#f472b6,#fb923c)] transition-[width] duration-200 ease-out"
+                                            className="h-full bg-primary transition-[width] duration-200 ease-out"
                                             style={{ width: `${captionRemakeProgress}%` }}
                                         />
                                     </div>

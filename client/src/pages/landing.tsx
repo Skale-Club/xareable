@@ -258,10 +258,10 @@ export default function LandingPage() {
           <div className="flex items-center gap-3">
             <LanguageToggle />
             <Button
+              variant="brand"
               size="sm"
               onClick={handleOpenSignup}
-              className="border-0 text-white font-semibold"
-              style={{ background: "linear-gradient(45deg, #8b5cf6, #f472b6, #fb923c)" }}
+              className="font-semibold"
               data-testid="nav-signup"
             >
               {t("Start")}
@@ -369,10 +369,10 @@ export default function LandingPage() {
                   transition={{ type: "spring", stiffness: 400, damping: 10 }}
                 >
                   <Button
+                    variant="brand"
                     size="lg"
                     onClick={handleOpenSignup}
-                    className="text-base px-8 border-0 text-white font-semibold shadow-lg"
-                    style={{ background: "linear-gradient(45deg, #8b5cf6, #f472b6, #fb923c)" }}
+                    className="text-base px-8 font-semibold shadow-lg"
                     data-testid="hero-cta"
                   >
                     <span className="inline-flex items-center gap-2">
@@ -675,10 +675,10 @@ export default function LandingPage() {
                   className="inline-block"
                 >
                   <Button
+                    variant="brand"
                     size="lg"
                     onClick={handleOpenSignup}
-                    className="text-base px-8 border-0 text-white font-semibold shadow-md"
-                    style={{ background: "linear-gradient(45deg, #8b5cf6, #f472b6, #fb923c)" }}
+                    className="text-base px-8 font-semibold shadow-md"
                     data-testid="cta-bottom"
                   >
                     <span className="inline-flex items-center gap-2">

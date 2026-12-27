@@ -90,10 +90,10 @@ export function LegalDocument({
           <div className="flex items-center gap-3">
             <LanguageToggle />
             <Button
+              variant="brand"
               size="sm"
               onClick={handleOpenSignup}
-              className="border-0 text-white font-semibold"
-              style={{ background: "linear-gradient(45deg, #8b5cf6, #f472b6, #fb923c)" }}
+              className="font-semibold"
             >
                 {t("Start")}
               <ArrowRight className="w-3.5 h-3.5 ml-1.5" />

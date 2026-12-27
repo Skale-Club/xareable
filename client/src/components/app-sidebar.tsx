@@ -29,9 +29,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { PlusCircle, Image, Settings, LogOut, Sparkles, Users, Home, CreditCard, Star, Banknote, Link2, LayoutDashboard, Trash2, ThumbsUp, Bot, Building2, ChevronsUpDown, Check, Shield } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { DEFAULT_STYLE_CATALOG, type StyleCatalog } from "@shared/schema";
+import { Plus, Image, Settings, LogOut, Sparkles, Users, Home, CreditCard, Star, Banknote, Link2, LayoutDashboard, Trash2, ThumbsUp, Bot, Building2, ChevronsUpDown, Check, Shield } from "lucide-react";
 import { roleCan } from "@shared/workspace-permissions";
 
 const workspaceSetupNavItem = { title: "Workspaces", url: "/workspaces", icon: Building2 };
@@ -70,21 +68,20 @@ function NewPostButton({ company = false, draftOnly = false, onNavigate }: {
   const [, navigate] = useLocation();
   const { t } = useTranslation();
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        isActive={isOpen}
-        onClick={() => {
-          onNavigate();
-          if (company) navigate("/dashboard");
-          openCreator();
-        }}
-        data-testid={company ? "nav-new-draft" : "nav-new-post"}
-        className="text-white hover:text-white border-0 [background:linear-gradient(45deg,#8b5cf6,#f472b6,#fb923c)] hover:[background:linear-gradient(45deg,#9d7af7,#f589c3,#fca355)] transition-all"
-      >
-        <PlusCircle />
-        <span>{t(draftOnly ? "New draft" : "New Post")}</span>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
+    <Button
+      variant="brand"
+      className="mb-3 w-full"
+      aria-expanded={isOpen}
+      onClick={() => {
+        onNavigate();
+        if (company) navigate("/dashboard");
+        openCreator();
+      }}
+      data-testid={company ? "nav-new-draft" : "nav-new-post"}
+    >
+      <Plus aria-hidden="true" />
+      {t(draftOnly ? "New draft" : "New Post")}
+    </Button>
   );
 }
 
@@ -99,11 +96,8 @@ export function AppSidebar() {
   const { isAdminMode, setAdminMode } = useAdminMode();
   const brand = company || isAdminMode ? null : personalBrand;
   const { t } = useTranslation();
-  const { data: styleCatalog } = useQuery<StyleCatalog>({
-    queryKey: ["/api/style-catalog"],
-    enabled: !!brand,
-  });
 
+  const account = user?.email || (user?.phone && `+${user.phone}`);
   const isAdmin = profile?.is_admin;
   const isAffiliate = profile?.is_affiliate;
   const showSwitcher = Boolean(isAdmin || isPlatformAdmin) || workspaces.some((workspace) => workspace.kind === "company");
@@ -125,8 +119,6 @@ export function AppSidebar() {
     ...(isAdmin ? adminNavItems : []),
     ...(isPlatformAdmin ? [companyDirectoryNavItem] : []),
   ];
-  const styles = styleCatalog?.styles || DEFAULT_STYLE_CATALOG.styles;
-  const brandStyle = styles.find((item) => item.id === brand?.mood);
   const adminPageSegment = location.startsWith("/admin") ? (location.split("/")[2] || "dashboard") : null;
   const activeAdminPage =
     adminPageSegment === "styles"
@@ -267,13 +259,12 @@ export function AppSidebar() {
           // User Panel Navigation
           <>
             <SidebarGroup>
-              <SidebarGroupLabel>{t("Navigation")}</SidebarGroupLabel>
               <SidebarGroupContent>
+                {!company && brand && <NewPostButton onNavigate={closeMobileMenu} />}
+                {company && roleCan(company.role, "create_content") && (
+                  <NewPostButton company draftOnly={!companyGeneration.data?.sources.length} onNavigate={closeMobileMenu} />
+                )}
                 <SidebarMenu>
-                  {!company && brand && <NewPostButton onNavigate={closeMobileMenu} />}
-                  {company && roleCan(company.role, "create_content") && (
-                    <NewPostButton company draftOnly={!companyGeneration.data?.sources.length} onNavigate={closeMobileMenu} />
-                  )}
                   {visibleUserNavItems.map((item) => (
                     <SidebarMenuItem key={item.title}>
                       <SidebarMenuButton asChild isActive={location === item.url}>
@@ -287,64 +278,6 @@ export function AppSidebar() {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
-
-            {brand && (
-              <SidebarGroup>
-                <SidebarGroupLabel>{t("Brand Info")}</SidebarGroupLabel>
-                <SidebarGroupContent className="px-2 space-y-3 text-xs">
-                  <div>
-                    <div className="text-muted-foreground mb-0.5">{t("Company")}</div>
-                    <div className="font-medium truncate">{brand.company_name}</div>
-                  </div>
-
-                  <div>
-                    <div className="text-muted-foreground mb-0.5">{t("Industry")}</div>
-                    <div className="font-medium truncate">{brand.company_type}</div>
-                  </div>
-
-                  <div>
-                    <div className="text-muted-foreground mb-1">{t("Colors")}</div>
-                    <div className="flex items-center gap-1.5">
-                      <div
-                        className="w-5 h-5 rounded-sm border border-border"
-                        style={{ backgroundColor: brand.color_1 }}
-                      />
-                      <div
-                        className="w-5 h-5 rounded-sm border border-border"
-                        style={{ backgroundColor: brand.color_2 }}
-                      />
-                      {brand.color_3 && (
-                        <div
-                          className="w-5 h-5 rounded-sm border border-border"
-                          style={{ backgroundColor: brand.color_3 }}
-                        />
-                      )}
-                      {brand.color_4 && (
-                        <div
-                          className="w-5 h-5 rounded-sm border border-border"
-                          style={{ backgroundColor: brand.color_4 }}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-muted-foreground mb-0.5">{t("Style")}</div>
-                    <div className="font-medium">{t(brandStyle?.label || brand.mood)}</div>
-                  </div>
-
-                  {profile?.api_key && (profile?.is_admin || profile?.is_affiliate) && (
-                    <div>
-                      <div className="text-muted-foreground mb-0.5">{t("API Key")}</div>
-                      <div className="flex items-center gap-1.5 text-green-500">
-                        <div className="w-1.5 h-1.5 rounded-full bg-green-500" />
-                        <span className="font-medium">{t("Configured")}</span>
-                      </div>
-                    </div>
-                  )}
-                </SidebarGroupContent>
-              </SidebarGroup>
-            )}
           </>
         ) : (
           // Admin Panel Navigation
@@ -389,16 +322,17 @@ export function AppSidebar() {
             </a>
           </Button>
         )}
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground truncate">
-              {user?.email}
-            </p>
-          </div>
+        <div className="flex items-center gap-2">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-xs font-medium uppercase text-sidebar-accent-foreground" aria-hidden="true">
+            {account?.replace(/^\+/, "").charAt(0)}
+          </span>
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{account}</p>
           <Button
             variant="ghost"
             size="icon"
             onClick={signOut}
+            aria-label={t("Sign out")}
+            className="h-8 w-8 shrink-0 text-muted-foreground"
             data-testid="button-signout"
           >
             <LogOut className="w-4 h-4" />

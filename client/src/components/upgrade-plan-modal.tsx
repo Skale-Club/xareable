@@ -79,7 +79,7 @@ export function UpgradePlanModal({ open, onOpenChange }: UpgradePlanModalProps) 
         <Button
           onClick={() => subscribeMutation.mutate()}
           disabled={subscribeMutation.isPending}
-          className="w-full bg-gradient-to-r from-violet-600 to-pink-500 hover:from-violet-700 hover:to-pink-600"
+          className="w-full"
         >
           {subscribeMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
           {t("Subscribe to Core")}

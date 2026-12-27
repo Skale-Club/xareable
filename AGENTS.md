@@ -106,8 +106,11 @@ shared/
 
 - Use TailwindCSS utility classes
 - Follow shadcn/ui patterns for components
-- Use `violet-400` as primary accent color
-- Use `pink-400` as secondary accent color
+- One accent: `primary` (violet) for buttons, switches and selected states; `violet-400` for accent icons and borders on dark
+- The brand gradient is `<Button variant="brand">`, only for the action that starts a post (or the sign-up call on the landing page)
+- Destructive buttons in lists are ghost icons; solid red is for the final confirmation only
+- Colors, radii and the font (Inter) come from the tokens in `client/src/index.css` and `tailwind.config.ts`
+- Every visible text goes through `t()` with an entry in both `translations/pt.ts` and `translations/es.ts`
 - Every flag comes from `CountryFlag` (`nucleo-flags`, https://nucleoapp.com/svg-flag-icons); phone fields use `PhoneInput`. No emoji flags
 
 ### API Patterns

@@ -6,8 +6,8 @@ import { supabase } from "@/lib/supabase";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useSidebar } from "@/components/ui/sidebar";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   AlertDialog,
@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { ImageIcon, Trash2, Plus, ChevronLeft, ChevronRight, VideoIcon, RotateCcw, LayoutPanelTop, Sparkles } from "lucide-react";
-import { motion } from "framer-motion";
 import { PageLoader } from "@/components/page-loader";
 import { ExpirationBadge } from "@/components/expiration-timer";
 import type { PostGalleryItem } from "@shared/schema";
@@ -30,56 +29,6 @@ import { QuickRemakeGeneratingState } from "@/components/quick-remake-generating
 
 const POSTS_PER_PAGE = 12;
 const MAX_BACKFILL_RETRIES = 2;
-
-function assertNever(x: never): never {
-  throw new Error(`Unhandled content_type: ${String(x)}`);
-}
-
-function getContentTypeIcon(
-  contentType: PostGalleryItem["content_type"],
-  t: (key: string) => string,
-): JSX.Element {
-  switch (contentType) {
-    case "image":
-      return (
-        <div
-          className="absolute top-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white flex items-center justify-center"
-          aria-label={t("Image post")}
-        >
-          <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
-        </div>
-      );
-    case "video":
-      return (
-        <div
-          className="absolute top-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white flex items-center justify-center"
-          aria-label={t("Video post")}
-        >
-          <VideoIcon className="w-3.5 h-3.5" aria-hidden="true" />
-        </div>
-      );
-    case "carousel":
-      return (
-        <div
-          className="absolute top-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white flex items-center justify-center"
-          aria-label={t("Carousel post")}
-        >
-          <LayoutPanelTop className="w-3.5 h-3.5" aria-hidden="true" />
-        </div>
-      );
-    case "enhancement":
-      return (
-        <div
-          className="absolute top-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white flex items-center justify-center"
-          aria-label={t("Enhancement post")}
-        >
-          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-        </div>
-      );
-    default:
-      return assertNever(contentType);
-  }
-}
 
 type GalleryPost = PostGalleryItem & {
   preview_source_url?: string | null;
@@ -90,6 +39,7 @@ export default function PostsPage() {
   const { user } = useAuth();
   const { openCreator, createdVersion } = usePostCreator();
   const { openViewer, viewingPost } = usePostViewer();
+  const { isMobile, state } = useSidebar();
   const { toast } = useToast();
   const { language, t } = useTranslation();
   const [posts, setPosts] = useState<GalleryPost[]>([]);
@@ -601,55 +551,50 @@ export default function PostsPage() {
     return new Date(dateStr).toLocaleDateString(locale, {
       month: "short",
       day: "numeric",
-      year: "numeric",
+      year: new Date(dateStr).getFullYear() === new Date().getFullYear() ? undefined : "numeric",
     });
   }
+
+  const coverUrl = (post: GalleryPost) =>
+    (post.content_type === "video" && (post.thumbnail_url || localVideoThumbUrls[post.id])) || post.image_url || undefined;
 
   return (
     <div className="flex-1 overflow-auto" data-testid="posts-page">
       <div className="w-full mx-auto p-6">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight" data-testid="text-posts-title">
+        <div className="mb-5 flex min-h-9 items-center justify-between gap-3">
+          <h1 className="text-xl font-semibold tracking-tight" data-testid="text-posts-title">
             {t("Posts")}
           </h1>
-          <p className="text-muted-foreground mt-1">
-            {t("Your generated social media posts live here. Start a new one from the first tile.")}
-          </p>
+          {/* The sidebar has this same button; here it covers the screens where the sidebar is hidden. */}
+          {(isMobile || state === "collapsed") && (
+            <Button variant="brand" onClick={() => openCreator()} data-testid="button-create-post">
+              <Plus aria-hidden="true" />
+              {t("New Post")}
+            </Button>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
-          <motion.button
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            onClick={() => openCreator()}
-            className="h-full min-h-[240px] rounded-xl border-2 border-dashed border-border hover:border-violet-400/70 hover:bg-violet-400/5 transition-all p-5 text-left"
-            data-testid="card-create-post"
-          >
-            <div className="h-full flex flex-col justify-between">
-              <div className="w-12 h-12 rounded-xl bg-violet-400/15 flex items-center justify-center">
-                <Plus className="w-6 h-6 text-pink-400" />
-              </div>
-              <div>
-                <p className="font-semibold text-base">{t("Create New Post")}</p>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {t("Open the guided popup and build one post at a time.")}
-                </p>
-              </div>
-            </div>
-          </motion.button>
+        {loading && <PageLoader fullscreen={false} />}
 
-          {loading && <PageLoader fullscreen={false} />}
+        {!loading && totalCount === 0 && (
+          <div className="flex flex-col items-center gap-4 py-24 text-center" data-testid="posts-empty">
+            <p className="font-medium">{t("Create your first post")}</p>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              {t("Tell Xareable what you want to announce and it makes the image and the caption in your brand's style.")}
+            </p>
+            <Button variant="brand" onClick={() => openCreator()} data-testid="card-create-post">
+              <Plus aria-hidden="true" />
+              {t("New Post")}
+            </Button>
+          </div>
+        )}
 
+        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 2xl:grid-cols-6">
           {!loading &&
-            posts.map((post, i) => (
-              <motion.div
-                key={post.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(i * 0.04, 0.2) }}
-              >
-                <Card
-                  className={`group cursor-pointer hover-elevate transition-all ${viewingPost?.id === post.id ? "ring-2 ring-primary" : ""}`}
+            posts.map((post) => (
+                <article
+                  key={post.id}
+                  className="group cursor-pointer"
                   onClick={() => openViewer({
                     id: post.id,
                     user_id: user?.id || "",
@@ -671,23 +616,22 @@ export default function PostsPage() {
                   })}
                   data-testid={`card-post-${post.id}`}
                 >
-                  <CardContent className="p-3">
-                    <div className="relative mb-3">
+                    <div className="relative mb-2.5">
                       {post.content_type === "carousel" && (
                         <>
-                          {/* Deck strip 2 — deepest */}
-                          <div className="absolute inset-0 rounded-md border border-border/30 bg-muted/30 translate-x-2 translate-y-2" aria-hidden="true" />
-                          {/* Deck strip 1 — middle */}
-                          <div className="absolute inset-0 rounded-md border border-border/40 bg-muted/40 translate-x-1 translate-y-1" aria-hidden="true" />
+                          <div className="absolute inset-x-3 -top-1.5 h-4 rounded-t-xl bg-muted-foreground/25" aria-hidden="true" />
                         </>
                       )}
-                      <div className="relative z-10 aspect-square rounded-md overflow-hidden bg-muted/50 border border-border/50">
+                      <div className={`relative z-10 aspect-square overflow-hidden rounded-xl bg-muted ring-offset-2 ring-offset-background ${viewingPost?.id === post.id ? "ring-2 ring-primary" : ""}`}>
+                        {coverUrl(post) && (
+                          <img src={coverUrl(post)} alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-50 blur-xl" />
+                        )}
                         {post.content_type === "video" ? (
                           post.thumbnail_url || localVideoThumbUrls[post.id] || post.image_url ? (
                             <img
-                              src={post.thumbnail_url || localVideoThumbUrls[post.id] || post.image_url || ""}
+                              src={coverUrl(post)}
                               alt={t("Post")}
-                              className="w-full h-full object-contain"
+                              className="relative w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none"
                               loading="lazy"
                             />
                           ) : (
@@ -699,7 +643,7 @@ export default function PostsPage() {
                           <img
                             src={post.image_url}
                             alt={t("Post")}
-                            className="w-full h-full object-contain"
+                            className="relative w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none"
                             loading="lazy"
                           />
                         ) : (
@@ -707,22 +651,30 @@ export default function PostsPage() {
                             <ImageIcon className="w-8 h-8 text-muted-foreground" />
                           </div>
                         )}
-                        {getContentTypeIcon(post.content_type, t)}
+                        {post.content_type === "video" && (
+                          <div
+                            className="absolute left-2 top-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white"
+                            role="img"
+                            aria-label={t("Video post")}
+                          >
+                            <VideoIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                          </div>
+                        )}
                         {post.status === "draft" ? (
                           <div
-                            className="absolute top-2 right-2 z-20 rounded-full bg-orange-500/10 border border-orange-500/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-orange-400"
+                            className="absolute top-2 right-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-amber-300"
                             data-testid={`badge-draft-${post.id}`}
                           >
                             {t("Draft")}
                           </div>
                         ) : post.version_count > 0 ? (
-                          <div className="absolute top-2 right-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white">
+                          <div className="absolute top-2 right-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-white">
                             V{post.version_count + 1}
                           </div>
                         ) : null}
                         {post.content_type === "carousel" && (
                           <div
-                            className="absolute bottom-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white flex items-center gap-1"
+                            className="absolute bottom-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-white flex items-center gap-1"
                             data-testid={`badge-carousel-${post.id}`}
                           >
                             <LayoutPanelTop className="w-3 h-3" aria-hidden="true" />
@@ -733,23 +685,23 @@ export default function PostsPage() {
                         )}
                         {post.content_type === "enhancement" && (
                           <div
-                            className="absolute bottom-2 left-2 z-20 rounded-full bg-violet-400/15 border border-violet-400/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-violet-300 flex items-center gap-1"
+                            className="absolute bottom-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-violet-200 flex items-center gap-1"
                             data-testid={`badge-enhanced-${post.id}`}
                           >
                             <Sparkles className="w-3 h-3" aria-hidden="true" />
                             {t("Enhanced")}
                           </div>
                         )}
-                        <ExpirationBadge expiresAt={post.expires_at} />
+                        <ExpirationBadge expiresAt={post.expires_at} className="left-auto right-2 top-auto bottom-2 z-20" />
                       </div>
                     </div>
                     {post.caption && (
-                      <p className="text-sm line-clamp-2 mb-2">
+                      <p className="mb-1 line-clamp-2 text-sm leading-snug">
                         {post.caption}
                       </p>
                     )}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-muted-foreground">
+                    <div className="flex h-7 items-center justify-between gap-2">
+                      <span className="truncate text-xs text-muted-foreground">
                         {formatDate(post.created_at)}
                       </span>
                       <div className="flex items-center gap-1">
@@ -759,7 +711,7 @@ export default function PostsPage() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
+                                className="h-7 w-7 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setPendingQuickRemakePostId(post.id);
@@ -781,7 +733,7 @@ export default function PostsPage() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
+                                className="h-7 w-7 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setPendingDeletePostId(post.id);
@@ -798,9 +750,7 @@ export default function PostsPage() {
                         </TooltipProvider>
                       </div>
                     </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
+                </article>
             ))}
         </div>
 

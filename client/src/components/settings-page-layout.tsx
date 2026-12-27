@@ -134,7 +134,7 @@ export function SettingsPageLayout({ title, description, eyebrow, headerAction, 
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               {eyebrow && <p className="text-sm text-muted-foreground">{eyebrow}</p>}
-              <h1 className="break-words text-2xl font-bold tracking-tight" data-testid={titleTestId}>{title}</h1>
+              <h1 className="break-words text-xl font-semibold tracking-tight" data-testid={titleTestId}>{title}</h1>
               {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
             </div>
             {headerAction}

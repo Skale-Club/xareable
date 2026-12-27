@@ -1342,7 +1342,7 @@ export function PostCreatorDialog() {
                   data-testid={`post-mood-${id}`}
                 >
                   <Icon
-                    className={`w-6 h-6 mb-1 ${postMood === id ? "text-pink-400" : "text-muted-foreground"
+                    className={`w-6 h-6 mb-1 ${postMood === id ? "text-violet-400" : "text-muted-foreground"
                       }`}
                   />
                   <div className="font-medium text-xs">{t(label)}</div>
@@ -1362,7 +1362,7 @@ export function PostCreatorDialog() {
                   data-testid="post-mood-others"
                 >
                   <Plus
-                    className={`w-6 h-6 mb-1 ${(isOthersOpen || isSelectedInExtraPostMoods) ? "text-pink-400" : "text-muted-foreground"
+                    className={`w-6 h-6 mb-1 ${(isOthersOpen || isSelectedInExtraPostMoods) ? "text-violet-400" : "text-muted-foreground"
                       }`}
                   />
                   <div className="font-medium text-xs">{t("Others")}</div>
@@ -1398,7 +1398,7 @@ export function PostCreatorDialog() {
                         >
                           <div className="mb-1 flex items-center gap-2">
                             <Icon
-                              className={`h-4 w-4 ${postMood === id ? "text-pink-400" : "text-muted-foreground"
+                              className={`h-4 w-4 ${postMood === id ? "text-violet-400" : "text-muted-foreground"
                                 }`}
                             />
                             <span className="text-xs font-medium">{t(label)}</span>
@@ -1566,7 +1566,7 @@ export function PostCreatorDialog() {
                 data-testid={`format-${value.replace(":", "x")}`}
               >
                 <Icon
-                  className={`w-6 h-6 mx-auto mb-2 ${aspectRatio === value ? "text-pink-400" : "text-muted-foreground"
+                  className={`w-6 h-6 mx-auto mb-2 ${aspectRatio === value ? "text-violet-400" : "text-muted-foreground"
                     }`}
                 />
                 <div className="font-medium text-sm">{t(label)}</div>

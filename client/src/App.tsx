@@ -293,7 +293,7 @@ function AppContent() {
               <div className="flex h-screen w-full">
                 <AppSidebar />
                 <div className="flex flex-col flex-1 min-w-0">
-                  <header className="flex items-center justify-between gap-2 p-2 border-b h-12 flex-shrink-0">
+                  <header className="flex items-center justify-between gap-2 px-3 h-12 flex-shrink-0">
                     <SidebarTrigger data-testid="button-sidebar-toggle" />
                     <div className="flex items-center gap-2">
                       <LanguageToggle />
@@ -350,7 +350,7 @@ function AppContent() {
         <div className="flex h-screen w-full">
           <AppSidebar />
           <div className="flex flex-col flex-1 min-w-0">
-            <header className="flex items-center justify-between gap-2 p-2 border-b h-12 flex-shrink-0">
+            <header className="flex items-center justify-between gap-2 px-3 h-12 flex-shrink-0">
               <SidebarTrigger data-testid="button-sidebar-toggle" />
               <div className="flex items-center gap-2">
                 <LanguageToggle />

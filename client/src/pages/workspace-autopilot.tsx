@@ -246,7 +246,7 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
     <div className="flex-1 overflow-auto" data-testid="workspace-autopilot-page">
       <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
         <header className="flex flex-wrap items-center justify-between gap-3">
-          <div><p className="text-sm text-muted-foreground">{workspace.name}</p><h1 className="text-2xl font-bold">{t("Autopilot")}</h1></div>
+          <div><p className="text-sm text-muted-foreground">{workspace.name}</p><h1 className="text-xl font-semibold tracking-tight">{t("Autopilot")}</h1></div>
           {canEditTrack && <Button onClick={() => setEditor(null)}><Plus aria-hidden="true" />{t("New track")}</Button>}
         </header>
         {canManage && (

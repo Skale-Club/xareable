@@ -58,7 +58,7 @@ export function StatCard({
                         <p className="text-xs text-muted-foreground mt-1">{t(sub)}</p>
                     </div>
                     <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Icon className="w-5 h-5 text-pink-400" />
+                        <Icon className="w-5 h-5 text-violet-400" />
                     </div>
                 </div>
             </CardContent>

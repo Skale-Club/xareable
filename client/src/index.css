@@ -15,40 +15,40 @@
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);
   --background: 0 0% 100%;
-  --foreground: 0 0% 9%;
-  --border: 0 0% 90%;
-  --card: 0 0% 98%;
-  --card-foreground: 0 0% 9%;
-  --card-border: 0 0% 94%;
-  --sidebar: 0 0% 96%;
-  --sidebar-foreground: 0 0% 9%;
-  --sidebar-border: 0 0% 92%;
-  --sidebar-primary: 203 89% 27%;
-  --sidebar-primary-foreground: 203 89% 98%;
-  --sidebar-accent: 203 12% 88%;
-  --sidebar-accent-foreground: 203 12% 20%;
-  --sidebar-ring: 203 89% 53%;
-  --popover: 0 0% 95%;
-  --popover-foreground: 0 0% 9%;
-  --popover-border: 0 0% 91%;
-  --primary: 203 89% 27%;
-  --primary-foreground: 203 89% 98%;
-  --secondary: 203 8% 90%;
-  --secondary-foreground: 203 8% 15%;
-  --muted: 203 6% 92%;
-  --muted-foreground: 203 6% 35%;
-  --accent: 203 10% 91%;
-  --accent-foreground: 203 10% 18%;
+  --foreground: 240 10% 4%;
+  --border: 240 6% 90%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 4%;
+  --card-border: 240 6% 91%;
+  --sidebar: 240 5% 98%;
+  --sidebar-foreground: 240 5% 30%;
+  --sidebar-border: 240 6% 92%;
+  --sidebar-primary: 262 83% 58%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 240 5% 93%;
+  --sidebar-accent-foreground: 240 10% 4%;
+  --sidebar-ring: 258 90% 66%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 10% 4%;
+  --popover-border: 240 6% 90%;
+  --primary: 262 83% 58%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 5% 95%;
+  --secondary-foreground: 240 6% 12%;
+  --muted: 240 5% 95%;
+  --muted-foreground: 240 4% 42%;
+  --accent: 240 5% 95%;
+  --accent-foreground: 240 6% 12%;
   --destructive: 0 84% 32%;
   --destructive-foreground: 0 84% 98%;
-  --input: 0 0% 75%;
-  --ring: 203 89% 53%;
-  --chart-1: 203 89% 27%;
+  --input: 240 5% 84%;
+  --ring: 258 90% 66%;
+  --chart-1: 262 83% 58%;
   --chart-2: 173 75% 28%;
   --chart-3: 23 85% 30%;
   --chart-4: 283 65% 32%;
   --chart-5: 143 70% 28%;
-  --font-sans: Open Sans, sans-serif;
+  --font-sans: Inter, sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
   --radius: .5rem;
@@ -98,36 +98,36 @@
   --opaque-button-border-intensity: 9;
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
-  --background: 0 0% 5%;
-  --foreground: 0 0% 95%;
-  --border: 0 0% 14%;
-  --card: 0 0% 7%;
-  --card-foreground: 0 0% 95%;
-  --card-border: 0 0% 10%;
-  --sidebar: 0 0% 9%;
-  --sidebar-foreground: 0 0% 95%;
-  --sidebar-border: 0 0% 12%;
-  --sidebar-primary: 203 89% 28%;
-  --sidebar-primary-foreground: 203 89% 98%;
-  --sidebar-accent: 203 12% 12%;
-  --sidebar-accent-foreground: 203 12% 85%;
-  --sidebar-ring: 203 89% 53%;
-  --popover: 0 0% 11%;
-  --popover-foreground: 0 0% 95%;
-  --popover-border: 0 0% 14%;
-  --primary: 203 89% 28%;
-  --primary-foreground: 203 89% 98%;
-  --muted: 203 6% 13%;
-  --muted-foreground: 203 6% 68%;
-  --secondary: 203 8% 14%;
-  --secondary-foreground: 203 8% 88%;
-  --accent: 203 10% 12%;
-  --accent-foreground: 203 10% 85%;
+  --background: 240 6% 4%;
+  --foreground: 0 0% 98%;
+  --border: 240 5% 15%;
+  --card: 240 6% 7%;
+  --card-foreground: 0 0% 98%;
+  --card-border: 240 5% 12%;
+  --sidebar: 240 6% 5.5%;
+  --sidebar-foreground: 240 5% 68%;
+  --sidebar-border: 240 5% 11%;
+  --sidebar-primary: 262 83% 58%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 240 5% 13%;
+  --sidebar-accent-foreground: 0 0% 98%;
+  --sidebar-ring: 258 90% 66%;
+  --popover: 240 6% 9%;
+  --popover-foreground: 0 0% 98%;
+  --popover-border: 240 5% 17%;
+  --primary: 262 83% 58%;
+  --primary-foreground: 0 0% 100%;
+  --muted: 240 5% 11%;
+  --muted-foreground: 240 5% 65%;
+  --secondary: 240 5% 14%;
+  --secondary-foreground: 0 0% 96%;
+  --accent: 240 5% 14%;
+  --accent-foreground: 0 0% 98%;
   --destructive: 0 84% 32%;
   --destructive-foreground: 0 84% 98%;
-  --input: 0 0% 28%;
-  --ring: 203 89% 53%;
-  --chart-1: 203 89% 70%;
+  --input: 240 5% 20%;
+  --ring: 258 90% 66%;
+  --chart-1: 258 90% 72%;
   --chart-2: 173 75% 68%;
   --chart-3: 23 85% 72%;
   --chart-4: 283 65% 75%;
@@ -289,17 +289,6 @@
   .border.active-elevate-2:not(.no-active-interaction-elevate)::after,
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
     inset: -1px;
-  }
-
-  @keyframes progress-gradient {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
-  }
-
-  .animate-progress-gradient {
-    animation: progress-gradient 2s linear infinite;
-    background-size: 200% auto;
   }
 
   /* Page Loader Animations */

@@ -250,7 +250,7 @@ export default function OnboardingPage() {
             <div key={s.label} className="flex items-center gap-2">
               <div
                 className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-semibold transition-all ${i <= step
-                  ? "text-white [background:linear-gradient(45deg,#8b5cf6,#f472b6,#fb923c)]"
+                  ? "bg-primary text-primary-foreground"
                   : "bg-muted text-muted-foreground"
                   }`}
                 data-testid={`step-indicator-${i}`}
@@ -259,7 +259,7 @@ export default function OnboardingPage() {
               </div>
               {i < STEPS.length - 1 && (
                 <div
-                  className={`w-6 h-0.5 rounded-full transition-all ${i < step ? "[background:linear-gradient(45deg,#8b5cf6,#f472b6,#fb923c)]" : "bg-muted"
+                  className={`w-6 h-0.5 rounded-full transition-all ${i < step ? "bg-primary" : "bg-muted"
                     }`}
                 />
               )}
@@ -284,7 +284,7 @@ export default function OnboardingPage() {
                   <div className="space-y-5">
                     <div className="flex items-center gap-3 mb-2">
                       <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Building2 className="w-5 h-5 text-pink-400" />
+                        <Building2 className="w-5 h-5 text-violet-400" />
                       </div>
                       <div>
                         <h2 className="font-semibold text-lg">{t("Company Name")}</h2>
@@ -310,7 +310,7 @@ export default function OnboardingPage() {
                   <div className="space-y-5">
                     <div className="flex items-center gap-3 mb-2">
                       <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Target className="w-5 h-5 text-pink-400" />
+                        <Target className="w-5 h-5 text-violet-400" />
                       </div>
                       <div>
                         <h2 className="font-semibold text-lg">{t("Industry / Niche")}</h2>
@@ -336,7 +336,7 @@ export default function OnboardingPage() {
                   <div className="space-y-5">
                     <div className="flex items-center gap-3 mb-2">
                       <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Palette className="w-5 h-5 text-pink-400" />
+                        <Palette className="w-5 h-5 text-violet-400" />
                       </div>
                       <div>
                         <h2 className="font-semibold text-lg">{t("Brand Colors")}</h2>
@@ -425,7 +425,7 @@ export default function OnboardingPage() {
                   <div className="space-y-5">
                     <div className="flex items-center gap-3 mb-2">
                       <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Smile className="w-5 h-5 text-pink-400" />
+                        <Smile className="w-5 h-5 text-violet-400" />
                       </div>
                       <div>
                         <h2 className="font-semibold text-lg">{t("Brand Style")}</h2>
@@ -439,7 +439,7 @@ export default function OnboardingPage() {
                         <div
                           key={id}
                           className={`flex flex-col gap-1.5 p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 ${brandStyle === id
-                              ? "border-pink-400 bg-pink-400/5 shadow-sm"
+                              ? "border-violet-400 bg-violet-400/5 shadow-sm"
                               : "border-border/50 bg-card hover:border-pink-400/30 hover:bg-muted/30"
                             }`}
                           onClick={() => setBrandStyle(id)}
@@ -457,7 +457,7 @@ export default function OnboardingPage() {
                   <div className="space-y-5">
                     <div className="flex items-center gap-3 mb-2">
                       <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Upload className="w-5 h-5 text-pink-400" />
+                        <Upload className="w-5 h-5 text-violet-400" />
                       </div>
                       <div>
                         <h2 className="font-semibold text-lg">{t("Upload Logo")}</h2>

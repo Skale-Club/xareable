@@ -721,10 +721,10 @@ interface TrackCardProps {
 }
 
 function TrackCard({ track, onEdit, onDelete, onToggleActive, onReactivate }: TrackCardProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const cadenceSummary = formatCadenceSummary(track, t);
   const modeLabel = track.approval_mode === "auto" ? t("Auto-publish") : t("Needs approval");
-  const nextSlotLabel = track.next_slot_at ? new Date(track.next_slot_at).toLocaleString() : t("Not scheduled");
+  const nextSlotLabel = track.next_slot_at ? new Date(track.next_slot_at).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" }) : t("Not scheduled");
 
   return (
     <Card className="flex flex-col" data-testid={`track-card-${track.id}`}>
@@ -743,15 +743,13 @@ function TrackCard({ track, onEdit, onDelete, onToggleActive, onReactivate }: Tr
         </div>
       </CardHeader>
       <CardContent className="space-y-3 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline">{cadenceSummary}</Badge>
-          <Badge variant={track.approval_mode === "auto" ? "default" : "secondary"}>{modeLabel}</Badge>
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Clock className="w-3.5 h-3.5 shrink-0" />
-          <span>
-            {t("Next post")}: {nextSlotLabel}
-          </span>
+        <Badge variant={track.approval_mode === "auto" ? "default" : "secondary"}>{modeLabel}</Badge>
+        <div className="flex items-start gap-2 text-sm">
+          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          <div>
+            <p>{cadenceSummary}</p>
+            <p className="text-xs text-muted-foreground">{t("Next post")}: {nextSlotLabel}</p>
+          </div>
         </div>
         {track.account_ids.length === 0 && (
           <p className="text-xs text-amber-600 dark:text-amber-500 flex items-center gap-1.5">
@@ -779,12 +777,11 @@ function TrackCard({ track, onEdit, onDelete, onToggleActive, onReactivate }: Tr
           </Alert>
         )}
       </CardContent>
-      <CardFooter className="gap-2">
+      <CardFooter className="justify-between gap-2">
         <Button
           type="button"
           size="sm"
           variant="outline"
-          className="flex-1"
           onClick={() => onEdit(track)}
           data-testid={`button-edit-track-${track.id}`}
         >
@@ -793,14 +790,14 @@ function TrackCard({ track, onEdit, onDelete, onToggleActive, onReactivate }: Tr
         </Button>
         <Button
           type="button"
-          size="sm"
-          variant="destructive"
-          className="flex-1"
+          size="icon"
+          variant="ghost"
+          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+          aria-label={t("Delete")}
           onClick={() => onDelete(track.id)}
           data-testid={`button-delete-track-${track.id}`}
         >
-          <Trash2 className="w-3.5 h-3.5 mr-1" />
-          {t("Delete")}
+          <Trash2 aria-hidden="true" />
         </Button>
       </CardFooter>
     </Card>
@@ -817,7 +814,7 @@ interface ApprovalQueueCardProps {
 }
 
 function ApprovalQueueCard({ item, onApprove, onReject, busy }: ApprovalQueueCardProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const thumb = item.post?.thumbnail_url || item.post?.image_url;
 
   return (
@@ -830,7 +827,7 @@ function ApprovalQueueCard({ item, onApprove, onReject, busy }: ApprovalQueueCar
           {item.track?.name && <div className="text-xs text-muted-foreground truncate">{item.track.name}</div>}
           <p className="text-sm line-clamp-2">{item.post?.caption || t("No caption yet")}</p>
           <div className="text-xs text-muted-foreground">
-            {t("Scheduled for {time}").replace("{time}", new Date(item.scheduled_for).toLocaleString())}
+            {t("Scheduled for {time}").replace("{time}", new Date(item.scheduled_for).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" }))}
           </div>
         </div>
         <div className="flex flex-col gap-2 shrink-0 justify-center">
@@ -870,7 +867,7 @@ interface HistoryRowProps {
 }
 
 function HistoryRow({ item, onRetry, busy }: HistoryRowProps) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const meta = getStatusMeta(item.status, t);
   const thumb = item.post?.thumbnail_url || item.post?.image_url;
 
@@ -890,7 +887,7 @@ function HistoryRow({ item, onRetry, busy }: HistoryRowProps) {
         {item.status === "failed" && item.error_message && (
           <p className="text-xs text-destructive mt-1">{item.error_message}</p>
         )}
-        <div className="text-xs text-muted-foreground mt-0.5">{new Date(item.scheduled_for).toLocaleString()}</div>
+        <div className="text-xs text-muted-foreground mt-0.5">{new Date(item.scheduled_for).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}</div>
       </div>
       <div className="shrink-0 flex items-center gap-2">
         {item.status === "failed" && (
@@ -1176,8 +1173,7 @@ export default function AutopilotPage() {
     <div className="flex-1 overflow-auto p-6" data-testid="autopilot-page">
       <header className="mb-8 flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Bot className="w-6 h-6" />
+          <h1 className="text-xl font-semibold tracking-tight">
             {t("Autopilot")}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">

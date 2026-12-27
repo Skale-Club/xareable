@@ -85,7 +85,7 @@ export default function WorkspacesPage({ administration = false }: { administrat
     <div className="flex-1 overflow-auto" data-testid="workspaces-page">
       <div className="mx-auto w-full max-w-6xl p-6">
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">{t("Workspaces")}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{t("Workspaces")}</h1>
           {administration && canCreateCompany && (
             <Button onClick={() => {
               setOwnerEmail(user?.email ?? "");

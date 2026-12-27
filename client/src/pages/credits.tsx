@@ -105,7 +105,7 @@ export default function CreditsPage() {
   const { profile: authProfile } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
   const [manageOpen, setManageOpen] = useState(false);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
@@ -278,7 +278,7 @@ export default function CreditsPage() {
     <div className="flex-1 overflow-auto">
       <div className="max-w-5xl mx-auto p-6 space-y-6">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t("Billing")}</h1>
+          <h1 className="text-xl font-semibold tracking-tight">{t("Billing")}</h1>
         </div>
 
         {(billingError || overviewError || resourceError || ledgerError) && (
@@ -298,23 +298,23 @@ export default function CreditsPage() {
         <Card>
           <CardContent className="space-y-6 pt-6">
             <div className="grid gap-4 md:grid-cols-2">
-              <Card className="border-border/60">
+              <Card className="border-0 bg-muted/50">
                 <CardHeader className="pb-2">
                   <CardTitle className="text-base">{t("Current plan")}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-1 text-sm">
                   <div className="font-semibold">{plan?.display_name || t("Free")}</div>
                   <div className="text-muted-foreground">
-                    {formatMicros(plan?.base_price_micros || 0)} / {plan?.billing_interval || "month"}
+                    {formatMicros(plan?.base_price_micros || 0)} / {t(plan?.billing_interval || "month")}
                   </div>
                   {statusLabel !== "none" && (
-                    <div className="text-muted-foreground capitalize">{t("Status")}: {statusLabel}</div>
+                    <div className="text-muted-foreground">{t("Status")}: <span className="inline-block first-letter:uppercase">{t(statusLabel)}</span></div>
                   )}
                 </CardContent>
               </Card>
 
               {isFreePlan ? (
-                <Card className="border-border/60">
+                <Card className="border-0 bg-muted/50">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base">{t("Upgrade plan")}</CardTitle>
                   </CardHeader>
@@ -329,16 +329,16 @@ export default function CreditsPage() {
                   </CardContent>
                 </Card>
               ) : (
-                <Card className="border-border/60">
+                <Card className="border-0 bg-muted/50">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base">{t("Billing status")}</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-1 text-sm">
                     <div>
-                      {t("Period start")}: {billingProfile.current_period_start ? new Date(billingProfile.current_period_start).toLocaleDateString() : t("n/a")}
+                      {t("Period start")}: {billingProfile.current_period_start ? new Date(billingProfile.current_period_start).toLocaleDateString(language) : t("n/a")}
                     </div>
                     <div>
-                      {t("Period end")}: {billingProfile.current_period_end ? new Date(billingProfile.current_period_end).toLocaleDateString() : t("n/a")}
+                      {t("Period end")}: {billingProfile.current_period_end ? new Date(billingProfile.current_period_end).toLocaleDateString(language) : t("n/a")}
                     </div>
                     <div>
                       {t("Pending overage")}: {formatMicros(billingProfile.pending_overage_micros || 0)}
@@ -409,7 +409,7 @@ export default function CreditsPage() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <BarChart3 className="w-5 h-5 text-pink-500" />
+                <BarChart3 className="w-5 h-5 text-muted-foreground" />
                 {t("Account usage")}
               </CardTitle>
               <CardDescription>
@@ -429,19 +429,19 @@ export default function CreditsPage() {
                   </AccordionTrigger>
                   <AccordionContent className="space-y-5">
                     <div className="grid gap-4 md:grid-cols-3">
-                      <Card className="border-border/60">
+                      <Card className="border-0 bg-muted/50">
                         <CardHeader className="pb-2">
                           <CardTitle className="text-base">{t("Total available credits")}</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-1 text-sm">
                           <div className="font-semibold">{formatMicros(overviewData.total_available_credits_micros)}</div>
                           <div className="text-muted-foreground">
-                            {t("Resets at")} {billingProfile.current_period_end ? new Date(billingProfile.current_period_end).toLocaleDateString() : t("n/a")}
+                            {t("Resets at")} {billingProfile.current_period_end ? new Date(billingProfile.current_period_end).toLocaleDateString(language) : t("n/a")}
                           </div>
                         </CardContent>
                       </Card>
 
-                      <Card className="border-border/60">
+                      <Card className="border-0 bg-muted/50">
                         <CardHeader className="pb-2">
                           <CardTitle className="text-base">{t("Credits used this month")}</CardTitle>
                         </CardHeader>
@@ -453,7 +453,7 @@ export default function CreditsPage() {
                         </CardContent>
                       </Card>
 
-                      <Card className="border-border/60">
+                      <Card className="border-0 bg-muted/50">
                         <CardHeader className="pb-2">
                           <CardTitle className="text-base">{t("Additional usage")}</CardTitle>
                         </CardHeader>
@@ -566,8 +566,8 @@ export default function CreditsPage() {
                           {entries.map((entry) => (
                             <div key={entry.id} className="flex items-center justify-between gap-4 rounded-lg border p-3 text-sm">
                               <div>
-                                <div className="font-medium capitalize">{t(formatEntryType(entry.entry_type))}</div>
-                                <div className="text-xs text-muted-foreground">{new Date(entry.created_at).toLocaleString()}</div>
+                                <div className="font-medium first-letter:uppercase">{t(formatEntryType(entry.entry_type))}</div>
+                                <div className="text-xs text-muted-foreground">{new Date(entry.created_at).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}</div>
                               </div>
                               <div className="text-right">
                                 <div className={entry.amount_micros < 0 ? "text-destructive" : "text-green-600"}>
