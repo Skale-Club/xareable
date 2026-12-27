@@ -1061,4 +1061,7 @@ export const pt: Record<string, string> = {
   "Connect both, so you can still enter if you lose one of them.": "Conecte os dois. Assim você ainda entra se perder um deles.",
   "Phone": "Telefone",
   "Change": "Trocar",
+  "Country": "País",
+  "Search country or code": "Buscar país ou código",
+  "No country found.": "Nenhum país encontrado.",
 };

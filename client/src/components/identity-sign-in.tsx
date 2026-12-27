@@ -1,24 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
+import { PhoneInput } from "@/components/ui/phone-input";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
   cancelPhoneCode, confirmPhoneCode, identityErrorMessage, prepareGooglePopup, sendPhoneCode, type FirebaseConfig,
 } from "@/lib/identity/google";
 import { sessionChanged } from "@/lib/identity/session";
+import { defaultCountry, phoneToE164, type PhoneValue } from "@/lib/phone";
 
 const GOOGLE_FAVICON_URL = "https://upload.wikimedia.org/wikipedia/commons/3/3c/Google_Favicon_2025.svg";
 const RESEND_SECONDS = 30;
-
-/** Reads "+55 11 98888-7777" as typed; a number without a country code gets the one of the language. */
-export function toE164(value: string, language: string): string | null {
-  const digits = value.replace(/\D/g, "");
-  const full = value.trim().startsWith("+") ? digits : `${language === "pt" ? "55" : "1"}${digits}`;
-  return digits.length >= 8 && /^[1-9]\d{7,14}$/.test(full) ? `+${full}` : null;
-}
 
 interface Props {
   config: FirebaseConfig;
@@ -31,7 +25,8 @@ interface Props {
 export function IdentitySignIn({ config, purpose = "login", methods = ["phone", "google"], onDone }: Props) {
   const { t, language } = useTranslation();
   const [step, setStep] = useState<"start" | "code">("start");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState<PhoneValue>(() => ({ country: defaultCountry(language, navigator.languages), number: "" }));
+  const [sentTo, setSentTo] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<"phone" | "google" | null>(null);
   const [error, setError] = useState("");
@@ -84,11 +79,11 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
   }
 
   async function sendCode() {
-    const number = toE164(phone, language);
+    const number = phoneToE164(phone);
     if (!number) throw { code: "auth/invalid-phone-number" };
     await sendPhoneCode(config, number);
     if (!mounted.current) return;
-    setPhone(number);
+    setSentTo(number);
     setCode("");
     setWait(RESEND_SECONDS);
     setStep("code");
@@ -97,7 +92,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
   function submitCode(value: string) {
     void run("phone", async () => {
       try {
-        await exchange(await confirmPhoneCode(phone, value));
+        await exchange(await confirmPhoneCode(sentTo, value));
       } catch (reason) {
         if (mounted.current) setCode("");
         throw reason;
@@ -130,7 +125,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
         <div>
           <h3 className="text-lg font-semibold mb-1">{t("Enter the code")}</h3>
           <p className="text-sm text-muted-foreground">
-            {t("We texted a 6-digit code to")} <span className="font-medium text-foreground">{phone}</span>
+            {t("We texted a 6-digit code to")} <span className="font-medium text-foreground">{sentTo}</span>
           </p>
         </div>
         {alert}
@@ -177,19 +172,9 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
         >
           <div className="space-y-2">
             <Label htmlFor="identity-phone">{t("Phone number")}</Label>
-            <Input
-              id="identity-phone"
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              placeholder={language === "pt" ? "+55 11 98888-7777" : "+1 555 123 4567"}
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              disabled={!!busy}
-              data-testid="input-identity-phone"
-            />
+            <PhoneInput id="identity-phone" value={phone} onChange={setPhone} disabled={!!busy} data-testid="input-identity-phone" />
           </div>
-          <Button type="submit" className="w-full" disabled={!!busy || !phone.trim()} data-testid="button-identity-send">
+          <Button type="submit" className="w-full" disabled={!!busy || !phoneToE164(phone)} data-testid="button-identity-send">
             {busy === "phone" && spinner}
             {t("Send code")}
           </Button>

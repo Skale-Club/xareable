@@ -1,7 +1,6 @@
-import { useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { identityConfig, supabase } from "@/lib/supabase";
-import { IdentitySignIn } from "@/components/identity-sign-in";
 import { useAuthDialog, type AuthDialogTab } from "@/lib/auth-dialog";
 import { clearMcpGoogleReturn, rememberMcpGoogleReturn } from "@/lib/mcp-google-return";
 import { Button } from "@/components/ui/button";
@@ -43,6 +42,8 @@ function hasRecoveryHash(hash: string) {
   const params = new URLSearchParams(hash.startsWith("#") ? hash.slice(1) : hash);
   return params.get("type") === "recovery";
 }
+
+const IdentitySignIn = lazy(() => import("@/components/identity-sign-in").then((module) => ({ default: module.IdentitySignIn })));
 
 export function AuthDialog() {
   const { isOpen, initialTab, redirectPath, closeDialog } = useAuthDialog();
@@ -363,13 +364,15 @@ export function AuthDialog() {
           </div>
 
           {identity ? (
-            <IdentitySignIn
-              config={identity}
-              onDone={() => {
-                closeDialog();
-                setLocation(redirectPath);
-              }}
-            />
+            <Suspense fallback={<div className="h-56" />}>
+              <IdentitySignIn
+                config={identity}
+                onDone={() => {
+                  closeDialog();
+                  setLocation(redirectPath);
+                }}
+              />
+            </Suspense>
           ) : activeTab === "reset" ? (
             <div className="space-y-4">
               <div>

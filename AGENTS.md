@@ -108,6 +108,7 @@ shared/
 - Follow shadcn/ui patterns for components
 - Use `violet-400` as primary accent color
 - Use `pink-400` as secondary accent color
+- Every flag comes from `CountryFlag` (`nucleo-flags`, https://nucleoapp.com/svg-flag-icons); phone fields use `PhoneInput`. No emoji flags
 
 ### API Patterns
 

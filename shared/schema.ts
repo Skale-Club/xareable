@@ -12,12 +12,6 @@ export const LANGUAGE_NAMES: Record<SupportedLanguage, string> = {
   es: "Español",
 };
 
-export const LANGUAGE_FLAGS: Record<SupportedLanguage, string> = {
-  en: "🇺🇸",
-  pt: "🇧🇷",
-  es: "🇪🇸",
-};
-
 // ── Translation Schemas ──────────────────────────────────────────────────────
 
 export const translationSchema = z.object({
