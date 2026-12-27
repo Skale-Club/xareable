@@ -191,6 +191,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
 
       setSession(session);
+      // Only the token changed. Reloading the account would restart every screen that depends on it.
+      if (event === "TOKEN_REFRESHED") return;
       setUser(session?.user ?? null);
       if (session?.user) {
         fetchUserData(session.user.id, session);

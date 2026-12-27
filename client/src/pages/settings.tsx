@@ -4,7 +4,8 @@ import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { GenerationProviderSettingsCard } from "@/components/generation-provider-settings";
 import { SocialAccountIdentity, SocialSettingsLayout, SocialSettingsSection } from "@/components/social-settings-layout";
-import { supabase } from "@/lib/supabase";
+import { identityConfig, supabase } from "@/lib/supabase";
+import { SignInMethodsCard } from "@/components/sign-in-methods-card";
 import { uploadViaPresign } from "@/lib/upload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -608,68 +609,72 @@ export default function SettingsPage() {
                 </CardContent>
               </Card>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4" />
-                    {t("Account Security")}
-                  </CardTitle>
-                  <CardDescription>
-                    {hasPasswordProvider
-                      ? t("Change your password to keep your account secure.")
-                      : t("Set a password to sign in with email/password in addition to social login.")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="rounded-md border border-border/60 bg-muted/20 p-3 text-sm">
-                    <p className="font-medium">{t("Email")}: {user?.email || "-"}</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {t("Login methods")}: {authProviders.length ? authProviders.join(", ") : t("Unknown")}
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="space-y-2">
-                      <Label htmlFor="new-password">{t("New password")}</Label>
-                      <Input
-                        id="new-password"
-                        type="password"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder={t("At least 6 characters")}
-                        data-testid="input-settings-new-password"
-                      />
+              {identityConfig() ? (
+                <SignInMethodsCard config={identityConfig()!} />
+              ) : (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-lg flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4" />
+                      {t("Account Security")}
+                    </CardTitle>
+                    <CardDescription>
+                      {hasPasswordProvider
+                        ? t("Change your password to keep your account secure.")
+                        : t("Set a password to sign in with email/password in addition to social login.")}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className="rounded-md border border-border/60 bg-muted/20 p-3 text-sm">
+                      <p className="font-medium">{t("Email")}: {user?.email || "-"}</p>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {t("Login methods")}: {authProviders.length ? authProviders.join(", ") : t("Unknown")}
+                      </p>
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="confirm-password">{t("Confirm password")}</Label>
-                      <Input
-                        id="confirm-password"
-                        type="password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder={t("Repeat your password")}
-                        onKeyDown={(e) => e.key === "Enter" && handleSetPassword()}
-                        data-testid="input-settings-confirm-password"
-                      />
-                    </div>
-                  </div>
 
-                  <div className="flex justify-end">
-                    <Button
-                      onClick={handleSetPassword}
-                      disabled={savingPassword}
-                      data-testid="button-settings-save-password"
-                    >
-                      {savingPassword ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <ShieldCheck className="w-4 h-4 mr-2" />
-                      )}
-                      {hasPasswordProvider ? t("Update Password") : t("Set Password")}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div className="space-y-2">
+                        <Label htmlFor="new-password">{t("New password")}</Label>
+                        <Input
+                          id="new-password"
+                          type="password"
+                          value={newPassword}
+                          onChange={(e) => setNewPassword(e.target.value)}
+                          placeholder={t("At least 6 characters")}
+                          data-testid="input-settings-new-password"
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="confirm-password">{t("Confirm password")}</Label>
+                        <Input
+                          id="confirm-password"
+                          type="password"
+                          value={confirmPassword}
+                          onChange={(e) => setConfirmPassword(e.target.value)}
+                          placeholder={t("Repeat your password")}
+                          onKeyDown={(e) => e.key === "Enter" && handleSetPassword()}
+                          data-testid="input-settings-confirm-password"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <Button
+                        onClick={handleSetPassword}
+                        disabled={savingPassword}
+                        data-testid="button-settings-save-password"
+                      >
+                        {savingPassword ? (
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        ) : (
+                          <ShieldCheck className="w-4 h-4 mr-2" />
+                        )}
+                        {hasPasswordProvider ? t("Update Password") : t("Set Password")}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
               {usesOwnApiKey(profile) && (
                 <Card>
                   <CardHeader>

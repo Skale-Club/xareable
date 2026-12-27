@@ -42,6 +42,8 @@ import workspaceGenerationRoutes from "./workspace-generation.routes.js";
 import workspaceAutopilotRoutes from "./workspace-autopilot.routes.js";
 import simulagolEditorialRoutes from "./simulagol-editorial.routes.js";
 import { createWorkspaceMcpRouter } from "./workspace-mcp.routes.js";
+import { createIdentityRouter } from "./identity.routes.js";
+import { identityEnabled } from "../lib/identity.js";
 
 // New route modules
 import adminRoutes from "./admin.routes.js";
@@ -98,12 +100,15 @@ export function createApiRouter(): Router {
             // referrer-policy, HSTS) ship now.
             contentSecurityPolicy: false,
             crossOriginEmbedderPolicy: false,
+            // The default cuts the page off from the Google sign-in popup, which then looks closed.
+            crossOriginOpenerPolicy: identityEnabled() ? { policy: "same-origin-allow-popups" } : undefined,
             // Storage/CDN assets are fetched cross-origin by the SPA.
             crossOriginResourcePolicy: false,
         }),
     );
     router.use(cors({ origin: resolveCorsOrigins(), credentials: false }));
     router.use(createWorkspaceMcpRouter());
+    router.use(createIdentityRouter());
 
     // Core routes
     router.use(healthRoutes);

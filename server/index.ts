@@ -8,11 +8,13 @@ import { startCronJobs } from "./services/cleanup-cron.service.js";
 import { captureException, installProcessSafetyNets } from "./lib/observability.js";
 import { mcpBodyLimits } from "./middleware/mcp-body.middleware.js";
 import { mountLocalDevStack } from "./lib/local-dev-stack.js";
+import { assertIdentityConfig } from "./lib/identity.js";
 
 const app = express();
 const httpServer = createServer(app);
 
 logConfigStatus();
+assertIdentityConfig();
 installProcessSafetyNets();
 
 declare module "http" {

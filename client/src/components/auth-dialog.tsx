@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { supabase } from "@/lib/supabase";
+import { identityConfig, supabase } from "@/lib/supabase";
+import { IdentitySignIn } from "@/components/identity-sign-in";
 import { useAuthDialog, type AuthDialogTab } from "@/lib/auth-dialog";
 import { clearMcpGoogleReturn, rememberMcpGoogleReturn } from "@/lib/mcp-google-return";
 import { Button } from "@/components/ui/button";
@@ -81,6 +82,7 @@ export function AuthDialog() {
     enabled: isOpen,
   });
   const logoUrl = content?.logo_url || settings?.logo_url;
+  const identity = isOpen ? identityConfig() : null;
   const authFaviconUrl = content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png";
 
   useEffect(() => {
@@ -368,7 +370,15 @@ export function AuthDialog() {
             </p>
           </div>
 
-          {activeTab === "reset" ? (
+          {identity ? (
+            <IdentitySignIn
+              config={identity}
+              onDone={() => {
+                closeDialog();
+                setLocation(redirectPath);
+              }}
+            />
+          ) : activeTab === "reset" ? (
             <div className="space-y-4">
               <div>
                 <h3 className="text-lg font-semibold mb-1">{t("Reset your password")}</h3>

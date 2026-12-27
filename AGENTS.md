@@ -160,6 +160,9 @@ STRIPE_WEBHOOK_SECRET     - Stripe webhook signing secret
 
 ### Auth Flow
 
+With `AUTH_PROVIDER=google`, sign-in is phone or Google only, in one path: see `docs/google-identity.md`.
+Without it:
+
 1. User signs up/in → Supabase Auth (email/password)
 2. Profile auto-created via DB trigger
 3. No API key → redirect to `/settings`
