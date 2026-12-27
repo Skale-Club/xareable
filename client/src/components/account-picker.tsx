@@ -1,4 +1,4 @@
-import { SocialAccountIdentity } from "@/components/social-settings-layout";
+import { SocialAccountIdentity } from "@/components/social-account";
 import { CheckField } from "@/components/ui/check-field";
 
 /** Which connected social accounts receive a post. */

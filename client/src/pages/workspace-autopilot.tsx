@@ -9,17 +9,17 @@ import { IconAction } from "@/components/ui/icon-action";
 import { PostTile, postGridClass } from "@/components/ui/post-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Page, PageHeader, Section } from "@/components/ui/page";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Bot, CalendarClock, CircleAlert, Plus, Trash2, X } from "lucide-react";
+import { Bot, CalendarClock, CircleAlert, Plus, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { generationLabels, useWorkspaceGeneration } from "@/components/workspace-generation";
 import { useTranslation } from "@/hooks/useTranslation";
+import { FormSection, PostingTimesField, TrackCard, trackGridClass } from "@/components/autopilot-parts";
 import { AccountPicker } from "@/components/account-picker";
 import { AspectRatioPicker } from "@/components/aspect-ratio-picker";
 import { OptionSelect } from "@/components/ui/option-select";
@@ -46,15 +46,6 @@ const postTones: Record<keyof typeof postStates, BadgeProps["variant"]> = {
   queued: "secondary", generating: "secondary", awaiting_approval: "warning", approved: "default", publishing: "warning",
   submitted: "warning", published: "success", partial: "warning", failed: "destructive", unknown: "warning", rejected: "secondary",
 };
-
-function EditorSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-4 border-t border-card-border pt-5 first:border-0 first:pt-0">
-      <h3 className="section-title text-base">{title}</h3>
-      {children}
-    </section>
-  );
-}
 
 type Accounts = z.infer<typeof workspacePublishTargetsSchema>;
 
@@ -101,7 +92,7 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5">
           <fieldset disabled={save.isPending} className="min-w-0 space-y-6">
-            <EditorSection title={t("Content and appearance")}>
+            <FormSection title={t("Content and appearance")}>
               <FormField label={t("Track name")} htmlFor={id + "-name"}>
                 <Input id={id + "-name"} value={value.name} required maxLength={100}
                   onChange={event => setValue({ ...value, name: event.target.value })} />
@@ -129,9 +120,9 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
                   <Switch id={id + "-logo"} checked={value.generation.use_logo} onCheckedChange={use_logo => updateGeneration({ use_logo })} />
                 </SettingRow>
               )}
-            </EditorSection>
+            </FormSection>
 
-            <EditorSection title={t("Days and times")}>
+            <FormSection title={t("Days and times")}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label={t("Cadence")}>
                   <SegmentedControl label={t("Cadence")} value={value.cadence} className="flex"
@@ -153,38 +144,25 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
                     onChange={event => setValue({ ...value, timezone: event.target.value })} />
                 </FormField>
               </div>
-              <FormField label={t("Posting times")}>
-                <div className="flex flex-wrap gap-2">
-                  {value.posting_times.map((time, index) => (
-                    <div className="flex items-center" key={index}>
-                      <Input className="w-32" aria-label={`${t("Posting time")} ${index + 1}`} type="time" required value={time}
-                        onChange={event => setValue({ ...value, posting_times: value.posting_times.map((item, position) => position === index ? event.target.value : item) })} />
-                      {value.posting_times.length > 1 && <IconAction icon={X} label={`${t("Remove")} ${time}`}
-                        onClick={() => setValue({ ...value, posting_times: value.posting_times.filter((_, position) => position !== index) })} />}
-                    </div>
-                  ))}
-                  {value.posting_times.length < 4 && <Button type="button" variant="outline"
-                    onClick={() => setValue({ ...value, posting_times: [...value.posting_times, ""] })}><Plus aria-hidden="true" />{t("Add time")}</Button>}
-                </div>
-              </FormField>
-            </EditorSection>
+              <PostingTimesField times={value.posting_times} onChange={posting_times => setValue({ ...value, posting_times })} />
+            </FormSection>
 
-            <EditorSection title={t("Social accounts")}>
+            <FormSection title={t("Social accounts")}>
               <AccountPicker accounts={accounts} selected={value.account_ids} onToggle={(accountId, checked) => setValue(current => ({
                 ...current, account_ids: checked
                   ? [...current.account_ids.filter(item => accounts.some(option => option.id === item)), accountId]
                   : current.account_ids.filter(item => item !== accountId),
               }))} />
-            </EditorSection>
+            </FormSection>
 
-            <EditorSection title={t("Approval and activation")}>
+            <FormSection title={t("Approval and activation")}>
               <SegmentedControl label={t("Approval mode")} value={value.approval_mode} className="flex"
                 onChange={approval_mode => setValue({ ...value, approval_mode })}
                 options={[{ value: "manual", label: t("Approve before publishing") }, { value: "auto", label: t("Publish automatically") }]} />
               <SettingRow label={t("Activate track")} htmlFor={id + "-active"}>
                 <Switch id={id + "-active"} checked={value.is_active} onCheckedChange={is_active => setValue({ ...value, is_active })} />
               </SettingRow>
-            </EditorSection>
+            </FormSection>
           </fieldset>
           {(formError || save.isError) && <p role="alert" className="text-sm text-destructive">{formError || t(save.error?.message ?? "")}</p>}
           <DialogFooter>
@@ -260,30 +238,21 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
               </div>
             )} />
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className={trackGridClass}>
               {status.data.tracks.map(track => (
-                <Card key={track.id} className="flex flex-col gap-4 p-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <h3 className="section-title min-w-0 break-words">{track.name}</h3>
-                    <Badge variant={track.is_active ? "success" : "secondary"}>{t(track.is_active ? "Active" : "Paused")}</Badge>
-                  </div>
-                  <div className="flex-1 space-y-1 text-sm text-muted-foreground">
-                    <p>{t(track.cadence === "daily" ? "Daily" : "Weekly")} · {track.posting_times.join(", ")} · {track.timezone}</p>
-                    <p>{t(track.approval_mode === "manual" ? "Approve before publishing" : "Publish automatically")}</p>
-                    {track.is_active && track.next_slot_at && (
-                      <p className="text-foreground">{t("Next")}: <time dateTime={track.next_slot_at}>{new Date(track.next_slot_at).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}</time></p>
-                    )}
-                    {track.paused_reason && <p className="text-destructive">{t(track.paused_reason)}</p>}
-                  </div>
-                  {canManage && (
-                    <div className="flex items-center gap-1 border-t border-card-border pt-3">
-                      {canEditTrack && <Button size="sm" variant="secondary" onClick={() => setEditor(track)}>{t("Edit track")}</Button>}
-                      {track.is_active && <Button size="sm" variant="ghost" disabled={action.isPending}
-                        onClick={() => action.mutate({ path: `/tracks/${track.id}/pause`, method: "POST" })}>{t("Pause")}</Button>}
-                      <IconAction className="ml-auto" icon={Trash2} label={t("Delete track")} onClick={() => setDeleting(track)} />
-                    </div>
-                  )}
-                </Card>
+                <TrackCard key={track.id} name={track.name}
+                  state={<Badge variant={track.is_active ? "success" : "secondary"}>{t(track.is_active ? "Active" : "Paused")}</Badge>}
+                  schedule={`${t(track.cadence === "daily" ? "Daily" : "Weekly")} · ${track.posting_times.join(", ")} · ${track.timezone}`}
+                  mode={t(track.approval_mode === "manual" ? "Approve before publishing" : "Publish automatically")}
+                  next={track.is_active && track.next_slot_at && <>{t("Next post")}: <time dateTime={track.next_slot_at}>
+                    {new Date(track.next_slot_at).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}</time></>}
+                  problem={track.paused_reason && <p className="text-destructive">{t(track.paused_reason)}</p>}
+                  actions={canManage && <>
+                    {canEditTrack && <Button size="sm" variant="secondary" onClick={() => setEditor(track)}>{t("Edit track")}</Button>}
+                    {track.is_active && <Button size="sm" variant="ghost" disabled={action.isPending}
+                      onClick={() => action.mutate({ path: `/tracks/${track.id}/pause`, method: "POST" })}>{t("Pause")}</Button>}
+                    <IconAction className="ml-auto" icon={Trash2} label={t("Delete track")} onClick={() => setDeleting(track)} />
+                  </>} />
               ))}
             </div>
           )}

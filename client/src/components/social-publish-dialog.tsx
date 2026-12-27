@@ -29,7 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { AccountPicker } from "@/components/account-picker";
-import { SocialAccountIdentity } from "@/components/social-settings-layout";
+import { SocialAccountIdentity } from "@/components/social-account";
 import { apiRequest } from "@/lib/queryClient";
 import { Instagram, Facebook, Send, ExternalLink, RotateCcw } from "lucide-react";
 import type { Post, SocialAccount, SocialStatusResponse, PostPublication } from "@shared/schema";

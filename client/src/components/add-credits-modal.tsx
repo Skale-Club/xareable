@@ -1,3 +1,6 @@
+import { Choice } from "@/components/ui/choice";
+import { FormField } from "@/components/ui/form-field";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -5,8 +8,6 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import {
   Dialog,
   DialogContent,
@@ -62,39 +63,17 @@ export function AddCreditsModal({ open, onOpenChange, initialAmount = 10 }: AddC
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-5 gap-2">
           {presets.map((amount) => (
-            <Button
-              key={amount}
-              variant="outline"
-              onClick={() => purchaseMutation.mutate(amount * 1_000_000)}
-              disabled={purchaseMutation.isPending}
-            >
-              ${amount}
-            </Button>
+            <Choice key={amount} selected={Number(customAmount) === amount} onClick={() => setCustomAmount(String(amount))}
+              disabled={purchaseMutation.isPending} className="px-1 text-center font-medium tabular-nums">${amount}</Choice>
           ))}
         </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="custom-credit-amount">{t("Custom Amount")}</Label>
-          <div className="relative">
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-            <Input
-              id="custom-credit-amount"
-              type="number"
-              min={10}
-              step={1}
-              value={customAmount}
-              onChange={(event) => setCustomAmount(event.target.value)}
-              className="pl-7"
-            />
-          </div>
-        </div>
-
-        <Button
-          onClick={() => purchaseMutation.mutate(Math.round(Number(customAmount || 0) * 1_000_000))}
-          disabled={purchaseMutation.isPending}
-        >
+        <FormField label={t("Custom Amount")} htmlFor="custom-credit-amount">
+          <MoneyInput id="custom-credit-amount" min={10} step={1} value={customAmount} onChange={(event) => setCustomAmount(event.target.value)} />
+        </FormField>
+        <Button className="w-full" disabled={purchaseMutation.isPending || Number(customAmount) < 10}
+          onClick={() => purchaseMutation.mutate(Math.round(Number(customAmount || 0) * 1_000_000))}>
           {purchaseMutation.isPending && <Spinner />}
           {t("Continue to Stripe")}
         </Button>

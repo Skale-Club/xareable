@@ -1,13 +1,17 @@
+import { FormField } from "@/components/ui/form-field";
+import { Spinner, LoadingState } from "@/components/ui/spinner";
+import { Alert } from "@/components/ui/alert";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { CheckField } from "@/components/ui/check-field";
+import { CopyField } from "@/components/ui/copy-field";
+import { SettingsPanel, SettingsSection, SettingsActions } from "@/components/ui/settings-panel";
 import { useState } from "react";
+import { CircleAlert } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/lib/auth";
 import { workspaceRequest } from "@/lib/workspace";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -16,7 +20,7 @@ import { useToast } from "@/hooks/use-toast";
 type Connection = { id: string; label: string; type: "key" | "oauth"; can_write: boolean; can_publish: boolean; expires_at: string | null };
 
 export function WorkspaceMcpSettings({ workspaceId, canWrite, canPublish }: { workspaceId: string; canWrite: boolean; canPublish: boolean }) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const { toast } = useToast();
   const { user, session } = useAuth();
   const token = session?.access_token ?? "";
@@ -50,83 +54,54 @@ export function WorkspaceMcpSettings({ workspaceId, canWrite, canPublish }: { wo
     return allowed.filter(Boolean).join(" · ") || t("Read only");
   }
 
-  async function copy(value: string) {
-    try {
-      await navigator.clipboard.writeText(value);
-      toast({ title: t("Copied") });
-    } catch {
-      toast({ title: t("Select the text to copy it manually."), variant: "destructive" });
-    }
+  if (connections.isPending) return <LoadingState />;
+  if (connections.isError) {
+    return <EmptyState icon={CircleAlert} title={<span role="alert">{t("Could not load MCP connections.")}</span>}
+      action={<Button variant="outline" onClick={() => void connections.refetch()}>{t("Retry")}</Button>} />;
   }
 
   return (
-    <Card>
-      <CardHeader><CardTitle>{t("MCP connections")}</CardTitle></CardHeader>
-      <CardContent className="space-y-6">
-        {connections.isPending && <p role="status" className="text-sm">{t("Loading…")}</p>}
-        {connections.isError && <div className="space-y-2">
-          <p role="alert" className="text-sm text-destructive">{t("Could not load MCP connections.")}</p>
-          <Button variant="outline" onClick={() => void connections.refetch()}>{t("Retry")}</Button>
-        </div>}
-        {connections.data && <>
-          <div className="space-y-2">
-            <Label htmlFor="mcp-url">{t("MCP server URL")}</Label>
-            <p className="text-sm text-muted-foreground">{t("Use this URL to connect Claude or Codex with OAuth.")}</p>
-            <div className="flex gap-2">
-              <Input id="mcp-url" value={connections.data.resource} readOnly />
-              <Button variant="outline" onClick={() => void copy(connections.data.resource)}>{t("Copy")}</Button>
-            </div>
-          </div>
-          <form className="space-y-3 border-t pt-5" onSubmit={event => { event.preventDefault(); if (label.trim()) create.mutate(); }}>
-            <div className="space-y-2">
-              <Label htmlFor="mcp-key-label">{t("Key name")}</Label>
+    <>
+      <SettingsPanel>
+        <SettingsSection id="mcp-url-heading" title={t("MCP server URL")} description={t("Use this URL to connect Claude or Codex with OAuth.")}>
+          <CopyField id="mcp-url" label={t("MCP server URL")} value={connections.data.resource} />
+        </SettingsSection>
+        <SettingsSection id="mcp-key-heading" title={t("Access key")} onSubmit={() => { if (label.trim()) create.mutate(); }}
+          description={t("Use a key for Hermes or another service with bearer authentication. It works until you revoke it.")}>
+          {newKey ? (
+            <Alert role="status" className="space-y-3 text-foreground">
+              <Label htmlFor="mcp-new-key">{t("Copy this key now. It is displayed only once.")}</Label>
+              <CopyField id="mcp-new-key" value={newKey} />
+              <Button type="button" variant="ghost" size="sm" onClick={() => setNewKey(undefined)}>{t("Hide key")}</Button>
+            </Alert>
+          ) : <>
+            <FormField label={t("Key name")} htmlFor="mcp-key-label">
               <Input id="mcp-key-label" value={label} required maxLength={100} onChange={event => setLabel(event.target.value)} />
-            </div>
-            <p className="text-sm text-muted-foreground">{t("Use a key for Hermes or another service with bearer authentication. It works until you revoke it.")}</p>
-            {canWrite && <label className="flex items-start gap-2 text-sm">
-              <input className="mt-0.5" type="checkbox" checked={write} onChange={event => setWrite(event.target.checked)} />
-              {t("Also allow uploads and draft changes")}
-            </label>}
-            {canPublish && <label className="flex items-start gap-2 text-sm">
-              <input className="mt-0.5" type="checkbox" checked={publish} onChange={event => setPublish(event.target.checked)} />
-              {t("Also allow publishing to the connected social accounts")}
-            </label>}
-            <Button type="submit" disabled={create.isPending || Boolean(newKey)}>{t("Create key")}</Button>
-          </form>
-          {newKey && <div className="space-y-2 rounded-lg border p-3" role="status">
-            <Label htmlFor="mcp-new-key">{t("Copy this key now. It is displayed only once.")}</Label>
-            <Input id="mcp-new-key" value={newKey} readOnly autoComplete="off" spellCheck={false} />
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={() => void copy(newKey)}>{t("Copy key")}</Button>
-              <Button variant="ghost" onClick={() => setNewKey(undefined)}>{t("Hide key")}</Button>
-            </div>
-          </div>}
-          <div className="space-y-3 border-t pt-5">
-            <h2 className="text-sm font-semibold">{t("Your active connections")}</h2>
-            {!connections.data.connections.length ? <p className="text-sm text-muted-foreground">{t("No MCP connections yet.")}</p> : (
-              <ul className="divide-y">{connections.data.connections.map(item => <li className="flex items-center justify-between gap-3 py-3" key={item.id}>
-                <div className="min-w-0 break-words">
-                  <p className="font-medium">{item.label}</p>
-                  <p className="text-sm text-muted-foreground">{item.type === "oauth" ? "OAuth" : t("Access key")} · {permissions(item)} · {item.expires_at ? `${t("Expires")} ${new Date(item.expires_at).toLocaleDateString()}` : t("Does not expire")}</p>
-                </div>
-                <Button variant="outline" onClick={() => setRevoke(item)}>{t("Revoke")}</Button>
-              </li>)}</ul>
-            )}
-          </div>
-        </>}
-      </CardContent>
-      <AlertDialog open={Boolean(revoke)} onOpenChange={open => { if (!open && !remove.isPending) setRevoke(undefined); }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Revoke MCP connection?")}</AlertDialogTitle>
-            <AlertDialogDescription>{revoke?.label} · {t("Access to this workspace ends immediately.")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={remove.isPending}>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction disabled={remove.isPending} onClick={event => { event.preventDefault(); if (revoke) remove.mutate(revoke.id); }}>{t("Revoke")}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </Card>
+            </FormField>
+            {canWrite && <CheckField checked={write} onChange={setWrite} label={t("Also allow uploads and draft changes")} />}
+            {canPublish && <CheckField checked={publish} onChange={setPublish} label={t("Also allow publishing to the connected social accounts")} />}
+            <SettingsActions><Button type="submit" disabled={create.isPending}>{create.isPending && <Spinner />}{t("Create key")}</Button></SettingsActions>
+          </>}
+        </SettingsSection>
+        <SettingsSection id="mcp-connections-heading" title={t("Your active connections")}>
+          {!connections.data.connections.length ? <p className="text-sm text-muted-foreground">{t("No MCP connections yet.")}</p> : (
+            <ul className="divide-y divide-card-border rounded-xl border">
+              {connections.data.connections.map(item => (
+                <li className="flex items-center justify-between gap-3 px-4 py-3" key={item.id}>
+                  <div className="min-w-0 break-words text-sm">
+                    <p className="font-medium">{item.label}</p>
+                    <p className="text-muted-foreground">{item.type === "oauth" ? "OAuth" : t("Access key")} · {permissions(item)} · {item.expires_at ? `${t("Expires")} ${new Date(item.expires_at).toLocaleDateString(language)}` : t("Does not expire")}</p>
+                  </div>
+                  <Button variant="outline" size="sm" onClick={() => setRevoke(item)}>{t("Revoke")}</Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </SettingsSection>
+      </SettingsPanel>
+      <ConfirmDialog open={Boolean(revoke)} onClose={() => setRevoke(undefined)} pending={remove.isPending} destructive
+        title={t("Revoke MCP connection?")} description={`${revoke?.label} · ${t("Access to this workspace ends immediately.")}`}
+        confirmLabel={t("Revoke")} onConfirm={() => revoke && remove.mutate(revoke.id)} />
+    </>
   );
 }

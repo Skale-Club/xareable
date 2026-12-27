@@ -1,23 +1,9 @@
-/**
- * ColorPicker - A modern color picker component with hue/saturation picker
- */
-
 import * as React from "react"
-import { useState, useRef, useEffect, useCallback } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { useTranslation } from "@/hooks/useTranslation"
 import { cn } from "@/lib/utils"
-
-interface ColorPickerProps {
-    value: string
-    onChange: (color: string) => void
-    placeholder?: string
-    className?: string
-    buttonClassName?: string
-    label?: string
-    showHexInput?: boolean
-}
 
 // Convert hex to HSV
 function hexToHsv(hex: string): { h: number; s: number; v: number } | null {
@@ -94,244 +80,89 @@ const PRESET_COLORS = [
     "#ec4899", "#f43f5e", "#78716c", "#64748b", "#1e293b",
 ]
 
-export function ColorPicker({
-    value,
-    onChange,
-    placeholder = "#000000",
-    className,
-    buttonClassName,
-    label,
-    showHexInput = true,
-}: ColorPickerProps) {
-    const [isOpen, setIsOpen] = useState(false)
-    const [hsv, setHsv] = useState<{ h: number; s: number; v: number }>({ h: 0, s: 0, v: 100 })
-    const [hexInput, setHexInput] = useState(value || "")
+const HEX = /^#[0-9A-Fa-f]{6}$/
 
-    const saturationRef = useRef<HTMLDivElement>(null)
-    const hueRef = useRef<HTMLDivElement>(null)
-    const isDraggingSaturation = useRef(false)
-    const isDraggingHue = useRef(false)
+/** A color swatch that opens a picker. */
+export function ColorPicker({ value, onChange, label, disabled, className, testId }: {
+  value: string
+  onChange: (color: string) => void
+  label: string
+  disabled?: boolean
+  className?: string
+  testId?: string
+}) {
+  const { t } = useTranslation()
+  const [hsv, setHsv] = useState({ h: 0, s: 0, v: 100 })
+  const [hex, setHex] = useState(value)
+  const sent = useRef("")
+  const area = useRef<HTMLDivElement>(null)
+  const hue = useRef<HTMLDivElement>(null)
 
-    // Update HSV when value changes
-    useEffect(() => {
-        if (value) {
-            const newHsv = hexToHsv(value)
-            if (newHsv) {
-                setHsv(newHsv)
-            }
-            setHexInput(value)
-        }
-    }, [value])
+  useEffect(() => {
+    setHex(value)
+    // Grey and black have no hue of their own, so the picker keeps the one being dragged.
+    if (value === sent.current) return
+    const next = hexToHsv(value)
+    if (next) setHsv(next)
+  }, [value])
 
-    // Update color from HSV
-    const updateColorFromHsv = useCallback((h: number, s: number, v: number) => {
-        const hex = hsvToHex(h, s, v)
-        setHexInput(hex)
-        onChange(hex)
-    }, [onChange])
+  function pick(next: typeof hsv) {
+    const color = hsvToHex(next.h, next.s, next.v)
+    sent.current = color
+    setHsv(next)
+    onChange(color)
+  }
 
-    // Handle saturation picker interaction
-    const handleSaturationInteraction = useCallback((e: React.MouseEvent | MouseEvent) => {
-        if (!saturationRef.current) return
-
-        const rect = saturationRef.current.getBoundingClientRect()
-        const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-        const y = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height))
-
-        const newS = x * 100
-        const newV = 100 - y * 100
-
-        setHsv(prev => {
-            const updated = { ...prev, s: newS, v: newV }
-            updateColorFromHsv(updated.h, updated.s, updated.v)
-            return updated
-        })
-    }, [updateColorFromHsv])
-
-    // Handle hue slider interaction
-    const handleHueInteraction = useCallback((e: React.MouseEvent | MouseEvent) => {
-        if (!hueRef.current) return
-
-        const rect = hueRef.current.getBoundingClientRect()
-        const x = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width))
-        const newH = x * 360
-
-        setHsv(prev => {
-            const updated = { ...prev, h: newH }
-            updateColorFromHsv(updated.h, updated.s, updated.v)
-            return updated
-        })
-    }, [updateColorFromHsv])
-
-    // Mouse event handlers
-    useEffect(() => {
-        const handleMouseMove = (e: MouseEvent) => {
-            if (isDraggingSaturation.current) {
-                handleSaturationInteraction(e)
-            } else if (isDraggingHue.current) {
-                handleHueInteraction(e)
-            }
-        }
-
-        const handleMouseUp = () => {
-            isDraggingSaturation.current = false
-            isDraggingHue.current = false
-        }
-
-        window.addEventListener("mousemove", handleMouseMove)
-        window.addEventListener("mouseup", handleMouseUp)
-
-        return () => {
-            window.removeEventListener("mousemove", handleMouseMove)
-            window.removeEventListener("mouseup", handleMouseUp)
-        }
-    }, [handleSaturationInteraction, handleHueInteraction])
-
-    // Handle hex input change
-    const handleHexChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        let hex = e.target.value
-        if (!hex.startsWith("#")) {
-            hex = "#" + hex
-        }
-        setHexInput(hex)
-
-        if (/^#[0-9A-Fa-f]{6}$/.test(hex)) {
-            onChange(hex)
-            const newHsv = hexToHsv(hex)
-            if (newHsv) {
-                setHsv(newHsv)
-            }
-        }
+  function drag(target: "area" | "hue") {
+    const move = (event: React.PointerEvent) => {
+      const box = (target === "area" ? area : hue).current!.getBoundingClientRect()
+      const x = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width))
+      const y = Math.max(0, Math.min(1, (event.clientY - box.top) / box.height))
+      pick(target === "area" ? { ...hsv, s: x * 100, v: 100 - y * 100 } : { ...hsv, h: x * 360 })
     }
-
-    // Handle preset color click
-    const handlePresetClick = (color: string) => {
-        setHexInput(color)
-        onChange(color)
-        const newHsv = hexToHsv(color)
-        if (newHsv) {
-            setHsv(newHsv)
-        }
+    return {
+      onPointerDown: (event: React.PointerEvent) => { event.currentTarget.setPointerCapture(event.pointerId); move(event) },
+      onPointerMove: (event: React.PointerEvent) => { if (event.buttons) move(event) },
     }
+  }
 
-    const currentColor = value || placeholder
+  function typeHex(text: string) {
+    const next = text.startsWith("#") ? text : `#${text}`
+    setHex(next)
+    if (HEX.test(next)) onChange(next)
+  }
 
-    return (
-        <Popover open={isOpen} onOpenChange={setIsOpen}>
-            <PopoverTrigger asChild>
-                <div className={cn("flex gap-2 items-center", className)}>
-                    <button
-                        type="button"
-                        className={cn("w-10 h-10 rounded-lg border-2 border-input hover:border-ring transition-colors overflow-hidden cursor-pointer shadow-sm", buttonClassName)}
-                        style={{ backgroundColor: currentColor }}
-                    >
-                        <span className="sr-only">Open color picker</span>
-                    </button>
-                    {showHexInput && (
-                        <Input
-                            value={hexInput}
-                            onChange={handleHexChange}
-                            placeholder={placeholder}
-                            className="font-mono"
-                        />
-                    )}
-                </div>
-            </PopoverTrigger>
-            <PopoverContent className="w-72 p-4" align="start">
-                <div className="space-y-4">
-                    {label && <Label className="text-sm font-medium">{label}</Label>}
-
-                    {/* Saturation/Lightness Picker */}
-                    <div
-                        ref={saturationRef}
-                        className="relative w-full h-40 rounded-lg cursor-crosshair overflow-hidden border"
-                        style={{
-                            backgroundColor: hsvToHex(hsv.h, 100, 100),
-                        }}
-                        onMouseDown={(e) => {
-                            isDraggingSaturation.current = true
-                            handleSaturationInteraction(e)
-                        }}
-                    >
-                        {/* White to transparent gradient (horizontal) */}
-                        <div
-                            className="absolute inset-0"
-                            style={{
-                                background: "linear-gradient(to right, white, transparent)",
-                            }}
-                        />
-                        {/* Transparent to black gradient (vertical) */}
-                        <div
-                            className="absolute inset-0"
-                            style={{
-                                background: "linear-gradient(to top, black, transparent)",
-                            }}
-                        />
-                        {/* Cursor */}
-                        <div
-                            className="absolute w-4 h-4 border-2 border-white rounded-full shadow-lg transform -translate-x-1/2 -translate-y-1/2 pointer-events-none"
-                            style={{
-                                left: `${hsv.s}%`,
-                                top: `${100 - hsv.v}%`,
-                                backgroundColor: currentColor,
-                            }}
-                        />
-                    </div>
-
-                    {/* Hue Slider */}
-                    <div
-                        ref={hueRef}
-                        className="relative w-full h-4 rounded-lg cursor-pointer overflow-hidden border"
-                        style={{
-                            background: "linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)",
-                        }}
-                        onMouseDown={(e) => {
-                            isDraggingHue.current = true
-                            handleHueInteraction(e)
-                        }}
-                    >
-                        {/* Hue indicator */}
-                        <div
-                            className="absolute top-0 w-1 h-full bg-white border border-gray-300 shadow transform -translate-x-1/2 pointer-events-none"
-                            style={{
-                                left: `${(hsv.h / 360) * 100}%`,
-                            }}
-                        />
-                    </div>
-
-                    {/* Hex Input */}
-                    <div className="space-y-2">
-                        <Label className="text-xs text-muted-foreground">HEX</Label>
-                        <Input
-                            value={hexInput}
-                            onChange={handleHexChange}
-                            placeholder="#000000"
-                            className="font-mono h-9"
-                        />
-                    </div>
-
-                    {/* Preset Colors */}
-                    <div className="space-y-2">
-                        <Label className="text-xs text-muted-foreground">Presets</Label>
-                        <div className="grid grid-cols-10 gap-1">
-                            {PRESET_COLORS.map((color) => (
-                                <button
-                                    key={color}
-                                    type="button"
-                                    className={cn(
-                                        "w-6 h-6 rounded-md border transition-transform hover:scale-110",
-                                        currentColor.toLowerCase() === color.toLowerCase() && "ring-2 ring-offset-1 ring-primary"
-                                    )}
-                                    style={{ backgroundColor: color }}
-                                    onClick={() => handlePresetClick(color)}
-                                >
-                                    <span className="sr-only">{color}</span>
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            </PopoverContent>
-        </Popover>
-    )
+  return (
+      <Popover>
+        <PopoverTrigger asChild>
+          <button type="button" disabled={disabled} aria-label={`${label}: ${value}`} data-testid={testId} style={{ backgroundColor: value }}
+            className={cn("block outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-default", className)} />
+        </PopoverTrigger>
+        <PopoverContent className="w-72 space-y-4 p-4" align="start">
+          <p className="text-sm font-medium">{label}</p>
+          <div ref={area} {...drag("area")} className="relative h-40 w-full cursor-crosshair touch-none overflow-hidden rounded-md border"
+            style={{ background: `linear-gradient(to top, black, transparent), linear-gradient(to right, white, ${hsvToHex(hsv.h, 100, 100)})` }}>
+            <span className="pointer-events-none absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white ring-1 ring-black/40"
+              style={{ left: `${hsv.s}%`, top: `${100 - hsv.v}%`, backgroundColor: value }} />
+          </div>
+          <div ref={hue} {...drag("hue")} className="relative h-4 w-full cursor-pointer touch-none rounded-full border"
+            style={{ background: "linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00)" }}>
+            <span className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white ring-1 ring-black/40"
+              style={{ left: `${(hsv.h / 360) * 100}%`, backgroundColor: hsvToHex(hsv.h, 100, 100) }} />
+          </div>
+          <Input aria-label="HEX" value={hex} maxLength={7} spellCheck={false} className="font-mono uppercase"
+            onChange={event => typeHex(event.target.value)} onBlur={() => { if (!HEX.test(hex)) setHex(value) }} />
+          <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">{t("Presets")}</p>
+            <div className="grid grid-cols-10 gap-1">
+              {PRESET_COLORS.map(color => (
+                <button key={color} type="button" aria-label={color} aria-pressed={value.toLowerCase() === color} style={{ backgroundColor: color }}
+                  onClick={() => onChange(color)}
+                  className={cn("aspect-square rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", value.toLowerCase() === color && "ring-2 ring-foreground")} />
+              ))}
+            </div>
+          </div>
+        </PopoverContent>
+      </Popover>
+  )
 }

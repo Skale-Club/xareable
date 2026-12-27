@@ -1,11 +1,20 @@
-import { Spinner } from "@/components/ui/spinner";
+import { cn } from "@/lib/utils";
+import { StatCard } from "@/components/ui/stat-card";
+import { FormField } from "@/components/ui/form-field";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Page, PageHeader, Section } from "@/components/ui/page";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { CopyField } from "@/components/ui/copy-field";
+import { SaveButton } from "@/components/ui/save-button";
+import { SettingsPanel, SettingsSection } from "@/components/ui/settings-panel";
+import { DetailList } from "@/components/ui/detail-list";
+import { Spinner, LoadingState } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { supabase } from "@/lib/supabase";
@@ -16,7 +25,7 @@ import type {
   AffiliateDashboardResponse,
   AffiliateReferredAccountsResponse,
 } from "@shared/schema";
-import { Copy, DollarSign, Check, Key } from "lucide-react";
+import { DollarSign, Lock, Users } from "lucide-react";
 import { PageLoader } from "@/components/page-loader";
 
 const REFERRAL_CODE_REGEX = /^[a-z0-9][a-z0-9_-]{4,63}$/i;
@@ -33,11 +42,10 @@ function formatTransactionAmount(micros: number): string {
 export default function AffiliateDashboardPage() {
   const { user, profile, refreshProfile } = useAuth();
   const { toast } = useToast();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const [referralCodeInput, setReferralCodeInput] = useState("");
   const [affiliateApiKey, setAffiliateApiKey] = useState("");
   const [savingApiKey, setSavingApiKey] = useState(false);
-  const [showApiKey, setShowApiKey] = useState(false);
   const { data, isLoading } = useQuery<AffiliateDashboardResponse>({
     queryKey: ["/api/affiliate/dashboard"],
     enabled: !!user,
@@ -127,14 +135,9 @@ export default function AffiliateDashboardPage() {
 
   if (!profile?.is_affiliate || !data?.is_affiliate) {
     return (
-      <div className="flex-1 overflow-y-auto p-4 sm:p-8">
-        <Card>
-          <CardHeader>
-            <CardTitle>{t("Affiliate Access Required")}</CardTitle>
-            <CardDescription>{t("This area is available only for users marked as affiliates.")}</CardDescription>
-          </CardHeader>
-        </Card>
-      </div>
+      <Page>
+        <EmptyState icon={Lock} title={t("Affiliate Access Required")} description={t("This area is available only for users marked as affiliates.")} />
+      </Page>
     );
   }
 
@@ -147,289 +150,107 @@ export default function AffiliateDashboardPage() {
   const referralLink = savedReferralCode
     ? `${appOrigin}/r/${savedReferralCode}`
     : `${appOrigin}?ref=${user?.id}`;
-  const referralLinkPreview = normalizedReferralCode && referralCodeValid
-    ? `${appOrigin}/r/${normalizedReferralCode}`
-    : referralLink;
   const commissionTransactions = commissionsData?.transactions ?? [];
   const linkedAccounts = referredAccountsData?.accounts ?? [];
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 sm:p-8 space-y-6">
-      <div>
-        <h1 className="page-title">{t("Affiliate Dashboard")}</h1>
-        <p className="text-muted-foreground text-sm mt-1">
-          {t("Track referrals, commissions, and payout activity.")}
-        </p>
+    <Page className="space-y-10">
+      <PageHeader title={t("Affiliate Dashboard")} description={t("Track referrals, commissions, and payout activity.")} />
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+        <StatCard label={t("Total Earned")} value={formatMicros(data.total_commission_earned_micros)} />
+        <StatCard label={t("Pending Payout")} value={formatMicros(data.pending_commission_micros)} />
+        <StatCard label={t("Total Paid")} value={formatMicros(data.total_commission_paid_micros)} />
+        <StatCard label={t("Referred Users")} value={data.referred_users_count} />
+        <StatCard label={t("Total Clicks")} value={data.total_clicks} />
+        <StatCard label={t("Clicks (30 days)")} value={data.clicks_last_30_days} />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">{t("Gemini API Key (Affiliate)")}</CardTitle>
-          <CardDescription>
-            {t("As an affiliate, you use your own Google Gemini API key. Your generations do not cost the platform.")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="affiliate-api-key">{t("Gemini API Key")}</Label>
-            <div className="flex gap-2">
-              <Input
-                id="affiliate-api-key"
-                type={showApiKey ? "text" : "password"}
-                value={affiliateApiKey}
-                onChange={(event) => setAffiliateApiKey(event.target.value)}
-                placeholder="AIza..."
-                className="font-mono"
-              />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowApiKey((value) => !value)}
-                className="shrink-0"
-              >
-                <Key className="w-4 h-4" />
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {t("Get your key at")}{" "}
-              <a
-                href="https://aistudio.google.com/app/apikey"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-primary underline underline-offset-2"
-              >
-                aistudio.google.com
-              </a>
-            </p>
-          </div>
-          <div className="flex justify-end">
-            <Button onClick={handleSaveApiKey} disabled={savingApiKey}>
-              {savingApiKey ? (
-                <Spinner />
-              ) : (
-                <Check className="w-4 h-4 mr-2" />
-              )}
-              {t("Save API Key")}
+      <SettingsPanel>
+        <SettingsSection id="affiliate-link" title={t("Referral Link")} description={t("Share this link and customize your referral code.")}
+          onSubmit={() => { if (referralCodeValid && referralCodeDirty) updateReferralCodeMutation.mutate(normalizedReferralCode); }}>
+          <CopyField label={t("Referral Link")} value={referralLink} testId="affiliate-link" />
+          <FormField label={t("Referral code")} htmlFor="referral-code-input" hint={t("Use 5-64 characters: letters, numbers, hyphen, or underscore.")}
+            error={!referralCodeValid && normalizedReferralCode.length > 0 && t("Invalid referral code format.")}>
+            <Input id="referral-code-input" value={referralCodeInput} onChange={(event) => setReferralCodeInput(event.target.value.toLowerCase())}
+              placeholder="your-company" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+          </FormField>
+          <SaveButton pending={updateReferralCodeMutation.isPending} disabled={!referralCodeValid || !referralCodeDirty}>{t("Save Referral Code")}</SaveButton>
+        </SettingsSection>
+
+        <SettingsSection id="affiliate-payout" title={t("Payout Settings")} description={t("Manage Stripe Connect and payout behavior.")}
+          badge={<Badge variant={data.stripe_connect_onboarded ? "success" : "secondary"}>{t(data.stripe_connect_onboarded ? "Connected" : "Not Connected")}</Badge>}>
+          <DetailList items={[
+            { label: t("Minimum Payout"), value: formatMicros(data.minimum_payout_micros) },
+            { label: t("Commission Share"), value: `${data.commission_share_percent.toFixed(1)}%` },
+            { label: t("Auto Payout"), value: data.auto_payout_enabled ? t("Enabled") : t("Disabled") },
+          ]} />
+          {!data.stripe_connect_account_id ? (
+            <Button onClick={() => connectMutation.mutate()} disabled={connectMutation.isPending}>
+              {connectMutation.isPending && <Spinner />}{t("Connect Stripe")}
             </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Card>
-          <CardHeader>
-            <CardDescription>{t("Total Earned")}</CardDescription>
-            <CardTitle>{formatMicros(data.total_commission_earned_micros)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>{t("Pending Payout")}</CardDescription>
-            <CardTitle>{formatMicros(data.pending_commission_micros)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>{t("Total Paid")}</CardDescription>
-            <CardTitle>{formatMicros(data.total_commission_paid_micros)}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>{t("Referred Users")}</CardDescription>
-            <CardTitle>{data.referred_users_count}</CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardDescription>{t("Total Clicks")}</CardDescription>
-            <CardTitle>{data.total_clicks}</CardTitle>
-          </CardHeader>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardDescription>{t("Clicks (30 days)")}</CardDescription>
-            <CardTitle>{data.clicks_last_30_days}</CardTitle>
-          </CardHeader>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("Referral Link")}</CardTitle>
-          <CardDescription>{t("Share this link and customize your referral code.")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm break-all">
-            {referralLinkPreview}
-          </div>
-          <div className="space-y-2">
-            <label htmlFor="referral-code-input" className="text-sm font-medium">
-              {t("Referral code")}
-            </label>
-            <Input
-              id="referral-code-input"
-              value={referralCodeInput}
-              onChange={(event) => setReferralCodeInput(event.target.value.toLowerCase())}
-              placeholder="your-company"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-            />
-            <p className="text-xs text-muted-foreground">
-              {t("Use 5-64 characters: letters, numbers, hyphen, or underscore.")}
-            </p>
-            {!referralCodeValid && normalizedReferralCode.length > 0 && (
-              <p className="text-xs text-destructive">
-                {t("Invalid referral code format.")}
-              </p>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              onClick={async () => {
-                await navigator.clipboard.writeText(referralLinkPreview);
-                toast({ title: t("Referral link copied") });
-              }}
-              disabled={!referralCodeValid && normalizedReferralCode.length > 0}
-            >
-              <Copy className="w-4 h-4 mr-2" />
-              {t("Copy Link")}
-            </Button>
-            <Button
-              onClick={() => updateReferralCodeMutation.mutate(normalizedReferralCode)}
-              disabled={!referralCodeValid || !referralCodeDirty || updateReferralCodeMutation.isPending}
-            >
-              {updateReferralCodeMutation.isPending && <Spinner />}
-              {t("Save Referral Code")}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("Payout Settings")}</CardTitle>
-          <CardDescription>{t("Manage Stripe Connect and payout behavior.")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3 text-sm">
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">{t("Stripe Connect")}</span>
-            {data.stripe_connect_onboarded ? (
-              <Badge>{t("Connected")}</Badge>
-            ) : (
-              <Badge variant="outline">{t("Not Connected")}</Badge>
-            )}
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">{t("Minimum Payout")}</span>
-            <span>{formatMicros(data.minimum_payout_micros)}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">{t("Commission Share")}</span>
-            <span>{data.commission_share_percent.toFixed(1)}%</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">{t("Auto Payout")}</span>
-            <span>{data.auto_payout_enabled ? t("Enabled") : t("Disabled")}</span>
-          </div>
-          <div className="flex gap-2 pt-2">
-            {!data.stripe_connect_account_id ? (
-              <Button onClick={() => connectMutation.mutate()} disabled={connectMutation.isPending}>
-                {connectMutation.isPending && <Spinner />}
-                {t("Connect Stripe")}
-              </Button>
-            ) : (
-              <Button variant="outline" onClick={() => loginMutation.mutate()} disabled={loginMutation.isPending}>
-                {loginMutation.isPending && <Spinner />}
-                {t("Open Stripe Dashboard")}
-              </Button>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>{t("Linked Accounts")}</CardTitle>
-          <CardDescription>{t("Accounts currently attributed to your referral link.")}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {referredAccountsLoading ? (
-            <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Spinner />
-              {t("Loading linked accounts...")}
-            </div>
-          ) : linkedAccounts.length === 0 ? (
-            <div className="text-sm text-muted-foreground">{t("No linked accounts yet.")}</div>
           ) : (
-            <div className="rounded-lg border overflow-hidden">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2 bg-muted/30 px-3 py-2 text-xs font-medium text-muted-foreground">
-                <span>{t("Email")}</span>
-                <span>{t("Company")}</span>
-                <span>{t("Joined")}</span>
-              </div>
-              <div className="divide-y divide-border/60">
-                {linkedAccounts.map((account) => (
-                  <div key={account.id} className="grid grid-cols-1 md:grid-cols-3 gap-2 px-3 py-3 text-sm">
-                    <span className="break-all">{account.email || t("No email")}</span>
-                    <span>{account.company_name || t("No company yet")}</span>
-                    <span className="text-muted-foreground">
-                      {new Date(account.created_at).toLocaleDateString()}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
+            <Button variant="outline" onClick={() => loginMutation.mutate()} disabled={loginMutation.isPending}>
+              {loginMutation.isPending && <Spinner />}{t("Open Stripe Dashboard")}
+            </Button>
           )}
-        </CardContent>
-      </Card>
+        </SettingsSection>
 
-      <div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <DollarSign className="w-4 h-4" />
-              {t("Commission History")}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            {commissionsLoading ? (
-              <div className="flex items-center gap-2">
-                <Spinner />
-                {t("Loading...")}
-              </div>
-            ) : commissionTransactions.length === 0 ? (
-              t("No commission transactions yet.")
-            ) : (
-              <div className="space-y-3">
-                {commissionTransactions.map((transaction) => (
-                  <div key={transaction.id} className="rounded-lg border p-3 text-sm">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="font-medium">
-                        {transaction.kind === "payout" ? t("Payout") : t("Commission")}
-                      </div>
-                      <div className={transaction.amount_micros < 0 ? "text-destructive" : "text-success"}>
-                        {formatTransactionAmount(transaction.amount_micros)}
-                      </div>
-                    </div>
-                    <div className="mt-1 text-xs text-muted-foreground">
-                      {new Date(transaction.created_at).toLocaleString()}
-                    </div>
-                    {transaction.description && (
-                      <div className="mt-2 text-xs text-muted-foreground">{transaction.description}</div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+        <SettingsSection id="affiliate-key" title={t("Gemini API Key (Affiliate)")} onSubmit={() => void handleSaveApiKey()}
+          description={t("As an affiliate, you use your own Google Gemini API key. Your generations do not cost the platform.")}>
+          <FormField label={t("Gemini API Key")} htmlFor="affiliate-api-key" hint={<>
+            {t("Get your key at")}{" "}
+            <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" className="underline underline-offset-4 hover:text-foreground">aistudio.google.com</a>
+          </>}>
+            <Input id="affiliate-api-key" type="password" autoComplete="off" value={affiliateApiKey}
+              onChange={(event) => setAffiliateApiKey(event.target.value)} placeholder="AIza..." />
+          </FormField>
+          <SaveButton pending={savingApiKey}>{t("Save API Key")}</SaveButton>
+        </SettingsSection>
+      </SettingsPanel>
+
+      <Section title={t("Linked Accounts")} description={t("Accounts currently attributed to your referral link.")} id="affiliate-accounts">
+        {referredAccountsLoading ? <LoadingState label={t("Loading linked accounts...")} />
+          : linkedAccounts.length === 0 ? <EmptyState compact icon={Users} title={t("No linked accounts yet.")} /> : (
+            <Card className="overflow-hidden">
+              <Table>
+                <TableHeader><TableRow><TableHead>{t("Email")}</TableHead><TableHead>{t("Company")}</TableHead><TableHead>{t("Joined")}</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {linkedAccounts.map((account) => (
+                    <TableRow key={account.id}>
+                      <TableCell className="font-medium">{account.email || t("No email")}</TableCell>
+                      <TableCell>{account.company_name || t("No company yet")}</TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(account.created_at).toLocaleDateString(language)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Card>
+          )}
+      </Section>
+
+      <Section title={t("Commission History")} id="affiliate-commissions">
+        {commissionsLoading ? <LoadingState />
+          : commissionTransactions.length === 0 ? <EmptyState compact icon={DollarSign} title={t("No commission transactions yet.")} /> : (
+            <Card className="overflow-hidden">
+              <Table>
+                <TableHeader><TableRow><TableHead>{t("Entry")}</TableHead><TableHead>{t("Date")}</TableHead><TableHead className="text-right">{t("Amount")}</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {commissionTransactions.map((transaction) => (
+                    <TableRow key={transaction.id}>
+                      <TableCell>
+                        <p className="font-medium">{transaction.kind === "payout" ? t("Payout") : t("Commission")}</p>
+                        {transaction.description && <p className="text-xs text-muted-foreground">{transaction.description}</p>}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(transaction.created_at).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}</TableCell>
+                      <TableCell className={cn("text-right font-medium tabular-nums", transaction.amount_micros >= 0 && "text-success")}>{formatTransactionAmount(transaction.amount_micros)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Card>
+          )}
+      </Section>
+    </Page>
   );
 }

@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Sparkles, Check } from "lucide-react";
+import { Check } from "lucide-react";
 
 interface UpgradePlanModalProps {
   open: boolean;
@@ -44,44 +44,22 @@ export function UpgradePlanModal({ open, onOpenChange }: UpgradePlanModalProps) 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-primary" />
-            {t("Upgrade to Core")}
-          </DialogTitle>
+          <DialogTitle>{t("Upgrade to Core")}</DialogTitle>
           <DialogDescription>
             {t("Your free generation has been used. Upgrade to the Core plan to unlock unlimited creations.")}
           </DialogDescription>
         </DialogHeader>
-
-        <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 space-y-3">
-          <div className="text-lg font-semibold">
-            Core — $9.90<span className="text-sm font-normal text-muted-foreground">/{t("month")}</span>
-          </div>
-          <ul className="space-y-2 text-sm">
-            <li className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-primary shrink-0" />
-              {t("$10.00 in included credits per month")}
-            </li>
-            <li className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-primary shrink-0" />
-              {t("AI image & video generation")}
-            </li>
-            <li className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-primary shrink-0" />
-              {t("Overage billing (pay only for what you use)")}
-            </li>
-            <li className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-primary shrink-0" />
-              {t("Spending controls & usage alerts")}
-            </li>
+        <div className="space-y-4 rounded-xl border p-5">
+          <p className="font-display text-3xl font-bold tracking-tight">
+            $9.90<span className="font-sans text-sm font-normal tracking-normal text-muted-foreground"> / {t("month")}</span>
+          </p>
+          <ul className="space-y-2.5 text-sm">
+            {["$10.00 in included credits per month", "AI image & video generation", "Overage billing (pay only for what you use)", "Spending controls & usage alerts"].map((feature) => (
+              <li key={feature} className="flex items-center gap-2.5"><Check aria-hidden="true" className="size-4 shrink-0 text-success" />{t(feature)}</li>
+            ))}
           </ul>
         </div>
-
-        <Button
-          onClick={() => subscribeMutation.mutate()}
-          disabled={subscribeMutation.isPending}
-          className="w-full"
-        >
+        <Button onClick={() => subscribeMutation.mutate()} disabled={subscribeMutation.isPending} className="w-full">
           {subscribeMutation.isPending && <Spinner />}
           {t("Subscribe to Core")}
         </Button>

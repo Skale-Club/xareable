@@ -1,3 +1,5 @@
+import { XMark } from "@/components/x-mark";
+import { Card } from "@/components/ui/card";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -53,8 +55,9 @@ function ErrorRecoveryUI({ error }: { error: Error | null }) {
   const { t } = useTranslation();
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
-      <div className="max-w-md w-full rounded-lg border border-border bg-card p-6 text-center shadow-sm">
-        <h1 className="text-xl font-semibold mb-2">
+      <Card className="w-full max-w-md p-6 text-center sm:p-8">
+        <XMark className="mx-auto mb-5 size-10" />
+        <h1 className="section-title mb-2 text-xl">
           {t("Something went wrong")}
         </h1>
         <p className="text-muted-foreground mb-4 text-sm">
@@ -83,7 +86,7 @@ function ErrorRecoveryUI({ error }: { error: Error | null }) {
             </pre>
           </details>
         )}
-      </div>
+      </Card>
     </div>
   );
 }
