@@ -1,369 +1,107 @@
-/**
- * UsersTab - Admin user management tab
- */
-
-import { Spinner } from "@/components/ui/spinner";
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { RefreshCw, Users } from "lucide-react";
 import { useLocation } from "wouter";
-import { useAuth } from "@/lib/auth";
-import { useQuery, useMutation } from "@tanstack/react-query";
-import { adminFetch, formatCost, matchStatus } from "@/lib/admin";
-import { queryClient } from "@/lib/queryClient";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
-import { Search, CreditCard, AlertTriangle, DollarSign, Users, RefreshCw } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { supabase } from "@/lib/supabase";
-import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Choice } from "@/components/ui/choice";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page";
+import { SearchField } from "@/components/ui/search-field";
+import { Spinner } from "@/components/ui/spinner";
+import { StatCard, statGridClass } from "@/components/ui/stat-card";
+import { useAdminMutation } from "@/hooks/admin/use-admin-mutation";
 import { useTranslation } from "@/hooks/useTranslation";
-import { StatCard } from "./stat-card";
+import { adminFetch, formatCost, formatTokens, matchStatus } from "@/lib/admin";
+import type { AdminStats, AdminUser, SortDir, SortField, StatusFilter } from "@/lib/admin/types";
+import { useAuth } from "@/lib/auth";
+import { LoadError } from "./load-error";
+import { UserDetailsDialog } from "./users/user-details-dialog";
 import { UsersTable } from "./users/users-table";
-import type { AdminStats, AdminUser, StatusFilter, SortField, SortDir } from "@/lib/admin/types";
 
-function formatTokenCount(value: number | null | undefined): string {
-    const numeric = Number(value ?? 0);
-    if (!Number.isFinite(numeric)) return "0";
-    return new Intl.NumberFormat("en-US").format(Math.max(0, Math.round(numeric)));
-}
+const filters: { key: StatusFilter; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "affiliate", label: "Affiliates" },
+  { key: "active", label: "Credit Buyers" },
+  { key: "trialing", label: "Free Left" },
+  { key: "exhausted", label: "Low Balance" },
+];
+
+const sortValue: Record<SortField, (user: AdminUser) => number> = {
+  usage: user => user.total_tokens,
+  cost: user => user.total_cost_usd_micros,
+  joined: user => new Date(user.created_at).getTime(),
+};
 
 export function UsersTab() {
-    const { user } = useAuth();
-    const { toast } = useToast();
-    const { t } = useTranslation();
-    const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-    const [sortField, setSortField] = useState<SortField>("joined");
-    const [sortDir, setSortDir] = useState<SortDir>("desc");
-    const [, setLocation] = useLocation();
+  const { user } = useAuth();
+  const { t } = useTranslation();
+  const [, setLocation] = useLocation();
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState<StatusFilter>("all");
+  const [sort, setSort] = useState<{ field: SortField; dir: SortDir }>({ field: "joined", dir: "desc" });
+  const [openId, setOpenId] = useState<string | null>(null);
 
-    const { data: stats, isLoading: statsLoading, error: statsError } = useQuery<AdminStats>({
-        queryKey: ["/api/admin/stats"],
-        queryFn: () => adminFetch("/api/admin/stats"),
-    });
+  const statsQuery = useQuery<AdminStats>({ queryKey: ["/api/admin/stats"], queryFn: () => adminFetch("/api/admin/stats") });
+  const usersQuery = useQuery<{ users: AdminUser[] }>({ queryKey: ["/api/admin/users"], queryFn: () => adminFetch("/api/admin/users") });
+  const sync = useAdminMutation<void, { total_auth_users: number; synced_profiles: number }>({
+    request: () => ["POST", "/api/admin/users/sync"],
+    refresh: [["/api/admin/users"]],
+    success: result => ({
+      title: t("Users synced"),
+      description: `${result.synced_profiles} ${t("profiles updated")} / ${result.total_auth_users} ${t("auth users")}`,
+    }),
+    failure: "Sync failed",
+  });
 
-    const { data: usersData, isLoading: usersLoading, error: usersError } = useQuery<{ users: AdminUser[] }>({
-        queryKey: ["/api/admin/users"],
-        queryFn: () => adminFetch("/api/admin/users"),
-    });
+  if (usersQuery.isLoading) return <PageLoader />;
 
-    const toggleAdminMutation = useMutation({
-        mutationFn: async ({ id, is_admin }: { id: string; is_admin: boolean }) => {
-            const sb = supabase();
-            const { data: { session } } = await sb.auth.getSession();
-            const res = await fetch(`/api/admin/users/${id}/admin`, {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${session?.access_token}`,
-                },
-                body: JSON.stringify({ is_admin }),
-            });
-            if (!res.ok) throw new Error(await res.text());
-            return res.json();
-        },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-            toast({ title: t("Admin status updated") });
-        },
-        onError: (e: any) => {
-            toast({ title: t("Failed to update"), description: e.message, variant: "destructive" });
-        },
-    });
+  const stats = statsQuery.data;
+  const users = usersQuery.data?.users ?? [];
+  const error = usersQuery.error ?? statsQuery.error;
+  const query = search.trim().toLowerCase();
+  const visible = users
+    .filter(entry => matchStatus(entry, filter) && (!query || [entry.email, entry.brand_name].some(text => text?.toLowerCase().includes(query))))
+    .sort((a, b) => (sortValue[sort.field](a) - sortValue[sort.field](b)) * (sort.dir === "desc" ? -1 : 1));
 
-    const toggleAffiliateMutation = useMutation({
-        mutationFn: async ({ id, is_affiliate }: { id: string; is_affiliate: boolean }) => {
-            const sb = supabase();
-            const { data: { session } } = await sb.auth.getSession();
-            const res = await fetch(`/api/admin/users/${id}/affiliate`, {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${session?.access_token}`,
-                },
-                body: JSON.stringify({ is_affiliate }),
-            });
-            if (!res.ok) throw new Error(await res.text());
-            return res.json();
-        },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-            toast({ title: t("Affiliate status updated") });
-        },
-        onError: (e: any) => {
-            toast({ title: t("Failed to update"), description: e.message, variant: "destructive" });
-        },
-    });
-
-    const setReferrerMutation = useMutation({
-        mutationFn: async ({ id, affiliate_user_id }: { id: string; affiliate_user_id: string | null }) => {
-            const sb = supabase();
-            const { data: { session } } = await sb.auth.getSession();
-            const res = await fetch(`/api/admin/users/${id}/referrer`, {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${session?.access_token}`,
-                },
-                body: JSON.stringify({ affiliate_user_id }),
-            });
-            if (!res.ok) throw new Error(await res.text());
-            return res.json();
-        },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-            toast({ title: t("Referrer updated") });
-        },
-        onError: (e: any) => {
-            toast({ title: t("Failed to update"), description: e.message, variant: "destructive" });
-        },
-    });
-
-    const setAffiliateCommissionMutation = useMutation({
-        mutationFn: async ({ id, commission_share_percent }: { id: string; commission_share_percent: number }) => {
-            const sb = supabase();
-            const { data: { session } } = await sb.auth.getSession();
-            const res = await fetch(`/api/admin/users/${id}/affiliate-commission`, {
-                method: "PATCH",
-                headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${session?.access_token}`,
-                },
-                body: JSON.stringify({ commission_share_percent }),
-            });
-            if (!res.ok) throw new Error(await res.text());
-            return res.json();
-        },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-            toast({ title: t("Affiliate commission updated") });
-        },
-        onError: (e: any) => {
-            toast({ title: t("Failed to update"), description: e.message, variant: "destructive" });
-        },
-    });
-
-    const deleteUserMutation = useMutation({
-        mutationFn: async ({ id }: { id: string }) => {
-            const sb = supabase();
-            const { data: { session } } = await sb.auth.getSession();
-            const res = await fetch(`/api/admin/users/${id}`, {
-                method: "DELETE",
-                headers: { Authorization: `Bearer ${session?.access_token}` },
-            });
-            if (!res.ok) throw new Error(await res.text());
-            return res.json();
-        },
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-            toast({ title: t("User deleted") });
-        },
-        onError: (e: any) => {
-            toast({ title: t("Failed to delete user"), description: e.message, variant: "destructive" });
-        },
-    });
-
-    const syncUsersMutation = useMutation({
-        mutationFn: async () => {
-            const sb = supabase();
-            const { data: { session } } = await sb.auth.getSession();
-            const res = await fetch("/api/admin/users/sync", {
-                method: "POST",
-                headers: {
-                    Authorization: `Bearer ${session?.access_token}`,
-                },
-            });
-            if (!res.ok) throw new Error(await res.text());
-            return res.json() as Promise<{ total_auth_users: number; synced_profiles: number }>;
-        },
-        onSuccess: (payload) => {
-            queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
-            toast({
-                title: t("Users synced"),
-                description: `${payload.synced_profiles} ${t("profiles updated")} / ${payload.total_auth_users} ${t("auth users")}`,
-            });
-        },
-        onError: (e: any) => {
-            toast({ title: t("Sync failed"), description: e.message, variant: "destructive" });
-        },
-    });
-
-    function toggleSort(field: SortField) {
-        if (sortField === field) setSortDir(d => d === "desc" ? "asc" : "desc");
-        else { setSortField(field); setSortDir("desc"); }
-    }
-
-    const allUsers = usersData?.users || [];
-
-    const filtered = allUsers
-        .filter(u => {
-            const matchSearch = !search ||
-                u.email?.toLowerCase().includes(search.toLowerCase()) ||
-                u.brand_name?.toLowerCase().includes(search.toLowerCase());
-            return matchSearch && matchStatus(u, statusFilter);
-        })
-        .sort((a, b) => {
-            let diff = 0;
-            if (sortField === "usage") diff = a.total_tokens - b.total_tokens;
-            else if (sortField === "cost") diff = a.total_cost_usd_micros - b.total_cost_usd_micros;
-            else diff = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
-            return sortDir === "desc" ? -diff : diff;
-        });
-
-    const statusCounts: Record<StatusFilter, number> = {
-        all: allUsers.length,
-        affiliate: allUsers.filter(u => matchStatus(u, "affiliate")).length,
-        active: allUsers.filter(u => matchStatus(u, "active")).length,
-        trialing: allUsers.filter(u => matchStatus(u, "trialing")).length,
-        exhausted: allUsers.filter(u => matchStatus(u, "exhausted")).length,
-    };
-
-    const statCards: { label: string; value: string | number; icon: LucideIcon; sub: string; filter?: StatusFilter; onClick?: () => void; className?: string }[] = [
-        { label: "Total Users", value: stats?.totalUsers ?? "-", icon: Users, sub: `+${stats?.newUsersToday ?? 0} ${t("today")}`, filter: "all" },
-        { label: "Paid Users", value: stats?.activeSubscribers ?? "-", icon: CreditCard, sub: `${stats?.trialingUsers ?? 0} ${t("on free trial")}`, filter: "active" },
-        { label: "Quota Exhausted", value: stats?.quotaExhausted ?? "-", icon: AlertTriangle, sub: "Free trial at limit", filter: "exhausted" },
-        {
-            label: "Platform Cost",
-            value: stats ? formatCost(stats.totalCostUsdMicros) : "-",
-            icon: DollarSign,
-            sub: `${stats?.totalUsageEvents ?? 0} ${t("total events")} | ${formatTokenCount(stats?.totalTokens)} ${t("tokens")}`,
-            onClick: () => setLocation("/admin/pricing"),
-            className: "border-cyan-400/30 bg-cyan-500/5 hover:border-cyan-300/50",
-        },
-    ];
-
-    const isMutating =
-        toggleAdminMutation.isPending ||
-        toggleAffiliateMutation.isPending ||
-        setReferrerMutation.isPending ||
-        setAffiliateCommissionMutation.isPending ||
-        deleteUserMutation.isPending;
-    const loadError = usersError || statsError;
-    const affiliateOptions = allUsers
-        .filter((u) => u.is_affiliate)
-        .map((u) => ({ id: u.id, email: u.email || u.id }));
-    const initialLoading = statsLoading && usersLoading && !stats && !usersData && !loadError;
-
-    if (initialLoading) {
-        return <PageLoader />;
-    }
-
-    return (
-        <div className="space-y-6 pb-24">
-            {loadError && (
-                <Alert variant="destructive">
-                    <AlertTitle>{t("Admin data failed to load")}</AlertTitle>
-                    <AlertDescription>
-                        {loadError.message || t("The server rejected the request.")}
-                    </AlertDescription>
-                </Alert>
-            )}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                {statCards.map((card) => (
-                    <StatCard
-                        key={card.label}
-                        label={card.label}
-                        value={card.value}
-                        icon={card.icon}
-                        sub={card.sub}
-                        loading={statsLoading}
-                        onClick={card.onClick ?? (card.filter ? () => setStatusFilter(card.filter as StatusFilter) : undefined)}
-                        active={card.filter === statusFilter}
-                        testId={`stat-${card.label.toLowerCase().replace(/ /g, "-")}`}
-                        className={card.className}
-                    />
-                ))}
-            </div>
-
-            <Card>
-                <CardHeader className="space-y-3">
-                    <div className="flex items-center justify-between gap-4 flex-wrap">
-                        <div className="flex items-center gap-2">
-                            <CardTitle className="text-lg">{t("Users")}</CardTitle>
-                            <span className="text-sm text-muted-foreground font-normal">
-                                {usersLoading ? "" : `${filtered.length} ${t("of")} ${allUsers.length}`}
-                            </span>
-                        </div>
-                        <div className="relative w-64">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                            <Input
-                                placeholder={t("Search by email or brand...")}
-                                className="pl-9"
-                                value={search}
-                                onChange={e => setSearch(e.target.value)}
-                                data-testid="input-search-users"
-                            />
-                        </div>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => syncUsersMutation.mutate()}
-                            disabled={syncUsersMutation.isPending}
-                            data-testid="button-sync-users"
-                        >
-                            {syncUsersMutation.isPending ? (
-                                <Spinner />
-                            ) : (
-                                <RefreshCw className="w-4 h-4 mr-2" />
-                            )}
-                            {t("Sync users")}
-                        </Button>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                        {(
-                            [
-                                { key: "all", label: "All" },
-                                { key: "affiliate", label: "Affiliates" },
-                                { key: "active", label: "Credit Buyers" },
-                                { key: "trialing", label: "Free Left" },
-                                { key: "exhausted", label: "Low Balance" },
-                            ] as { key: StatusFilter; label: string }[]
-                        ).map(({ key, label }) => (
-                            statusCounts[key] > 0 || key === "all" ? (
-                                <button
-                                    key={key}
-                                    onClick={() => setStatusFilter(key)}
-                                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors border ${statusFilter === key
-                                        ? "bg-primary/15 border-primary text-primary"
-                                        : "border-border text-muted-foreground hover:border-muted-foreground hover:text-foreground"
-                                        }`}
-                                    data-testid={`filter-${key}`}
-                                >
-                                    {t(label)}
-                                    <span className={`text-xs tabular-nums ${statusFilter === key ? "text-primary" : "text-muted-foreground"}`}>
-                                        {statusCounts[key]}
-                                    </span>
-                                </button>
-                            ) : null
-                        ))}
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    {usersLoading ? (
-                        <div className="flex items-center justify-center py-12">
-                            <Spinner className="w-6 h-6 text-muted-foreground" />
-                        </div>
-                    ) : (
-                        <UsersTable
-                            users={filtered}
-                            currentUserId={user?.id}
-                            sortField={sortField}
-                            sortDir={sortDir}
-                            toggleSort={toggleSort}
-                            onToggleAffiliate={(id, is_affiliate) => toggleAffiliateMutation.mutate({ id, is_affiliate })}
-                            onToggleAdmin={(id, is_admin) => toggleAdminMutation.mutate({ id, is_admin })}
-                            onSetReferrer={(id, affiliate_user_id) => setReferrerMutation.mutate({ id, affiliate_user_id })}
-                            onSetAffiliateCommission={(id, commission_share_percent) => setAffiliateCommissionMutation.mutate({ id, commission_share_percent })}
-                            onDeleteUser={(id) => deleteUserMutation.mutate({ id })}
-                            affiliateOptions={affiliateOptions}
-                            isMutating={isMutating}
-                        />
-                    )}
-                </CardContent>
-            </Card>
+  return (
+    <>
+      <PageHeader title={t("Users")} actions={
+        <Button variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending} data-testid="button-sync-users">
+          {sync.isPending ? <Spinner /> : <RefreshCw aria-hidden="true" />}{t("Sync users")}
+        </Button>
+      } />
+      {error && <LoadError title={t("Admin data failed to load")} error={error} />}
+      <div className={statGridClass}>
+        <StatCard label={t("Total Users")} value={stats?.totalUsers ?? "—"} sub={`+${stats?.newUsersToday ?? 0} ${t("today")}`}
+          loading={statsQuery.isLoading} testId="stat-total-users" />
+        <StatCard label={t("Paid Users")} value={stats?.activeSubscribers ?? "—"} sub={`${stats?.trialingUsers ?? 0} ${t("on free trial")}`}
+          loading={statsQuery.isLoading} testId="stat-paid-users" />
+        <StatCard label={t("Quota Exhausted")} value={stats?.quotaExhausted ?? "—"} sub={t("Free trial at limit")}
+          loading={statsQuery.isLoading} testId="stat-quota-exhausted" />
+        <StatCard label={t("Platform Cost")} value={stats ? formatCost(stats.totalCostUsdMicros) : "—"}
+          sub={`${stats?.totalUsageEvents ?? 0} ${t("total events")} · ${formatTokens(stats?.totalTokens)} ${t("tokens")}`}
+          loading={statsQuery.isLoading} onClick={() => setLocation("/admin/pricing")} testId="stat-platform-cost" />
+      </div>
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchField value={search} onChange={event => setSearch(event.target.value)} placeholder={t("Search by email or brand...")} data-testid="input-search-users" />
+        <div role="group" aria-label={t("Filter")} className="flex flex-wrap gap-2">
+          {filters.map(({ key, label }) => {
+            const count = users.filter(entry => matchStatus(entry, key)).length;
+            return (count > 0 || key === "all") && (
+              <Choice key={key} shape="pill" selected={filter === key} onClick={() => setFilter(key)} data-testid={`filter-${key}`}>
+                {t(label)}<span className="tabular-nums text-muted-foreground">{count}</span>
+              </Choice>
+            );
+          })}
         </div>
-    );
+      </div>
+      {visible.length === 0 ? <EmptyState icon={Users} title={t("No users found")} /> : (
+        <UsersTable users={visible} currentUserId={user?.id} sort={sort} onOpen={setOpenId}
+          onSort={field => setSort(current => ({ field, dir: current.field === field && current.dir === "desc" ? "asc" : "desc" }))} />
+      )}
+      <UserDetailsDialog user={users.find(entry => entry.id === openId) ?? null} isSelf={openId === user?.id} onClose={() => setOpenId(null)}
+        affiliates={users.filter(entry => entry.is_affiliate)} />
+    </>
+  );
 }
-

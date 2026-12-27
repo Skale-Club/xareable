@@ -1,28 +1,12 @@
-/**
- * PlatformApiKeysSection — Phase 12.2
- *
- * Admin card to manage platform-default Gemini + OpenAI API keys.
- * These keys are used by regular (non-admin, non-affiliate) users for
- * image generation. Admin/affiliate users keep using their own per-profile keys.
- *
- * Values are stored in platform_settings.gemini_api_key / openai_api_key.
- * Server never returns the raw key — only a short preview (e.g. "sk-1…ab").
- */
-
-import { useEffect, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Button } from "@/components/ui/button";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { KeyField } from "@/components/ui/key-field";
+import { SaveButton } from "@/components/ui/save-button";
+import { SettingsActions, SettingsSection } from "@/components/ui/settings-panel";
+import { LoadingState } from "@/components/ui/spinner";
+import { useAdminMutation } from "@/hooks/admin/use-admin-mutation";
+import { useTranslation } from "@/hooks/useTranslation";
 import { apiRequest } from "@/lib/queryClient";
-import { useToast } from "@/hooks/use-toast";
 
 type ApiKeysStatus = {
   gemini_configured: boolean;
@@ -31,156 +15,46 @@ type ApiKeysStatus = {
   openai_preview: string;
 };
 
-export function PlatformApiKeysSection() {
-  const qc = useQueryClient();
-  const { toast } = useToast();
+type ApiKeysPatch = { gemini_api_key?: string; openai_api_key?: string };
 
+/** Keys used by regular customers. The server never returns a full key, only a short preview. */
+export function PlatformApiKeysSection() {
+  const { t } = useTranslation();
+  const [gemini, setGemini] = useState("");
+  const [openai, setOpenai] = useState("");
   const { data, isLoading } = useQuery<ApiKeysStatus>({
     queryKey: ["admin", "api-keys"],
-    queryFn: () => apiRequest("GET", "/api/admin/api-keys").then((r) => r.json()),
+    queryFn: () => apiRequest("GET", "/api/admin/api-keys").then(response => response.json()),
   });
-
-  const [geminiInput, setGeminiInput] = useState("");
-  const [openaiInput, setOpenaiInput] = useState("");
-
-  // Clear local inputs whenever server status refreshes (post-save)
-  useEffect(() => {
-    if (!isLoading) {
-      setGeminiInput("");
-      setOpenaiInput("");
-    }
-  }, [data?.gemini_preview, data?.openai_preview, isLoading]);
-
-  const mutation = useMutation({
-    mutationFn: (patch: { gemini_api_key?: string; openai_api_key?: string }) =>
-      apiRequest("PATCH", "/api/admin/api-keys", patch).then((r) => r.json()),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["admin", "api-keys"] });
-      toast({ title: "API keys saved" });
-    },
-    onError: (err: any) => {
-      toast({
-        title: "Failed to save API keys",
-        description: err?.message || "Unknown error",
-        variant: "destructive",
-      });
-    },
+  const save = useAdminMutation<ApiKeysPatch>({
+    request: patch => ["PATCH", "/api/admin/api-keys", patch],
+    refresh: [["admin", "api-keys"]],
+    success: "API keys saved",
+    failure: "Failed to save API keys",
+    onSuccess: () => { setGemini(""); setOpenai(""); },
   });
-
-  if (isLoading) return null;
-
-  function buildPatch() {
-    const patch: { gemini_api_key?: string; openai_api_key?: string } = {};
-    if (geminiInput.trim().length > 0) patch.gemini_api_key = geminiInput.trim();
-    if (openaiInput.trim().length > 0) patch.openai_api_key = openaiInput.trim();
-    return patch;
-  }
-
-  function handleClearGemini() {
-    mutation.mutate({ gemini_api_key: "" });
-  }
-  function handleClearOpenai() {
-    mutation.mutate({ openai_api_key: "" });
-  }
-
-  const patch = buildPatch();
-  const hasChanges = Object.keys(patch).length > 0;
+  const patch: ApiKeysPatch = {
+    ...(gemini.trim() && { gemini_api_key: gemini.trim() }),
+    ...(openai.trim() && { openai_api_key: openai.trim() }),
+  };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Platform API Keys</CardTitle>
-        <CardDescription>
-          Default keys used by regular users. Admin/affiliate accounts keep using
-          their own per-profile keys configured in /settings. Stored in
-          platform_settings; takes effect immediately.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        {/* Gemini */}
-        <div className="space-y-2">
-          <Label htmlFor="platform-gemini-key">Gemini API Key</Label>
-          <div className="text-xs text-muted-foreground">
-            Current:{" "}
-            {data?.gemini_configured ? (
-              <span className="font-mono">{data.gemini_preview}</span>
-            ) : (
-              <span className="text-destructive">Not configured</span>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              id="platform-gemini-key"
-              type="password"
-              placeholder={
-                data?.gemini_configured
-                  ? "Enter new key to replace…"
-                  : "AIza…"
-              }
-              value={geminiInput}
-              onChange={(e) => setGeminiInput(e.target.value)}
-              data-testid="input-platform-gemini-key"
-            />
-            {data?.gemini_configured && (
-              <Button
-                variant="outline"
-                onClick={handleClearGemini}
-                disabled={mutation.isPending}
-                data-testid="button-clear-platform-gemini-key"
-              >
-                Clear
-              </Button>
-            )}
-          </div>
-        </div>
-
-        {/* OpenAI */}
-        <div className="space-y-2">
-          <Label htmlFor="platform-openai-key">OpenAI API Key</Label>
-          <div className="text-xs text-muted-foreground">
-            Current:{" "}
-            {data?.openai_configured ? (
-              <span className="font-mono">{data.openai_preview}</span>
-            ) : (
-              <span className="text-destructive">Not configured</span>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <Input
-              id="platform-openai-key"
-              type="password"
-              placeholder={
-                data?.openai_configured
-                  ? "Enter new key to replace…"
-                  : "sk-…"
-              }
-              value={openaiInput}
-              onChange={(e) => setOpenaiInput(e.target.value)}
-              data-testid="input-platform-openai-key"
-            />
-            {data?.openai_configured && (
-              <Button
-                variant="outline"
-                onClick={handleClearOpenai}
-                disabled={mutation.isPending}
-                data-testid="button-clear-platform-openai-key"
-              >
-                Clear
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="flex justify-end">
-          <Button
-            onClick={() => mutation.mutate(patch)}
-            disabled={!hasChanges || mutation.isPending}
-            data-testid="button-save-platform-api-keys"
-          >
-            {mutation.isPending ? "Saving…" : "Save Keys"}
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
+    <SettingsSection title={t("Platform API Keys")}
+      description={t("Default keys used by regular users. Affiliates keep using the keys saved in their own settings.")}
+      onSubmit={() => save.mutate(patch)}>
+      {isLoading ? <LoadingState /> : <>
+        <KeyField id="platform-gemini-key" label="Gemini API Key" placeholder="AIza…" value={gemini} onChange={setGemini}
+          current={data?.gemini_configured ? data.gemini_preview : null} clearing={save.isPending}
+          onClear={() => save.mutate({ gemini_api_key: "" })}
+          testId="input-platform-gemini-key" clearTestId="button-clear-platform-gemini-key" />
+        <KeyField id="platform-openai-key" label="OpenAI API Key" placeholder="sk-…" value={openai} onChange={setOpenai}
+          current={data?.openai_configured ? data.openai_preview : null} clearing={save.isPending}
+          onClear={() => save.mutate({ openai_api_key: "" })}
+          testId="input-platform-openai-key" clearTestId="button-clear-platform-openai-key" />
+        <SettingsActions>
+          <SaveButton pending={save.isPending} disabled={!Object.keys(patch).length} data-testid="button-save-platform-api-keys">{t("Save keys")}</SaveButton>
+        </SettingsActions>
+      </>}
+    </SettingsSection>
   );
 }

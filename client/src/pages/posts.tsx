@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/locale";
 import { PostKindBadge } from "@/components/post-kind-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Pager } from "@/components/ui/pager";
@@ -543,7 +544,7 @@ export default function PostsPage() {
   }
 
   function formatDate(dateStr: string) {
-    const locale = language === "pt" ? "pt-BR" : language === "es" ? "es-ES" : "en-US";
+    const locale = dateLocale(language);
 
     return new Date(dateStr).toLocaleDateString(locale, {
       month: "short",

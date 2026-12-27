@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/locale";
 import { cn } from "@/lib/utils";
 import { Progress } from "@/components/ui/progress";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -184,7 +185,7 @@ export function PostViewerDialog() {
         : `v${currentVersionIndex}`;
 
     const totalVersions = versions.length + 1; // +1 for original
-    const locale = language === "pt" ? "pt-BR" : language === "es" ? "es-ES" : "en-US";
+    const locale = dateLocale(language);
 
     function formatDate(dateStr: string) {
         return new Date(dateStr).toLocaleDateString(locale, {

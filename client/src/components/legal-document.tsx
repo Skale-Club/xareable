@@ -1,3 +1,4 @@
+import { dateLocale } from "@/lib/locale";
 import type { ReactNode } from "react";
 import { Link } from "wouter";
 import { ArrowRight } from "lucide-react";
@@ -42,7 +43,7 @@ export function LegalDocument({
   };
   const currentYear = new Date().getFullYear();
   const displayName = appName || t("This Service");
-  const locale = language === "pt" ? "pt-BR" : language === "es" ? "es-ES" : "en-US";
+  const locale = dateLocale(language);
   const [lastUpdatedYear, lastUpdatedMonth, lastUpdatedDay] = LAST_UPDATED.split("-").map(Number);
   const lastUpdated = new Date(lastUpdatedYear, lastUpdatedMonth - 1, lastUpdatedDay).toLocaleDateString(locale, {
     year: "numeric",

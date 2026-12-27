@@ -84,3 +84,11 @@ export function matchStatus(u: AdminUser, filter: StatusFilter): boolean {
     }
     return true;
 }
+
+/**
+ * Format a number of tokens with thousands separators
+ */
+export function formatTokens(value: number | null | undefined): string {
+    const numeric = Number(value ?? 0);
+    return new Intl.NumberFormat("en-US").format(Number.isFinite(numeric) ? Math.max(0, Math.round(numeric)) : 0);
+}

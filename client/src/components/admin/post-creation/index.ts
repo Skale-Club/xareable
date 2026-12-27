@@ -1,7 +1,7 @@
-export * from "./brand-styles-card";
-export * from "./post-moods-card";
-export * from "./post-formats-card";
-export * from "./ai-models-card";
-export * from "./text-styles-card";
-export * from "./sceneries-card";
-export * from "./style-reference-boards-card";
+export { AIModelsSection } from "./ai-models-section";
+export { BrandStylesSection } from "./brand-styles-section";
+export { PostMoodsSection } from "./post-moods-section";
+export { TextStylesSection } from "./text-styles-section";
+export { FormatsSection } from "./formats-section";
+export { SceneriesSection } from "./sceneries-section";
+export { ReferenceBoardsSection } from "./reference-boards-section";
