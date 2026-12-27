@@ -38,7 +38,7 @@ export function StartButton({ size, testId }: { size?: "lg"; testId: string }) {
   const { t } = useTranslation();
   const { openDialog } = useAuthDialog();
   return (
-    <Button size={size} onClick={() => openDialog("signup", "/dashboard")} data-testid={testId}>
+    <Button variant="brand" size={size} onClick={() => openDialog("signup", "/dashboard")} data-testid={testId}>
       {t("Start")}<ArrowRight aria-hidden="true" />
     </Button>
   );
@@ -71,13 +71,26 @@ export function SiteShell({ children, testId }: { children: ReactNode; testId?: 
   );
 }
 
-/** A block of a public page: its title on the left, its content on the right. */
-export function SiteSection({ id, title, description, children }: { id?: string; title: ReactNode; description?: ReactNode; children: ReactNode }) {
+/** Colors the part between ** marks, or the last two words. */
+export function Highlight({ text }: { text: string }) {
+  const words = text.trim().split(/\s+/);
+  const [before, marked, after] = text.includes("**") ? text.split("**") : [words.slice(0, -2).join(" ") + " ", words.slice(-2).join(" "), ""];
+  return <>{before}<span className="text-brand">{marked}</span>{after}</>;
+}
+
+/** A block of a public page. `band` gives it the lighter background, to alternate with the next one. */
+export function SiteSection({ id, title, description, band = false, children }: {
+  id?: string;
+  title: ReactNode;
+  description?: ReactNode;
+  band?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <section id={id} className="scroll-mt-16 border-t">
-      <div className={cn(column, "grid gap-x-16 gap-y-group py-16 md:py-24 lg:grid-cols-[2fr_3fr]")}>
-        <div className="space-y-4 lg:sticky lg:top-28 lg:self-start">
-          <h2 className="font-display text-4xl font-extrabold leading-none tracking-tight">{title}</h2>
+    <section id={id} className={cn("scroll-mt-16 border-t", band && "bg-card")}>
+      <div className={cn(column, "py-16 md:py-24")}>
+        <div className="mx-auto mb-14 max-w-2xl space-y-4 text-center">
+          <h2 className="font-display text-4xl font-extrabold leading-tight tracking-tight">{title}</h2>
           {description && <p className="text-lg text-muted-foreground">{description}</p>}
         </div>
         {children}

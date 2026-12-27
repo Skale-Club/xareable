@@ -28,7 +28,7 @@ export function EntityAvatar({ name, src, icon: Icon, size = "md", round = false
     );
   }
   return (
-    <span aria-hidden="true" className={cn(shape, "flex items-center justify-center bg-secondary font-semibold text-secondary-foreground")}>
+    <span aria-hidden="true" className={cn("flex items-center justify-center bg-secondary font-semibold text-secondary-foreground", shape)}>
       {Icon ? <Icon className="size-[45%]" /> : initials(name)}
     </span>
   );

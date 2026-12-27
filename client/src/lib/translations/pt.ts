@@ -1842,4 +1842,5 @@ export const pt: Record<string, string> = {
   "Create Font Style": "Criar estilo de fonte",
   "Font styles": "Estilos de fonte",
   "Google": "Google",
+  "All rights reserved.": "Todos os direitos reservados.",
 };

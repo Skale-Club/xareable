@@ -1,12 +1,14 @@
 import { useEffect, type ReactNode } from "react";
-import { Check, Image as ImageIcon, Layers, Palette, Star, Type, Wand2, Zap } from "lucide-react";
+import { ArrowRight, Check, Image as ImageIcon, Layers, Palette, Sparkles, Star, Type, Wand2, Zap } from "lucide-react";
 import { motion, MotionConfig } from "framer-motion";
 import { NeuralNetworkBackground } from "@/components/neural-network-background";
 import { PageLoader } from "@/components/page-loader";
 import { Seo } from "@/components/seo";
-import { SiteSection, SiteShell, StartButton } from "@/components/site-shell";
+import { Highlight, SiteSection, SiteShell, StartButton } from "@/components/site-shell";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { EntityAvatar } from "@/components/ui/entity-avatar";
+import { IconTile } from "@/components/ui/icon-tile";
 import { XMark } from "@/components/x-mark";
 import { useLandingContent } from "@/hooks/use-landing-content";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -48,9 +50,14 @@ function FadeUp({ order = 0, className, children }: { order?: number; className?
 
 /** The picture chosen in the admin, floating. The X takes its place while there is none. */
 function Picture({ src, alt, className }: { src?: string | null; alt: string; className?: string }) {
-  if (!src) return <XMark className={cn("x-mark-bloom mx-auto aspect-square w-full rotate-12 p-[6%]", className)} />;
+  if (!src) return (
+    // The space around the X keeps its turned corners inside the page.
+    <div className={cn("mx-auto grid aspect-square w-full place-items-center", className)}>
+      <XMark className="x-mark-bloom size-4/5 rotate-12" />
+    </div>
+  );
   return (
-    <motion.img src={src} alt={alt} className={cn("mx-auto h-auto w-full object-contain drop-shadow-2xl", className)}
+    <motion.img src={src} alt={alt} className={cn("mx-auto h-auto w-full object-contain glow-brand", className)}
       animate={{ y: [0, -16, 0] }} transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }} />
   );
 }
@@ -60,8 +67,8 @@ export default function LandingPage() {
   const { t, tDynamic } = useTranslation();
   const { content, settings, loading } = useLandingContent();
   const description = content?.hero_subtext || settings?.meta_description || settings?.app_description || undefined;
-  const text = (custom: string | null | undefined, fallback: string) =>
-    (custom?.trim() ? tDynamic(custom) : t(fallback)).replace(/\*\*/g, "");
+  const marked = (custom: string | null | undefined, fallback: string) => custom?.trim() ? tDynamic(custom) : t(fallback);
+  const text = (custom: string | null | undefined, fallback: string) => marked(custom, fallback).replace(/\*\*/g, "");
 
   useEffect(() => { captureAffiliateRefFromCurrentUrl(); }, []);
 
@@ -101,10 +108,14 @@ export default function LandingPage() {
           )}
           <div className="mx-auto grid max-w-6xl items-center gap-x-8 gap-y-group px-6 pb-16 pt-12 md:grid-cols-[3fr_2fr] md:pb-28 md:pt-20">
             <div>
-              <p className="mb-5 font-semibold">{text(content?.hero_badge_text, "AI-Powered Social Media Content")}</p>
+              <p className="bg-brand-light mb-6 inline-flex rounded-full p-px text-sm font-semibold">
+                <span className="flex items-center gap-2 rounded-full bg-background/90 px-4 py-1.5">
+                  <Sparkles aria-hidden="true" className="size-4" />{text(content?.hero_badge_text, "AI-Powered Social Media Content")}
+                </span>
+              </p>
               <FadeUp>
-                <h1 className="font-display text-5xl font-black leading-[0.95] tracking-tight sm:text-6xl lg:text-7xl xl:text-8xl">
-                  {text(content?.hero_headline, "Create and Post Stunning Social Posts in Seconds")}
+                <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+                  <Highlight text={marked(content?.hero_headline, "Create and Post Stunning Social Posts in Seconds")} />
                 </h1>
               </FadeUp>
               <FadeUp order={1} className="mt-field max-w-xl text-lg leading-relaxed text-muted-foreground md:text-xl">
@@ -119,7 +130,7 @@ export default function LandingPage() {
               <FadeUp order={3}>
                 <ul className="mt-group flex flex-wrap gap-x-6 gap-y-3 text-sm text-muted-foreground">
                   {PROMISES.map(promise => (
-                    <li key={promise} className="flex items-center gap-2"><Check aria-hidden="true" className="size-4" />{t(promise)}</li>
+                    <li key={promise} className="flex items-center gap-2"><Check aria-hidden="true" className="size-4 text-primary" />{t(promise)}</li>
                   ))}
                 </ul>
               </FadeUp>
@@ -128,14 +139,16 @@ export default function LandingPage() {
           </div>
         </section>
 
-        <SiteSection title={text(content?.features_title, "Everything You Need to Automate Content")}
+        <SiteSection band title={<Highlight text={marked(content?.features_title, "Everything You Need to Automate Content")} />}
           description={text(content?.features_subtitle, "From brand setup to publish-ready graphics, every feature is designed to save you time and keep your content on-brand.")}>
-          <ul className="grid gap-x-10 gap-y-group sm:grid-cols-2">
-            {FEATURES.map(({ icon: Icon, title, description: detail }) => (
+          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map(({ icon, title, description: detail }) => (
               <li key={title}>
-                <Icon aria-hidden="true" className="mb-4 size-6 text-muted-foreground" />
-                <h3 className="section-title">{t(title)}</h3>
-                <p className="mt-2 leading-relaxed text-muted-foreground">{t(detail)}</p>
+                <Card className="h-full bg-background p-6">
+                  <IconTile brand icon={icon} className="mb-5" />
+                  <h3 className="section-title">{t(title)}</h3>
+                  <p className="mt-2 leading-relaxed text-muted-foreground">{t(detail)}</p>
+                </Card>
               </li>
             ))}
           </ul>
@@ -143,49 +156,52 @@ export default function LandingPage() {
 
         <SiteSection id="how-it-works" title={text(content?.how_it_works_title, "How It Works")}
           description={text(content?.how_it_works_subtitle, "Three simple steps from idea to publish-ready social media content.")}>
-          <ol className="space-y-group">
+          <ol className="grid gap-x-12 gap-y-group md:grid-cols-3">
             {STEPS.map((step, index) => (
-              <li key={step.title} className="grid grid-cols-[4.5rem_1fr] gap-x-4 sm:grid-cols-[7rem_1fr]">
-                <span aria-hidden="true" className="font-display text-6xl font-black leading-none text-muted-foreground/50 sm:text-7xl">{`0${index + 1}`}</span>
-                <div>
-                  <h3 className="font-display text-2xl font-bold leading-tight">{t(step.title)}</h3>
-                  <p className="mt-2 leading-relaxed text-muted-foreground">{t(step.description)}</p>
-                </div>
+              <li key={step.title} className="relative">
+                <span aria-hidden="true" className="text-brand inline-block font-display text-7xl font-black leading-none">{`0${index + 1}`}</span>
+                <h3 className="section-title mt-4">{t(step.title)}</h3>
+                <p className="mt-2 leading-relaxed text-muted-foreground">{t(step.description)}</p>
+                {index < STEPS.length - 1 && <ArrowRight aria-hidden="true" className="absolute -right-9 top-6 hidden size-5 text-muted-foreground/60 md:block" />}
               </li>
             ))}
           </ol>
         </SiteSection>
 
-        <SiteSection title={text(content?.testimonials_title, "Loved by Everybody")}
+        <SiteSection band title={text(content?.testimonials_title, "Loved by Everybody")}
           description={text(content?.testimonials_subtitle, "See what our users are saying about their experience.")}>
-          <div className="space-y-group">
+          <div className="grid gap-5 md:grid-cols-3">
             {TESTIMONIALS.map(testimonial => (
-              <figure key={testimonial.name}>
-                <div className="mb-3 flex gap-1" role="img" aria-label="5/5">
-                  {[1, 2, 3, 4, 5].map(star => <Star key={star} aria-hidden="true" className="size-4 fill-warning text-warning" />)}
-                </div>
-                <blockquote className="font-display text-2xl font-semibold leading-snug">“{t(testimonial.text)}”</blockquote>
-                <figcaption className="mt-4 flex items-center gap-3 text-sm">
-                  <EntityAvatar name={testimonial.name} round />
-                  <span><span className="block font-semibold">{testimonial.name}</span><span className="text-muted-foreground">{t(testimonial.role)}</span></span>
-                </figcaption>
-              </figure>
+              <Card key={testimonial.name} className="bg-background p-6">
+                <figure className="flex h-full flex-col">
+                  <div className="mb-4 flex gap-1" role="img" aria-label="5/5">
+                    {[1, 2, 3, 4, 5].map(star => <Star key={star} aria-hidden="true" className="size-4 fill-warning text-warning" />)}
+                  </div>
+                  <blockquote className="mb-6 text-lg leading-relaxed">“{t(testimonial.text)}”</blockquote>
+                  <figcaption className="mt-auto flex items-center gap-3 text-sm">
+                    <EntityAvatar name={testimonial.name} round className="bg-brand-light text-background" />
+                    <span><span className="block font-semibold">{testimonial.name}</span><span className="text-muted-foreground">{t(testimonial.role)}</span></span>
+                  </figcaption>
+                </figure>
+              </Card>
             ))}
           </div>
         </SiteSection>
 
-        <section className="mx-auto max-w-6xl px-6 pb-32 pt-8 md:pb-40 md:pt-16">
-          <div className="grid items-center gap-x-8 gap-y-field rounded-3xl border border-card-border bg-card p-8 md:grid-cols-[2fr_1fr] md:p-14">
-            <div>
-              <h2 className="font-display text-4xl font-extrabold leading-none tracking-tight md:text-5xl">
-                {text(content?.cta_title, "Ready to Automate Your Content?")}
-              </h2>
-              <p className="mb-field mt-4 max-w-xl text-lg text-muted-foreground">
-                {text(content?.cta_subtitle, "Join thousands of marketers who create branded social media content in seconds, not hours.")}
-              </p>
-              <StartButton size="lg" testId="cta-bottom" />
+        <section className="border-t">
+          <div className="mx-auto max-w-6xl px-6 pb-32 pt-16 md:py-40">
+            <div className="grid items-center gap-x-8 gap-y-field rounded-3xl bg-foreground p-8 text-background md:grid-cols-[2fr_1fr] md:p-14">
+              <div>
+                <h2 className="font-display text-4xl font-extrabold leading-tight tracking-tight">
+                  {text(content?.cta_title, "Ready to Automate Your Content?")}
+                </h2>
+                <p className="mb-field mt-4 max-w-xl text-lg text-background/75">
+                  {text(content?.cta_subtitle, "Join thousands of marketers who create branded social media content in seconds, not hours.")}
+                </p>
+                <StartButton size="lg" testId="cta-bottom" />
+              </div>
+              <Picture src={content?.cta_image_url} alt={t("CTA Preview")} className={cn("max-w-52 md:max-w-xs", content?.cta_image_url && "-mb-20 md:-my-24")} />
             </div>
-            <Picture src={content?.cta_image_url} alt={t("CTA Preview")} className={cn("max-w-52 md:max-w-xs", content?.cta_image_url && "-mb-20 md:-my-24")} />
           </div>
         </section>
       </SiteShell>

@@ -1840,4 +1840,5 @@ export const es: Record<string, string> = {
   "Create Font Style": "Crear estilo de fuente",
   "Font styles": "Estilos de fuente",
   "Google": "Google",
+
 };
