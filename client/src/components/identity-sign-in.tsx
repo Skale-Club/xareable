@@ -172,7 +172,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
         >
           <div className="space-y-2">
             <Label htmlFor="identity-phone">{t("Phone number")}</Label>
-            <PhoneInput id="identity-phone" value={phone} onChange={setPhone} disabled={!!busy} data-testid="input-identity-phone" />
+            <PhoneInput id="identity-phone" value={phone} onChange={setPhone} disabled={!!busy} autoFocus data-testid="input-identity-phone" />
           </div>
           <Button type="submit" className="w-full" disabled={!!busy || !phoneToE164(phone)} data-testid="button-identity-send">
             {busy === "phone" && spinner}

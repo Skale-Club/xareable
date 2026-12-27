@@ -17,10 +17,11 @@ interface Props {
   value: PhoneValue;
   onChange: (value: PhoneValue) => void;
   disabled?: boolean;
+  autoFocus?: boolean;
   "data-testid"?: string;
 }
 
-export function PhoneInput({ id, value, onChange, disabled, "data-testid": testId }: Props) {
+export function PhoneInput({ id, value, onChange, disabled, autoFocus, "data-testid": testId }: Props) {
   const { t, language } = useTranslation();
   const [open, setOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -114,6 +115,7 @@ export function PhoneInput({ id, value, onChange, disabled, "data-testid": testI
         value={value.number}
         onChange={change}
         disabled={disabled}
+        autoFocus={autoFocus}
         data-testid={testId}
       />
     </div>
