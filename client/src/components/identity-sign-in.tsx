@@ -1,10 +1,11 @@
-import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft } from "lucide-react";
+import { GoogleButton, OrDivider } from "@/components/google-button";
 import { Button } from "@/components/ui/button";
+import { FormField } from "@/components/ui/form-field";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
-import { Label } from "@/components/ui/label";
 import { PhoneInput } from "@/components/ui/phone-input";
+import { Spinner } from "@/components/ui/spinner";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
   cancelPhoneCode, confirmPhoneCode, identityErrorMessage, prepareGooglePopup, sendPhoneCode, type FirebaseConfig,
@@ -12,7 +13,6 @@ import {
 import { sessionChanged } from "@/lib/identity/session";
 import { defaultCountry, phoneToE164, type PhoneValue } from "@/lib/phone";
 
-const GOOGLE_FAVICON_URL = "https://upload.wikimedia.org/wikipedia/commons/3/3c/Google_Favicon_2025.svg";
 const RESEND_SECONDS = 30;
 
 interface Props {
@@ -108,28 +108,23 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
     setError("");
   }
 
-  const spinner = <Spinner className="w-4 h-4 mr-2 animate-spin" aria-hidden />;
-  const alert = error ? (
-    <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive" data-testid="identity-error">
-      {t(error)}
-    </p>
-  ) : null;
+  const alert = error && <p role="alert" className="text-sm text-destructive" data-testid="identity-error">{t(error)}</p>;
+
   if (step === "code") {
     return (
       <form
-        className="space-y-4"
+        className="space-y-field"
         onSubmit={(event) => {
           event.preventDefault();
           if (code.length === 6) submitCode(code);
         }}
       >
-        <div>
-          <h3 className="text-lg font-semibold mb-1">{t("Enter the code")}</h3>
+        <div className="space-y-1">
+          <h3 className="section-title">{t("Enter the code")}</h3>
           <p className="text-sm text-muted-foreground">
             {t("We texted a 6-digit code to")} <span className="font-medium text-foreground">{sentTo}</span>
           </p>
         </div>
-        {alert}
         <InputOTP
           maxLength={6}
           value={code}
@@ -138,70 +133,56 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
           autoFocus
           autoComplete="one-time-code"
           aria-label={t("Code")}
-          containerClassName="justify-center"
           data-testid="input-identity-code"
         >
-          <InputOTPGroup>
-            {[0, 1, 2, 3, 4, 5].map((index) => <InputOTPSlot key={index} index={index} className="h-12 w-11 text-lg" />)}
+          <InputOTPGroup className="w-full">
+            {[0, 1, 2, 3, 4, 5].map((index) => <InputOTPSlot key={index} index={index} className="h-14 w-auto flex-1 text-xl" />)}
           </InputOTPGroup>
         </InputOTP>
-        <Button type="submit" className="w-full" disabled={!!busy || code.length !== 6}>
-          {busy && spinner}
-          {t("Continue")}
-        </Button>
-        <Button type="button" variant="ghost" className="w-full" disabled={!!busy || wait > 0} onClick={() => void run("phone", sendCode)}>
-          {wait > 0 ? `${t("Send a new code")} (${wait}s)` : t("Send a new code")}
-        </Button>
-        <Button type="button" variant="ghost" className="w-full" onClick={restart} disabled={!!busy}>
-          <ArrowLeft className="w-4 h-4 mr-2" aria-hidden />
-          {t("Back")}
-        </Button>
+        {alert}
+        <div className="space-y-2">
+          <Button type="submit" size="lg" className="w-full" disabled={!!busy || code.length !== 6}>
+            {busy && <Spinner />}{t("Continue")}
+          </Button>
+          <div className="flex justify-between gap-2 text-muted-foreground">
+            <Button type="button" variant="ghost" onClick={restart} disabled={!!busy}><ArrowLeft aria-hidden="true" />{t("Back")}</Button>
+            <Button type="button" variant="ghost" className="tabular-nums" disabled={!!busy || wait > 0} onClick={() => void run("phone", sendCode)}>
+              {t("Send a new code")}{wait > 0 && ` (${wait}s)`}
+            </Button>
+          </div>
+        </div>
       </form>
     );
   }
 
   return (
     <div className="space-y-field">
-      {alert}
       {methods.includes("phone") && (
         <form
-          className="space-y-4"
+          className="space-y-5"
           onSubmit={(event) => {
             event.preventDefault();
             void run("phone", sendCode);
           }}
         >
-          <div className="space-y-2">
-            <Label htmlFor="identity-phone">{t("Phone number")}</Label>
+          <FormField label={t("Phone number")} htmlFor="identity-phone">
             <PhoneInput id="identity-phone" value={phone} onChange={setPhone} disabled={!!busy} autoFocus data-testid="input-identity-phone" />
-          </div>
-          <Button type="submit" className="w-full" disabled={!!busy || !phoneToE164(phone)} data-testid="button-identity-send">
-            {busy === "phone" && spinner}
-            {t("Send code")}
+          </FormField>
+          <Button type="submit" size="lg" className="w-full" disabled={!!busy || !phoneToE164(phone)} data-testid="button-identity-send">
+            {busy === "phone" && <Spinner />}{t("Send code")}
           </Button>
         </form>
       )}
-      {methods.length === 2 && (
-        <div className="relative my-2">
-          <div className="absolute inset-0 flex items-center"><span className="w-full border-t" /></div>
-          <div className="relative flex justify-center text-xs uppercase">
-            <span className="bg-background px-2 text-muted-foreground">{t("or")}</span>
-          </div>
-        </div>
-      )}
+      {methods.length === 2 && <OrDivider />}
       {withGoogle && (
-        <Button
-          type="button"
-          variant="outline"
-          className="w-full"
+        <GoogleButton
+          pending={busy === "google"}
           disabled={!!busy || !openGoogle}
           onClick={() => void run("google", async () => exchange(await openGoogle!()))}
           data-testid="button-identity-google"
-        >
-          {busy === "google" ? spinner : <img src={GOOGLE_FAVICON_URL} alt="" className="w-4 h-4 mr-2 object-contain" />}
-          {t("Continue with Google")}
-        </Button>
+        />
       )}
+      {alert}
     </div>
   );
 }

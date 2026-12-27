@@ -1,183 +1,94 @@
-import { Spinner } from "@/components/ui/spinner";
-import { useState, useCallback, useEffect } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useAuth } from "@/lib/auth";
-import { supabase } from "@/lib/supabase";
-import { uploadViaPresign } from "@/lib/upload";
+import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { BrandColorsEditor } from "@/components/brand-colors-editor";
+import { TextChoice } from "@/components/post-form-parts";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
+import { LanguageToggle } from "@/components/ui/LanguageToggle";
+import { MediaDropzone } from "@/components/ui/media-dropzone";
+import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
+import { XMark } from "@/components/x-mark";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import {
-  ArrowRight,
-  ArrowLeft,
-  Building2,
-  Palette,
-  Smile,
-  Upload,
-  Check,
-  Briefcase,
-  Zap,
-  Minimize2,
-  ImageIcon,
-  Target,
-} from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
-import { DEFAULT_STYLE_CATALOG, type StyleCatalog, type LandingContent } from "@shared/schema";
+import { useAuth } from "@/lib/auth";
 import { trackLeadEvent } from "@/lib/marketing";
-import { LanguageToggle } from "@/components/ui/LanguageToggle";
-import { useAppSettings } from "@/lib/app-settings";
+import { supabase } from "@/lib/supabase";
+import { IMAGE_ACCEPT, uploadViaPresign } from "@/lib/upload";
+import { DEFAULT_STYLE_CATALOG, type StyleCatalog } from "@shared/schema";
 
 const STEPS = [
-  { label: "Company", icon: Building2 },
-  { label: "Niche", icon: Target },
-  { label: "Colors", icon: Palette },
-  { label: "Style", icon: Smile },
-  { label: "Logo", icon: ImageIcon },
+  { title: "Your company", description: "What's your company called, and what does it do?" },
+  { title: "Brand Colors", description: "Pick 2-4 colors that represent your brand." },
+  { title: "Brand Style", description: "What is your business style?" },
+  { title: "Upload Logo", description: "Optional: Add your company logo." },
 ];
-
-const STYLE_ICONS: Record<string, React.ElementType> = {
-  professional: Briefcase,
-  playful: Smile,
-  minimalist: Minimize2,
-  bold: Zap,
-};
+const LAST_STEP = STEPS.length - 1;
 
 export default function OnboardingPage() {
   const { user, refreshBrand, refreshProfile } = useAuth();
   const { toast } = useToast();
   const { t } = useTranslation();
-  const { settings } = useAppSettings();
-
   const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
-
   const [companyName, setCompanyName] = useState("");
   const [companyType, setCompanyType] = useState("");
-  const [colors, setColors] = useState<string[]>(["#000000", "#6B7280"]);
+  const [colors, setColors] = useState(["#000000", "#6B7280"]);
   const [brandStyle, setBrandStyle] = useState("");
-  const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
-  const [isLogoDragActive, setIsLogoDragActive] = useState(false);
-
-  const { data: styleCatalog } = useQuery<StyleCatalog>({
-    queryKey: ["/api/style-catalog"],
-  });
+  const [logo, setLogo] = useState<File | null>(null);
+  const logoPreview = useMemo(() => logo && URL.createObjectURL(logo), [logo]);
+  const { data: styleCatalog } = useQuery<StyleCatalog>({ queryKey: ["/api/style-catalog"] });
   const styles = styleCatalog?.styles || DEFAULT_STYLE_CATALOG.styles;
+  const ready = [Boolean(companyName.trim() && companyType.trim()), true, Boolean(brandStyle), true][step];
 
-  const { data: landingContent } = useQuery<LandingContent>({
-    queryKey: ["/api/landing/content"],
-    queryFn: () => fetch("/api/landing/content").then(res => res.json()),
-  });
+  useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
 
-  const iconUrl = landingContent?.icon_url || settings?.favicon_url || "/pwa/icon-192.png";
-
-  const handleLogoFile = useCallback((file: File | null | undefined) => {
-    if (file) {
-      setLogoFile(file);
-      const reader = new FileReader();
-      reader.onload = () => setLogoPreview(reader.result as string);
-      reader.readAsDataURL(file);
-    }
-  }, []);
-
-  const handleLogoSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    handleLogoFile(e.target.files?.[0]);
-    e.target.value = "";
-  }, [handleLogoFile]);
-
-  const handleLogoDrop = useCallback((e: React.DragEvent<HTMLLabelElement>) => {
-    e.preventDefault();
-    setIsLogoDragActive(false);
-    handleLogoFile(e.dataTransfer.files?.[0]);
-  }, [handleLogoFile]);
-
-  const handleLogoDragOver = useCallback((e: React.DragEvent<HTMLLabelElement>) => {
-    e.preventDefault();
-    if (!isLogoDragActive) {
-      setIsLogoDragActive(true);
-    }
-  }, [isLogoDragActive]);
-
-  const handleLogoDragLeave = useCallback(() => {
-    setIsLogoDragActive(false);
-  }, []);
-
-  function canAdvance() {
-    switch (step) {
-      case 0:
-        return !!companyName.trim();
-      case 1:
-        return !!companyType.trim();
-      case 2:
-        return true;
-      case 3:
-        return !!brandStyle;
-      case 4:
-        return true;
-      default:
-        return false;
-    }
-  }
-
-  async function handleFinish() {
+  async function finish() {
     setSaving(true);
-    const sb = supabase();
-
-    // Upload logo if provided
-    let logoUrl: string | null = null;
-    if (logoFile && user) {
-      try {
-        logoUrl = await uploadViaPresign({ kind: "brand-logo", file: logoFile });
-      } catch (uploadError) {
-        toast({
-          title: t("Logo upload failed"),
-          description: uploadError instanceof Error ? uploadError.message : String(uploadError),
-          variant: "destructive",
-        });
-        setSaving(false);
+    try {
+      const name = companyName.trim();
+      const type = companyType.trim();
+      let logoUrl: string | null = null;
+      if (logo) {
+        try {
+          logoUrl = await uploadViaPresign({ kind: "brand-logo", file: logo });
+        } catch (error) {
+          toast({ title: t("Logo upload failed"), description: error instanceof Error ? error.message : String(error), variant: "destructive" });
+          return;
+        }
+      }
+      const { error } = await supabase().from("brands").insert({
+        user_id: user!.id,
+        company_name: name,
+        company_type: type,
+        color_1: colors[0],
+        color_2: colors[1],
+        color_3: colors[2] || null,
+        color_4: colors[3] || null,
+        mood: brandStyle,
+        logo_url: logoUrl,
+      });
+      if (error) {
+        toast({ title: t("Failed to save brand"), description: error.message, variant: "destructive" });
         return;
       }
-    }
-
-    // Save brand
-    const { error } = await sb.from("brands").insert({
-      user_id: user!.id,
-      company_name: companyName.trim(),
-      company_type: companyType.trim(),
-      color_1: colors[0],
-      color_2: colors[1],
-      color_3: colors[2] || null,
-      color_4: colors[3] || null,
-      mood: brandStyle,
-      logo_url: logoUrl,
-    });
-
-    setSaving(false);
-
-    if (error) {
-      toast({
-        title: t("Failed to save brand"),
-        description: error.message,
-        variant: "destructive",
-      });
-    } else {
       await refreshProfile();
       await refreshBrand();
       toast({ title: t("Brand profile created!") });
       void trackLeadEvent({
-        content_name: companyName.trim() || "Brand Setup",
+        content_name: name,
         content_category: "Onboarding",
         full_name: typeof user?.user_metadata?.full_name === "string" ? user.user_metadata.full_name : undefined,
-        company_name: companyName.trim(),
-        company_type: companyType.trim(),
+        company_name: name,
+        company_type: type,
         answers: {
-          company_name: companyName.trim(),
-          company_type: companyType.trim(),
-          industry: companyType.trim(),
-          niche: companyType.trim(),
+          company_name: name,
+          company_type: type,
+          industry: type,
+          niche: type,
           mood: brandStyle,
           brand_style: brandStyle,
           color_1: colors[0] || "",
@@ -187,387 +98,76 @@ export default function OnboardingPage() {
           logo_url: logoUrl || "",
         },
       });
+    } finally {
+      setSaving(false);
     }
   }
 
-  const slideVariants = {
-    enter: (direction: number) => ({ x: direction > 0 ? 100 : -100, opacity: 0 }),
-    center: { x: 0, opacity: 1 },
-    exit: (direction: number) => ({ x: direction > 0 ? -100 : 100, opacity: 0 }),
-  };
-
-  const [direction, setDirection] = useState(0);
-
-  function goNext() {
-    setDirection(1);
-    setStep((s) => Math.min(s + 1, 4));
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!ready || saving) return;
+    if (step < LAST_STEP) setStep(step + 1);
+    else void finish();
   }
-  function goBack() {
-    setDirection(-1);
-    setStep((s) => Math.max(s - 1, 0));
-  }
-
-  const lastStep = STEPS.length - 1;
-
-  // Handle Enter key press
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && !saving) {
-        if (step < lastStep && canAdvance()) {
-          goNext();
-        } else if (step === lastStep && canAdvance()) {
-          handleFinish();
-        }
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [step, lastStep, saving, companyName, companyType, brandStyle, logoFile]);
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4 relative" data-testid="onboarding-page">
-      <div className="absolute right-4 top-4 text-white">
+    <div className="flex min-h-screen flex-col bg-background" data-testid="onboarding-page">
+      <div className="flex items-center justify-between p-4 sm:px-8 sm:py-6">
+        <XMark className="size-8" />
         <LanguageToggle />
       </div>
-      <div className="w-full max-w-xl">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8 text-center text-white"
-        >
-          <div className="w-12 h-12 flex items-center justify-center mx-auto mb-4">
-            <img src={iconUrl} alt="Logo" className="w-12 h-12 object-contain" />
-          </div>
-          <h1 className="font-display text-4xl font-black leading-none tracking-tight sm:text-5xl">{t("Set Up Your Brand")}</h1>
-          <p className="mt-3 text-base text-muted-foreground">
-            {t("Tell us about your brand so we can create content that matches your identity.")}
-          </p>
-        </motion.div>
-
-        <div className="flex items-center justify-center gap-2 mb-8">
-          {STEPS.map((s, i) => (
-            <div key={s.label} className="flex items-center gap-2">
-              <div
-                className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-semibold transition-all ${i <= step
-                  ? "bg-white text-primary"
-                  : "bg-white/20 text-white"
-                  }`}
-                data-testid={`step-indicator-${i}`}
-              >
-                {i < step ? <Check className="w-4 h-4" /> : i + 1}
-              </div>
-              {i < STEPS.length - 1 && (
-                <div
-                  className={`w-6 h-0.5 rounded-full transition-all ${i < step ? "bg-white" : "bg-white/30"
-                    }`}
-                />
-              )}
-            </div>
-          ))}
-        </div>
-
+      <div className="mx-auto w-full max-w-xl flex-1 space-y-field px-4 pb-10 pt-4 sm:pt-[8vh]">
+        <header className="space-y-2">
+          <h1 className="page-title">{t("Set Up Your Brand")}</h1>
+          <p className="text-muted-foreground">{t("Tell us about your brand so we can create content that matches your identity.")}</p>
+        </header>
         <Card>
-          <CardContent className="p-6 min-h-[320px] flex flex-col">
-            <AnimatePresence mode="wait" custom={direction}>
-              <motion.div
-                key={step}
-                custom={direction}
-                variants={slideVariants}
-                initial="enter"
-                animate="center"
-                exit="exit"
-                transition={{ duration: 0.25, ease: "easeInOut" }}
-                className="flex-1"
-              >
-                {step === 0 && (
-                  <div className="space-y-5">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
-                        <Building2 className="w-5 h-5 text-primary" />
-                      </div>
-                      <div>
-                        <h2 className="section-title">{t("Company Name")}</h2>
-                        <p className="text-sm text-muted-foreground">
-                          {t("What's your company called?")}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="company-name">{t("Company Name")}</Label>
-                      <Input
-                        id="company-name"
-                        placeholder={t("e.g., Acme Inc.")}
-                        value={companyName}
-                        onChange={(e) => setCompanyName(e.target.value)}
-                        data-testid="input-company-name"
-                      />
-                    </div>
-                  </div>
-                )}
+          <form onSubmit={submit} className="space-y-field p-5 sm:p-7">
+            <div className="space-y-5">
+              <div className="flex items-baseline justify-between gap-3">
+                <h2 className="section-title">{t(STEPS[step].title)}</h2>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground" data-testid="onboarding-step">{t("Step")} {step + 1} {t("of")} {STEPS.length}</span>
+              </div>
+              <Progress value={((step + 1) / STEPS.length) * 100} className="h-1" aria-label={t("Step")} />
+              <p className="text-sm text-muted-foreground">{t(STEPS[step].description)}</p>
+            </div>
 
-                {step === 1 && (
-                  <div className="space-y-5">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
-                        <Target className="w-5 h-5 text-primary" />
-                      </div>
-                      <div>
-                        <h2 className="section-title">{t("Industry / Niche")}</h2>
-                        <p className="text-sm text-muted-foreground">
-                          {t("What does your business do?")}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="company-type">{t("Industry / Niche")}</Label>
-                      <Input
-                        id="company-type"
-                        placeholder={t("e.g., E-commerce, SaaS, Restaurant")}
-                        value={companyType}
-                        onChange={(e) => setCompanyType(e.target.value)}
-                        data-testid="input-company-type"
-                      />
-                    </div>
-                  </div>
-                )}
+            {step === 0 && <>
+              <FormField label={t("Company Name")} htmlFor="company-name">
+                <Input id="company-name" placeholder={t("e.g., Acme Inc.")} value={companyName} onChange={event => setCompanyName(event.target.value)} data-testid="input-company-name" />
+              </FormField>
+              <FormField label={t("Industry / Niche")} htmlFor="company-type">
+                <Input id="company-type" placeholder={t("e.g., E-commerce, SaaS, Restaurant")} value={companyType} onChange={event => setCompanyType(event.target.value)} data-testid="input-company-type" />
+              </FormField>
+            </>}
+            {step === 1 && <BrandColorsEditor colors={colors} onChange={setColors} />}
+            {step === 2 && (
+              <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label={t("Brand Style")}>
+                {styles.map(({ id, label, description }) => (
+                  <TextChoice key={id} selected={brandStyle === id} label={t(label)} description={t(description)} onClick={() => setBrandStyle(id)} data-testid={`style-${id}`} />
+                ))}
+              </div>
+            )}
+            {step === 3 && (
+              <MediaDropzone label={t("Upload logo")} hint={t("PNG, JPG, WEBP or GIF up to 5MB")} accept={IMAGE_ACCEPT} className="h-48" previewUrl={logoPreview}
+                pending={saving && !!logo} onFiles={([file]) => setLogo(file)} onRemove={() => setLogo(null)} testId="upload-logo-zone" inputTestId="input-logo-file" />
+            )}
 
-                {step === 2 && (
-                  <div className="space-y-5">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
-                        <Palette className="w-5 h-5 text-primary" />
-                      </div>
-                      <div>
-                        <h2 className="section-title">{t("Brand Colors")}</h2>
-                        <p className="text-sm text-muted-foreground">
-                          {t("Pick 2-4 colors that represent your brand.")}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap gap-4 justify-center">
-                      {colors.map((color, index) => (
-                        <div key={index} className="space-y-2 text-center">
-                          <Label className="text-xs font-medium text-muted-foreground">
-                            {index === 0 ? t("Primary") : index === 1 ? t("Secondary") : `${t("Color")} ${index + 1}`}
-                          </Label>
-                          <div className="relative mx-auto h-24 w-24">
-                            <div
-                              className="h-full w-full shrink-0 rounded-md border-2 border-border cursor-pointer transition-transform"
-                              style={{ backgroundColor: color }}
-                              data-testid={`color-swatch-${index}`}
-                            />
-                            {colors.length > 2 && (
-                              <button
-                                type="button"
-                                className="absolute right-1 top-1 z-20 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background/95 shadow-sm"
-                                onClick={() => {
-                                  setColors(colors.filter((_, i) => i !== index));
-                                }}
-                                data-testid={`remove-color-${index}`}
-                              >
-                                <span className="text-sm leading-none">x</span>
-                              </button>
-                            )}
-                            <input
-                              type="color"
-                              value={color}
-                              onChange={(e) => {
-                                const newColors = [...colors];
-                                newColors[index] = e.target.value;
-                                setColors(newColors);
-                              }}
-                              className="absolute inset-0 z-10 h-full w-full opacity-0 cursor-pointer"
-                              data-testid={`input-color-${index}`}
-                            />
-                          </div>
-                          <div>
-                            <Input
-                              value={color}
-                              onChange={(e) => {
-                                const newColors = [...colors];
-                                newColors[index] = e.target.value;
-                                setColors(newColors);
-                              }}
-                              className="text-center text-xs font-mono w-24"
-                              maxLength={7}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                      {colors.length < 4 && (
-                        <div className="space-y-2 text-center">
-                          <Label className="text-xs font-medium text-muted-foreground">{t("Add")}</Label>
-                          <button
-                            type="button"
-                            onClick={() => setColors([...colors, "#9CA3AF"])}
-                            className="h-24 w-24 rounded-md mx-auto border-2 border-dashed border-border flex items-center justify-center hover:bg-muted/50 transition-colors"
-                            data-testid="add-color-button"
-                          >
-                            <span className="text-2xl text-muted-foreground">+</span>
-                          </button>
-                          <div className="w-24" />
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 mt-4 p-3 rounded-md bg-muted/50">
-                      <div className="flex gap-1">
-                        {colors.map((color, index) => (
-                          <div key={index} className="w-6 h-6 rounded-sm" style={{ backgroundColor: color }} />
-                        ))}
-                      </div>
-                      <span className="text-xs text-muted-foreground">{t("Color preview")}</span>
-                    </div>
-                  </div>
-                )}
-
-                {step === 3 && (
-                  <div className="space-y-5">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
-                        <Smile className="w-5 h-5 text-primary" />
-                      </div>
-                      <div>
-                        <h2 className="section-title">{t("Brand Style")}</h2>
-                        <p className="text-sm text-muted-foreground">
-                          {t("What is your business style?")}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                      {styles.map(({ id, label, description }) => (
-                        <div
-                          key={id}
-                          className={`flex flex-col gap-1.5 p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 ${brandStyle === id
-                              ? "border-primary bg-primary/5 shadow-sm"
-                              : "border-border/50 bg-card hover:border-primary/30 hover:bg-muted/30"
-                            }`}
-                          onClick={() => setBrandStyle(id)}
-                          data-testid={`style-${id}`}
-                        >
-                          <span className="font-semibold text-sm">{t(label)}</span>
-                          <span className="text-xs text-muted-foreground leading-relaxed">{t(description)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {step === 4 && (
-                  <div className="space-y-5">
-                    <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
-                        <Upload className="w-5 h-5 text-primary" />
-                      </div>
-                      <div>
-                        <h2 className="section-title">{t("Upload Logo")}</h2>
-                        <p className="text-sm text-muted-foreground">
-                          {t("Optional: Add your company logo.")}
-                        </p>
-                      </div>
-                    </div>
-
-                    {logoPreview ? (
-                      <div className="text-center space-y-3">
-                        <div className="w-32 h-32 mx-auto rounded-xl border-2 border-border bg-muted/50 flex items-center justify-center overflow-hidden">
-                          <img
-                            src={logoPreview}
-                            alt={t("Logo preview")}
-                            className="max-w-full max-h-full object-contain"
-                            data-testid="img-logo-preview"
-                          />
-                        </div>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setLogoFile(null);
-                            setLogoPreview(null);
-                          }}
-                          data-testid="button-remove-logo"
-                        >
-                          {t("Remove")}
-                        </Button>
-                      </div>
-                    ) : (
-                      <label
-                        className={`flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-md cursor-pointer hover-elevate transition-colors ${isLogoDragActive ? "border-primary bg-primary/10" : "border-border"}`}
-                        data-testid="upload-logo-zone"
-                        onDrop={handleLogoDrop}
-                        onDragOver={handleLogoDragOver}
-                        onDragLeave={handleLogoDragLeave}
-                      >
-                        <Upload className="w-8 h-8 text-muted-foreground mb-2" />
-                        <span className="text-sm font-medium">{t("Click to upload")}</span>
-                        <span className="text-xs text-muted-foreground mt-1">
-                          {t("PNG, JPG, SVG up to 5MB")}
-                        </span>
-                        <input
-                          type="file"
-                          accept="image/*"
-                          onChange={handleLogoSelect}
-                          className="hidden"
-                          data-testid="input-logo-file"
-                        />
-                      </label>
-                    )}
-                  </div>
-                )}
-
-              </motion.div>
-            </AnimatePresence>
-
-            <div className="flex items-center justify-between mt-6 pt-4 border-t">
+            <div className="flex items-center justify-between gap-3">
               {step > 0 ? (
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={goBack}
-                    data-testid="button-back"
-                  >
-                    <ArrowLeft className="w-4 h-4 mr-2" />
-                    {t("Back")}
-                  </Button>
-                  {step === lastStep && !logoFile && !logoPreview && (
-                    <Button
-                      variant="ghost"
-                      onClick={handleFinish}
-                      disabled={saving}
-                      data-testid="button-skip-logo"
-                    >
-                      {t("Skip")}
-                    </Button>
-                  )}
-                </div>
-              ) : (
-                <div />
-              )}
-
-              {step < lastStep ? (
-                <Button
-                  onClick={goNext}
-                  disabled={!canAdvance()}
-                  data-testid="button-next"
-                >
-                  {t("Next")}
-                  <ArrowRight className="w-4 h-4 ml-2" />
+                <Button type="button" variant="ghost" disabled={saving} onClick={() => setStep(step - 1)} data-testid="button-back">
+                  <ArrowLeft aria-hidden="true" />{t("Back")}
                 </Button>
+              ) : <span />}
+              {step < LAST_STEP ? (
+                <Button type="submit" disabled={!ready} data-testid="button-next">{t("Next")}<ArrowRight aria-hidden="true" /></Button>
               ) : (
-                <Button
-                  onClick={handleFinish}
-                  disabled={saving || !canAdvance()}
-                  data-testid="button-finish"
-                >
-                  {saving ? (
-                    <Spinner />
-                  ) : (
-                    <Check className="w-4 h-4 mr-2" />
-                  )}
-                  {t("Complete Setup")}
+                <Button type="submit" disabled={saving} data-testid="button-finish">
+                  {saving ? <Spinner /> : <Check aria-hidden="true" />}{t(logo ? "Complete Setup" : "Finish without a logo")}
                 </Button>
               )}
             </div>
-          </CardContent>
+          </form>
         </Card>
       </div>
     </div>

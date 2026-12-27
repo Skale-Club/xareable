@@ -16,7 +16,7 @@ import { ZernioKeyLink, SocialAccountList, ConnectAccountButtons } from "@/compo
 import { TextChoice } from "@/components/post-form-parts";
 import { identityConfig, supabase } from "@/lib/supabase";
 import { SignInMethodsCard } from "@/components/sign-in-methods-card";
-import { uploadViaPresign } from "@/lib/upload";
+import { IMAGE_ACCEPT, uploadViaPresign } from "@/lib/upload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getSettingsNavGroups, resolveSettingsSection, SettingsPageLayout } from "@/components/settings-page-layout";
@@ -591,7 +591,7 @@ export default function SettingsPage() {
       {activeSection === "logo" && brand && (
         <SettingsPanel>
           <SettingsSection id="brand-logo" title={t("Logo")} description={t("Your logo used in AI-generated posts")}>
-            <MediaDropzone className="max-w-md" label={t("Upload logo")} hint={t("PNG, JPG, SVG up to 5MB")} accept="image/*"
+            <MediaDropzone className="max-w-md" label={t("Upload logo")} hint={t("PNG, JPG, WEBP or GIF up to 5MB")} accept={IMAGE_ACCEPT}
               previewUrl={logoPreview || brand.logo_url} pending={savingLogo} onFiles={([file]) => handleLogoFile(file)}
               onRemove={logoPreview ? () => { setLogoFile(null); setLogoPreview(null); } : undefined}
               testId="brand-logo-upload" inputTestId="input-logo-file-settings" />
@@ -615,7 +615,7 @@ export default function SettingsPage() {
                 </div>
               ))}
               {photos.length < 10 && (
-                <MediaDropzone className="aspect-square h-auto" label={t("Add photo")} hint={t("Up to 5MB")} icon={ImagePlus} accept="image/*"
+                <MediaDropzone className="aspect-square h-auto" label={t("Add photo")} hint={t("Up to 5MB")} icon={ImagePlus} accept={IMAGE_ACCEPT}
                   pending={uploadingPhoto} onFiles={([file]) => handleUploadPhoto(file)} testId="label-upload-reference-photo" />
               )}
             </div>

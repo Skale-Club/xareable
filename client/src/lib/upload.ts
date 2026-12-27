@@ -24,6 +24,9 @@ export type UploadKind =
 /** Mirrors the server allow-list. SVG is intentionally absent. */
 const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
 
+/** For the `accept` of an image picker. */
+export const IMAGE_ACCEPT = ALLOWED_TYPES.join(",");
+
 const ALLOWED_VIDEO_TYPES = ["video/mp4", "video/quicktime"];
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { useTranslation } from "@/hooks/useTranslation";
-import { uploadViaPresign } from "@/lib/upload";
+import { IMAGE_ACCEPT, uploadViaPresign } from "@/lib/upload";
 import { useWorkspace, workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { workspaceLogoSchema } from "@shared/workspace-settings";
 
@@ -32,7 +32,7 @@ export function WorkspaceLogoSettings({ workspace, canEdit }: { workspace: Works
       <SettingsSection id="workspace-logo-heading" title={t("Logo")} description={t("Your logo used in AI-generated posts")}>
         {canEdit ? (
           <MediaDropzone className="max-w-md" label={t("Upload logo")} hint={t("PNG, JPG, WEBP or GIF up to 5MB")} testId="workspace-logo"
-            accept="image/png,image/jpeg,image/webp,image/gif" previewUrl={logoUrl} pending={save.isPending}
+            accept={IMAGE_ACCEPT} previewUrl={logoUrl} pending={save.isPending}
             onFiles={([file]) => { setFeedback(""); save.mutate(file); }} onRemove={() => { setFeedback(""); save.mutate(null); }} />
         ) : logoUrl ? (
           <img src={logoUrl} alt={workspace.name} referrerPolicy="no-referrer" className="h-28 max-w-full rounded-xl border bg-muted/40 object-contain p-2" />

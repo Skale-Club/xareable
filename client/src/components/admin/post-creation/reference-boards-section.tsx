@@ -10,7 +10,7 @@ import { LoadingState } from "@/components/ui/spinner";
 import { useToast } from "@/hooks/use-toast";
 import { useAdminMutation } from "@/hooks/admin/use-admin-mutation";
 import { useTranslation } from "@/hooks/useTranslation";
-import { uploadViaPresign } from "@/lib/upload";
+import { IMAGE_ACCEPT, uploadViaPresign } from "@/lib/upload";
 import {
   MAX_STYLE_REFERENCE_PHOTOS, type StyleCatalog, type StyleReferencePhotosResponse, type StyleReferenceScope,
 } from "@shared/schema";
@@ -67,7 +67,7 @@ export function ReferenceBoardsSection({ catalog }: { catalog: StyleCatalog }) {
           ))}
           {photos.length < MAX_STYLE_REFERENCE_PHOTOS && (
             <li>
-              <MediaDropzone className="aspect-square h-auto" icon={Plus} label={t("Add image")} accept="image/*" pending={uploading === key}
+              <MediaDropzone className="aspect-square h-auto" icon={Plus} label={t("Add image")} accept={IMAGE_ACCEPT} pending={uploading === key}
                 onFiles={([file]) => void upload(scope, id, file)} testId={`add-style-reference-photo-${key}`} />
             </li>
           )}
