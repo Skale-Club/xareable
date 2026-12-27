@@ -350,7 +350,7 @@ export function AuthDialog() {
         <div className="p-6">
           <div className="text-center mb-6">
             <div className="flex items-center justify-center gap-2 mb-3">
-              <img src={iconUrl} alt="" className="w-8 h-8 rounded-lg object-contain" data-testid="auth-dialog-favicon" />
+              <img src={iconUrl} alt="" className="w-8 h-8 rounded-[9px] object-contain" data-testid="auth-dialog-favicon" />
               <Logo
                 logoUrl={logoUrl || "/logo.svg"}
                 altLogoUrl={logoUrl ? content?.alt_logo_url : "/logo-color.svg"}

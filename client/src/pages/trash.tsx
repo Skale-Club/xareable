@@ -98,7 +98,7 @@ export default function TrashPage() {
   if (error) {
     return (
       <div className="flex-1 overflow-auto p-6">
-        <h1 className="text-xl font-semibold tracking-tight mb-4">{t("Trash")}</h1>
+        <h1 className="page-title mb-4">{t("Trash")}</h1>
         <p className="text-destructive">{t("Failed to load trash.")}</p>
       </div>
     );
@@ -107,7 +107,7 @@ export default function TrashPage() {
   return (
     <div className="flex-1 overflow-auto p-6" data-testid="trash-page">
       <header className="mb-6">
-        <h1 className="text-xl font-semibold tracking-tight">{t("Trash")}</h1>
+        <h1 className="page-title">{t("Trash")}</h1>
         <p className="text-sm text-muted-foreground mt-1">
           {t("Posts here will be permanently deleted after 30 days. Restore them to keep them.")}
         </p>

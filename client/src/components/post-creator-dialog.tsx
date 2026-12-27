@@ -167,7 +167,7 @@ function detectTextRenderMode(text: string): TextRenderMode {
 
 export function PostCreatorDialog() {
   const { brand, profile } = useAuth();
-  const { isOpen, closeCreator, markCreated, contentLanguage, setContentLanguage } = usePostCreator();
+  const { isOpen, starter, closeCreator, markCreated, contentLanguage, setContentLanguage } = usePostCreator();
   const { openViewer } = usePostViewer();
   const { toast } = useToast();
   const { t } = useTranslation();
@@ -275,8 +275,7 @@ export function PostCreatorDialog() {
       // F5 (D-19, D-20): on open, attempt to load a fresh draft. The banner
       // (Task 2) renders based on pendingDraft. We do NOT auto-apply state —
       // user must click Continue. If no draft (or expired), banner is hidden.
-      const draft = loadDraft();
-      setPendingDraft(draft);
+      setPendingDraft(starter ? null : loadDraft());
       return;
     }
     // Close path — existing reset behavior.
@@ -315,6 +314,14 @@ export function PostCreatorDialog() {
     setIsEnhancementDragActive(false);
     setPendingDraft(null);
   }, [defaultPostMood, isOpen]);
+
+  // Opened from the home field: skip the type step and carry the text over.
+  useEffect(() => {
+    if (!isOpen || !starter) return;
+    setContentType(starter.contentType);
+    setReferenceText(starter.text);
+    setStep(1);
+  }, [isOpen, starter]);
 
   useEffect(() => {
     if (!allPostMoods.some((item) => item.id === postMood) || !isSelectedInFeaturedPostMoods) {

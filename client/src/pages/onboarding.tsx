@@ -226,21 +226,21 @@ export default function OnboardingPage() {
   }, [step, lastStep, saving, companyName, companyType, brandStyle, logoFile]);
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-4 relative" data-testid="onboarding-page">
-      <div className="absolute top-4 right-4">
+    <div className="brand-surface max-md:brand-surface-tall min-h-screen flex items-center justify-center p-4 relative" data-testid="onboarding-page">
+      <div className="absolute right-4 top-4 text-white">
         <LanguageToggle />
       </div>
       <div className="w-full max-w-xl">
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center mb-8"
+          className="mb-8 text-center text-white"
         >
           <div className="w-12 h-12 flex items-center justify-center mx-auto mb-4">
             <img src={iconUrl} alt="Logo" className="w-12 h-12 object-contain" />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight">{t("Set Up Your Brand")}</h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <h1 className="font-display text-4xl font-black leading-none tracking-tight sm:text-5xl">{t("Set Up Your Brand")}</h1>
+          <p className="mt-3 text-base text-white/95">
             {t("Tell us about your brand so we can create content that matches your identity.")}
           </p>
         </motion.div>
@@ -250,8 +250,8 @@ export default function OnboardingPage() {
             <div key={s.label} className="flex items-center gap-2">
               <div
                 className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-semibold transition-all ${i <= step
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-muted text-muted-foreground"
+                  ? "bg-white text-violet-800"
+                  : "bg-white/20 text-white"
                   }`}
                 data-testid={`step-indicator-${i}`}
               >
@@ -259,7 +259,7 @@ export default function OnboardingPage() {
               </div>
               {i < STEPS.length - 1 && (
                 <div
-                  className={`w-6 h-0.5 rounded-full transition-all ${i < step ? "bg-primary" : "bg-muted"
+                  className={`w-6 h-0.5 rounded-full transition-all ${i < step ? "bg-white" : "bg-white/30"
                     }`}
                 />
               )}
@@ -287,7 +287,7 @@ export default function OnboardingPage() {
                         <Building2 className="w-5 h-5 text-violet-400" />
                       </div>
                       <div>
-                        <h2 className="font-semibold text-lg">{t("Company Name")}</h2>
+                        <h2 className="section-title">{t("Company Name")}</h2>
                         <p className="text-sm text-muted-foreground">
                           {t("What's your company called?")}
                         </p>
@@ -313,7 +313,7 @@ export default function OnboardingPage() {
                         <Target className="w-5 h-5 text-violet-400" />
                       </div>
                       <div>
-                        <h2 className="font-semibold text-lg">{t("Industry / Niche")}</h2>
+                        <h2 className="section-title">{t("Industry / Niche")}</h2>
                         <p className="text-sm text-muted-foreground">
                           {t("What does your business do?")}
                         </p>
@@ -339,7 +339,7 @@ export default function OnboardingPage() {
                         <Palette className="w-5 h-5 text-violet-400" />
                       </div>
                       <div>
-                        <h2 className="font-semibold text-lg">{t("Brand Colors")}</h2>
+                        <h2 className="section-title">{t("Brand Colors")}</h2>
                         <p className="text-sm text-muted-foreground">
                           {t("Pick 2-4 colors that represent your brand.")}
                         </p>
@@ -428,7 +428,7 @@ export default function OnboardingPage() {
                         <Smile className="w-5 h-5 text-violet-400" />
                       </div>
                       <div>
-                        <h2 className="font-semibold text-lg">{t("Brand Style")}</h2>
+                        <h2 className="section-title">{t("Brand Style")}</h2>
                         <p className="text-sm text-muted-foreground">
                           {t("What is your business style?")}
                         </p>
@@ -460,7 +460,7 @@ export default function OnboardingPage() {
                         <Upload className="w-5 h-5 text-violet-400" />
                       </div>
                       <div>
-                        <h2 className="font-semibold text-lg">{t("Upload Logo")}</h2>
+                        <h2 className="section-title">{t("Upload Logo")}</h2>
                         <p className="text-sm text-muted-foreground">
                           {t("Optional: Add your company logo.")}
                         </p>

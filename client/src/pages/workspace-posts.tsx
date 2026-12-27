@@ -236,7 +236,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm text-muted-foreground">{workspace.name}</p>
-            <h1 className="text-xl font-semibold tracking-tight">{t(trash ? "Trash" : "Posts")}</h1>
+            <h1 className="page-title">{t(trash ? "Trash" : "Posts")}</h1>
           </div>
           {canWrite && !trash && (
             <div className="flex flex-wrap gap-2">

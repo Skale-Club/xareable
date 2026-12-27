@@ -1,10 +1,10 @@
-import { useEffect, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect } from "react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
+import { XMark } from "@/components/x-mark";
 import { Card, CardContent } from "@/components/ui/card";
 import { LanguageToggle } from "@/components/ui/LanguageToggle";
 import {
-  Sparkles,
   Zap,
   Image as ImageIcon,
   Palette,
@@ -15,7 +15,7 @@ import {
   Wand2,
   Star,
 } from "lucide-react";
-import { motion, useReducedMotion, useMotionValue, useMotionTemplate, useTransform } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import type { LandingContent } from "@shared/schema";
 import { useAppName, useAppSettings } from "@/lib/app-settings";
@@ -172,22 +172,6 @@ export default function LandingPage() {
   };
 
   // Gradiente do texto hero
-  const mouseX = useMotionValue(0.5);
-  const mouseY = useMotionValue(0.5);
-  const bgX = useTransform(mouseX, [0, 1], [0, 100]);
-  const bgY = useTransform(mouseY, [0, 1], [0, 100]);
-  const backgroundPosition = useMotionTemplate`${bgX}% ${bgY}%`;
-  const bgAngle = useTransform(mouseX, [0, 1], [0, 90]);
-  const backgroundImage = useMotionTemplate`linear-gradient(${bgAngle}deg, #a78bfa 0%, #f9a8d4 50%, #fdba74 100%)`;
-
-  const handleHeroMouseMove = (event: ReactMouseEvent<HTMLElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const normalizedX = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(rect.width, 1)));
-    const normalizedY = Math.min(1, Math.max(0, (event.clientY - rect.top) / Math.max(rect.height, 1)));
-    mouseX.set(normalizedX);
-    mouseY.set(normalizedY);
-  };
-
   useEffect(() => {
     captureAffiliateRefFromCurrentUrl();
   }, []);
@@ -200,18 +184,6 @@ export default function LandingPage() {
     return <PageLoader />;
   }
 
-  const renderHeroHighlight = (text: string) => (
-    <motion.span
-      className="inline-block bg-clip-text text-transparent py-2 -my-2"
-      style={{
-        backgroundImage,
-        backgroundSize: "300% 300%",
-        backgroundPosition,
-      }}
-    >
-      {text}
-    </motion.span>
-  );
   const structuredData = [
     {
       "@context": "https://schema.org",
@@ -247,19 +219,19 @@ export default function LandingPage() {
         favicon={content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png"}
         jsonLd={structuredData}
       />
-      <nav className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur-md">
+      <nav className="sticky top-0 z-50 bg-[#4a2fe0] text-white [background-image:linear-gradient(90deg,#4a2fe0,#8a22c8_55%,#c9247f)]">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-4 px-6 h-16">
           <Link href="/">
             <Logo
-              logoUrl={content?.logo_url || settings?.logo_url}
+              logoUrl={content?.logo_url || settings?.logo_url || "/logo.svg"}
               altLogoUrl={content?.alt_logo_url}
+              imageClassName="h-7 w-auto"
             />
           </Link>
           <div className="flex items-center gap-3">
             <LanguageToggle />
             <Button
-              variant="brand"
-              size="sm"
+              variant="onBrand"
               onClick={handleOpenSignup}
               className="font-semibold"
               data-testid="nav-signup"
@@ -276,13 +248,12 @@ export default function LandingPage() {
           "relative isolate",
           isAlternativeBackground && "text-slate-100 [&_.text-muted-foreground]:text-slate-300",
         )}
-        onMouseMove={handleHeroMouseMove}
       >
         {(content?.background_variant ?? "solid") === "solid" ? (
-          <div className="absolute inset-0 z-0 overflow-hidden">
-            <div className="absolute top-[-80px] left-[10%] w-[500px] h-[500px] rounded-full blur-3xl" style={{ background: "radial-gradient(circle, rgba(196,181,253,0.18) 0%, transparent 70%)" }} />
-            <div className="absolute top-[120px] right-[5%] w-[400px] h-[400px] rounded-full blur-3xl" style={{ background: "radial-gradient(circle, rgba(251,207,232,0.15) 0%, transparent 70%)" }} />
-            <div className="absolute bottom-0 left-1/2 w-[600px] h-[300px] rounded-full blur-3xl" style={{ background: "radial-gradient(circle, rgba(254,215,170,0.12) 0%, transparent 70%)" }} />
+          <div className="brand-surface absolute inset-0 z-0 overflow-hidden max-md:brand-surface-tall">
+            <div className="absolute -bottom-40 -right-24 w-[26rem] -rotate-12 text-white/10 md:text-white/20 md:-right-10 md:top-[-6rem] md:w-[46rem]">
+              <XMark plain className="x-mark-bloom w-full" />
+            </div>
           </div>
         ) : (
           <div className="absolute inset-0 z-0 overflow-hidden">
@@ -290,60 +261,21 @@ export default function LandingPage() {
           </div>
         )}
 
-        <div className="relative z-10 max-w-6xl mx-auto px-6 pt-10 pb-12 md:pt-14 md:pb-16">
+        <div className="relative z-10 max-w-6xl mx-auto px-6 pt-14 pb-16 text-white md:pt-24 md:pb-28 [&_.text-muted-foreground]:text-white/90">
           <div className="grid grid-cols-1 lg:grid-cols-[7fr_3fr] md:grid-cols-[2fr_1fr] gap-8 lg:gap-12 items-center">
             <div className="text-center md:text-left">
-              <motion.div
-                initial="hidden"
-                animate="visible"
-                variants={fadeUp}
-                custom={0}
-                className="inline-flex items-center rounded-full p-[1px] mb-6 bg-gradient-to-r from-violet-400 via-pink-400 to-orange-400"
-              >
-                <div className="inline-flex items-center gap-2 rounded-full px-4 py-1.5 bg-[#0a0a12]/80">
-                  <Sparkles className="w-3.5 h-3.5 text-violet-300" />
-                  <span className="text-xs font-bold bg-gradient-to-r from-violet-100 via-pink-100 to-orange-100 bg-clip-text text-transparent">
-                    {translateEditable(content?.hero_badge_text, "AI-Powered Social Media Content")}
-                  </span>
-                </div>
-              </motion.div>
+              <p className="mb-5 text-base font-semibold">
+                {translateEditable(content?.hero_badge_text, "AI-Powered Social Media Content")}
+              </p>
 
               <motion.h1
                 initial="hidden"
                 animate="visible"
                 variants={fadeUp}
                 custom={1}
-                className="text-5xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-[1.15] mb-6 max-w-3xl mx-auto md:mx-0"
+                className="font-display text-[3.25rem] sm:text-7xl lg:text-8xl font-black tracking-tight leading-[0.95] mb-7 max-w-3xl mx-auto md:mx-0"
               >
-                {(() => {
-                  const fullText = translateEditable(content?.hero_headline, "Create and Post Stunning Social Posts in Seconds");
-
-                  if (fullText.includes("**")) {
-                    const parts = fullText.split("**");
-                    return (
-                      <>
-                        {parts[0]}
-                        {renderHeroHighlight(parts[1])}
-                        {parts[2]}
-                      </>
-                    );
-                  }
-
-                  const words = fullText.trim().split(" ");
-                  if (words.length <= 2) {
-                    return (
-                      renderHeroHighlight(fullText)
-                    );
-                  }
-                  const lastTwo = words.slice(-2).join(" ");
-                  const rest = words.slice(0, -2).join(" ");
-                  return (
-                    <>
-                      {rest}{" "}
-                      {renderHeroHighlight(lastTwo)}
-                    </>
-                  );
-                })()}
+                {translateEditable(content?.hero_headline, "Create and Post Stunning Social Posts in Seconds").replace(/\*\*/g, "")}
               </motion.h1>
 
               <motion.p
@@ -369,7 +301,7 @@ export default function LandingPage() {
                   transition={{ type: "spring", stiffness: 400, damping: 10 }}
                 >
                   <Button
-                    variant="brand"
+                    variant="onBrand"
                     size="lg"
                     onClick={handleOpenSignup}
                     className="text-base px-8 font-semibold shadow-lg"
@@ -382,7 +314,7 @@ export default function LandingPage() {
                   </Button>
                 </motion.div>
                 <a href="#how-it-works">
-                  <Button variant="outline" size="lg" className="text-base px-8 hover-elevate" data-testid="hero-learn-more">
+                  <Button variant="outline" size="lg" className="[border-color:rgba(255,255,255,.7)] text-white hover:bg-white/15" data-testid="hero-learn-more">
                     {translateEditable(content?.hero_secondary_cta_text, "See How It Works")}
                   </Button>
                 </a>
@@ -422,7 +354,7 @@ export default function LandingPage() {
                   "Ready in under 30 seconds",
                 ].map((text) => (
                   <div key={text} className="flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-pink-300" />
+                    <CheckCircle2 className="w-4 h-4" />
                     <span>{t(text)}</span>
                   </div>
                 ))}
@@ -458,7 +390,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="relative border-t bg-slate-50 dark:bg-white/[0.03]">
+      <section className="relative border-t bg-slate-50 dark:bg-transparent">
         <div className="max-w-6xl mx-auto px-6 py-20 md:py-28">
           <motion.div
             initial="hidden"
@@ -468,36 +400,8 @@ export default function LandingPage() {
             custom={0}
             className="text-center mb-14"
           >
-            <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">
-              {(() => {
-                const fullText = translateEditable(content?.features_title, "Everything You Need to Automate Content");
-
-                if (fullText.includes("**")) {
-                  const parts = fullText.split("**");
-                  return (
-                    <>
-                      {parts[0]}
-                      {renderHeroHighlight(parts[1])}
-                      {parts[2]}
-                    </>
-                  );
-                }
-
-                const words = fullText.trim().split(" ");
-                if (words.length <= 2) {
-                  return (
-                    renderHeroHighlight(fullText)
-                  );
-                }
-                const lastTwo = words.slice(-2).join(" ");
-                const rest = words.slice(0, -2).join(" ");
-                return (
-                  <>
-                    {rest}{" "}
-                    {renderHeroHighlight(lastTwo)}
-                  </>
-                );
-              })()}
+            <h2 className="font-display text-4xl md:text-5xl font-extrabold tracking-tight mb-4">
+              {translateEditable(content?.features_title, "Everything You Need to Automate Content").replace(/\*\*/g, "")}
             </h2>
             <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
               {translateEditable(content?.features_subtitle, "From brand setup to publish-ready graphics, every feature is designed to save you time and keep your content on-brand.")}
@@ -517,12 +421,11 @@ export default function LandingPage() {
                 <Card className="h-full hover-elevate border-border/50">
                   <CardContent className="p-6">
                     <div
-                      className="w-10 h-10 rounded-lg flex items-center justify-center mb-4"
-                      style={{ background: "linear-gradient(45deg, rgba(196,181,253,0.25), rgba(251,207,232,0.25), rgba(254,215,170,0.25))" }}
+                      className="mb-5 flex h-12 w-12 items-center justify-center rounded-md bg-primary text-white"
                     >
-                      <feature.icon className="w-5 h-5 text-pink-300" />
+                      <feature.icon className="h-6 w-6" />
                     </div>
-                    <h3 className="font-semibold text-base mb-2">{t(feature.title)}</h3>
+                    <h3 className="font-display font-bold text-xl mb-2">{t(feature.title)}</h3>
                     <p className="text-sm text-muted-foreground leading-relaxed">
                       {t(feature.description)}
                     </p>
@@ -548,7 +451,7 @@ export default function LandingPage() {
             custom={0}
             className="text-center mb-14"
           >
-            <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">
+            <h2 className="font-display text-4xl md:text-5xl font-extrabold tracking-tight mb-4">
               {translateEditable(content?.how_it_works_title, "How It Works")}
             </h2>
             <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
@@ -568,12 +471,11 @@ export default function LandingPage() {
                 className="relative"
               >
                 <div
-                  className="text-6xl font-extrabold mb-3 tracking-tight bg-clip-text text-transparent"
-                  style={{ backgroundImage: "linear-gradient(45deg, #c4b5fd, #fbcfe8, #fed7aa)" }}
+                  className="mb-3 font-display text-7xl font-black tracking-tight text-violet-400"
                 >
                   {step.number}
                 </div>
-                <h3 className="font-semibold text-lg mb-2">{t(step.title)}</h3>
+                <h3 className="font-display font-bold text-2xl mb-2">{t(step.title)}</h3>
                 <p className="text-sm text-muted-foreground leading-relaxed">
                   {t(step.description)}
                 </p>
@@ -588,7 +490,7 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section className="border-t bg-slate-50 dark:bg-white/[0.03]">
+      <section className="border-t bg-slate-50 dark:bg-transparent">
         <div className="max-w-6xl mx-auto px-6 py-20 md:py-28">
           <motion.div
             initial="hidden"
@@ -598,7 +500,7 @@ export default function LandingPage() {
             custom={0}
             className="text-center mb-14"
           >
-            <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">
+            <h2 className="font-display text-4xl md:text-5xl font-extrabold tracking-tight mb-4">
               {translateEditable(content?.testimonials_title, "Loved by Everybody")}
             </h2>
             <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
@@ -655,16 +557,14 @@ export default function LandingPage() {
             viewport={{ once: true, margin: "-100px" }}
             variants={fadeUp}
             custom={0}
-            className="relative max-w-3xl mx-auto rounded-2xl px-8 md:px-12 pt-12 pb-6 md:py-2 transition-all duration-500 bg-gray-50 border border-border/50"
+            className="relative mx-auto max-w-4xl brand-surface rounded-[2rem] px-8 pb-10 pt-12 text-white md:px-12 md:py-12"
           >
-            <div className="absolute inset-0 pointer-events-none -z-10 bg-gradient-to-br from-gray-50 to-gray-100/50" />
-
             <div className="relative z-10 grid grid-cols-1 md:grid-cols-[7fr_3fr] gap-4 items-center">
               <div className="text-center md:text-left">
-                <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-2 text-slate-900">
+                <h2 className="font-display text-4xl md:text-5xl font-extrabold tracking-tight mb-3">
                   {translateEditable(content?.cta_title, "Ready to Automate Your Content?")}
                 </h2>
-                <p className="text-lg text-slate-700 mb-4">
+                <p className="mb-6 text-lg text-white/95">
                   {translateEditable(content?.cta_subtitle, "Join thousands of marketers who create branded social media content in seconds, not hours.")}
                 </p>
 
@@ -675,7 +575,7 @@ export default function LandingPage() {
                   className="inline-block"
                 >
                   <Button
-                    variant="brand"
+                    variant="onBrand"
                     size="lg"
                     onClick={handleOpenSignup}
                     className="text-base px-8 font-semibold shadow-md"
@@ -720,7 +620,7 @@ export default function LandingPage() {
             <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
               <div onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
                 <Logo
-                  logoUrl={content?.logo_url || settings?.logo_url}
+                  logoUrl={content?.logo_url || settings?.logo_url || "/logo.svg"}
                   altLogoUrl={content?.alt_logo_url}
                   imageClassName="h-7 w-auto"
                   fallbackIconClassName="w-7 h-7 rounded-md"

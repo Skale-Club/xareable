@@ -7,7 +7,8 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Button } from "@/components/ui/button";
-import { useSidebar } from "@/components/ui/sidebar";
+import { PostComposer } from "@/components/post-composer";
+import { cn } from "@/lib/utils";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   AlertDialog,
@@ -20,7 +21,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { ImageIcon, Trash2, Plus, ChevronLeft, ChevronRight, VideoIcon, RotateCcw, LayoutPanelTop, Sparkles } from "lucide-react";
+import { ImageIcon, Trash2, ChevronLeft, ChevronRight, VideoIcon, RotateCcw, LayoutPanelTop, Sparkles } from "lucide-react";
 import { PageLoader } from "@/components/page-loader";
 import { ExpirationBadge } from "@/components/expiration-timer";
 import type { PostGalleryItem } from "@shared/schema";
@@ -37,9 +38,8 @@ type GalleryPost = PostGalleryItem & {
 
 export default function PostsPage() {
   const { user } = useAuth();
-  const { openCreator, createdVersion } = usePostCreator();
+  const { createdVersion } = usePostCreator();
   const { openViewer, viewingPost } = usePostViewer();
-  const { isMobile, state } = useSidebar();
   const { toast } = useToast();
   const { language, t } = useTranslation();
   const [posts, setPosts] = useState<GalleryPost[]>([]);
@@ -560,41 +560,32 @@ export default function PostsPage() {
 
   return (
     <div className="flex-1 overflow-auto" data-testid="posts-page">
-      <div className="w-full mx-auto p-6">
-        <div className="mb-5 flex min-h-9 items-center justify-between gap-3">
-          <h1 className="text-xl font-semibold tracking-tight" data-testid="text-posts-title">
-            {t("Posts")}
-          </h1>
-          {/* The sidebar has this same button; here it covers the screens where the sidebar is hidden. */}
-          {(isMobile || state === "collapsed") && (
-            <Button variant="brand" onClick={() => openCreator()} data-testid="button-create-post">
-              <Plus aria-hidden="true" />
-              {t("New Post")}
-            </Button>
-          )}
-        </div>
+      <PostComposer />
+      <div className="mx-auto w-full px-4 pb-10 sm:px-8">
+        <h1 className="section-title mb-5 sm:text-2xl" data-testid="text-posts-title">
+          {t("Your posts")}
+        </h1>
 
         {loading && <PageLoader fullscreen={false} />}
 
         {!loading && totalCount === 0 && (
-          <div className="flex flex-col items-center gap-4 py-24 text-center" data-testid="posts-empty">
-            <p className="font-medium">{t("Create your first post")}</p>
+          <div className="flex flex-col items-center gap-2 rounded-[1.5rem] border-2 border-dashed py-16 text-center" data-testid="posts-empty">
+            <p className="section-title">{t("Create your first post")}</p>
             <p className="max-w-sm text-sm text-muted-foreground">
               {t("Tell Xareable what you want to announce and it makes the image and the caption in your brand's style.")}
             </p>
-            <Button variant="brand" onClick={() => openCreator()} data-testid="card-create-post">
-              <Plus aria-hidden="true" />
-              {t("New Post")}
-            </Button>
           </div>
         )}
 
-        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4 2xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 2xl:grid-cols-6">
           {!loading &&
-            posts.map((post) => (
+            posts.map((post, index) => {
+              // The newest post leads the page at double size.
+              const featured = index === 0 && currentPage === 1 && posts.length > 2;
+              return (
                 <article
                   key={post.id}
-                  className="group cursor-pointer"
+                  className={cn("group flex cursor-pointer flex-col", featured && "col-span-2 row-span-2")}
                   onClick={() => openViewer({
                     id: post.id,
                     user_id: user?.id || "",
@@ -616,13 +607,13 @@ export default function PostsPage() {
                   })}
                   data-testid={`card-post-${post.id}`}
                 >
-                    <div className="relative mb-2.5">
+                    <div className={cn("relative mb-2.5", featured && "sm:flex-1")}>
                       {post.content_type === "carousel" && (
                         <>
                           <div className="absolute inset-x-3 -top-1.5 h-4 rounded-t-xl bg-muted-foreground/25" aria-hidden="true" />
                         </>
                       )}
-                      <div className={`relative z-10 aspect-square overflow-hidden rounded-xl bg-muted ring-offset-2 ring-offset-background ${viewingPost?.id === post.id ? "ring-2 ring-primary" : ""}`}>
+                      <div className={cn("relative z-10 aspect-square overflow-hidden rounded-[1.25rem] bg-muted ring-offset-4 ring-offset-background", featured && "sm:aspect-auto sm:h-full", viewingPost?.id === post.id && "ring-4 ring-primary")}>
                         {coverUrl(post) && (
                           <img src={coverUrl(post)} alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-50 blur-xl" />
                         )}
@@ -631,7 +622,7 @@ export default function PostsPage() {
                             <img
                               src={coverUrl(post)}
                               alt={t("Post")}
-                              className="relative w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none"
+                              className={`absolute inset-0 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none ${featured ? "sm:object-cover" : ""}`}
                               loading="lazy"
                             />
                           ) : (
@@ -643,7 +634,7 @@ export default function PostsPage() {
                           <img
                             src={post.image_url}
                             alt={t("Post")}
-                            className="relative w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none"
+                            className={`absolute inset-0 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none ${featured ? "sm:object-cover" : ""}`}
                             loading="lazy"
                           />
                         ) : (
@@ -696,7 +687,7 @@ export default function PostsPage() {
                       </div>
                     </div>
                     {post.caption && (
-                      <p className="mb-1 line-clamp-2 text-sm leading-snug">
+                      <p className={cn("mb-1 line-clamp-2 text-sm leading-snug", featured && "text-base font-medium")}>
                         {post.caption}
                       </p>
                     )}
@@ -751,7 +742,8 @@ export default function PostsPage() {
                       </div>
                     </div>
                 </article>
-            ))}
+              );
+            })}
         </div>
 
         {totalPages > 1 && (

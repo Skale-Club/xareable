@@ -74,7 +74,7 @@ export function PhoneInput({ id, value, onChange, disabled, autoFocus, "data-tes
           <Button
             type="button"
             variant="outline"
-            className="h-9 min-h-0 shrink-0 gap-1.5 px-2.5 font-normal"
+            className="h-10 min-h-0 shrink-0 rounded-md gap-1.5 px-2.5 font-normal"
             disabled={disabled}
             aria-label={`${t("Country")}: ${value.country} ${callingCode(value.country)}`}
             data-testid="button-phone-country"

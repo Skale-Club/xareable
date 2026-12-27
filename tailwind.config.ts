@@ -6,10 +6,10 @@ export default {
   theme: {
     extend: {
       borderRadius: {
-        xl: ".875rem", /* 14px */
-        lg: ".625rem", /* 10px */
-        md: ".5rem", /* 8px */
-        sm: ".3125rem", /* 5px */
+        xl: "1.25rem", /* 20px */
+        lg: "1rem", /* 16px */
+        md: ".75rem", /* 12px */
+        sm: ".5rem", /* 8px */
       },
       colors: {
         // Flat / base colors (regular buttons)
@@ -85,6 +85,7 @@ export default {
       },
       fontFamily: {
         sans: ["var(--font-sans)"],
+        display: ["var(--font-display)"],
         serif: ["var(--font-serif)"],
         mono: ["var(--font-mono)"],
       },

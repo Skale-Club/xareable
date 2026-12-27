@@ -1173,7 +1173,7 @@ export default function AutopilotPage() {
     <div className="flex-1 overflow-auto p-6" data-testid="autopilot-page">
       <header className="mb-8 flex items-start justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">
+          <h1 className="page-title">
             {t("Autopilot")}
           </h1>
           <p className="text-sm text-muted-foreground mt-1">
@@ -1187,7 +1187,7 @@ export default function AutopilotPage() {
       </header>
 
       <section className="mb-10">
-        <h2 className="text-lg font-semibold mb-3">{t("Tracks")}</h2>
+        <h2 className="section-title mb-3">{t("Tracks")}</h2>
         {tracksQuery.isLoading ? (
           <TracksSkeleton />
         ) : tracksQuery.isError ? (
@@ -1214,7 +1214,7 @@ export default function AutopilotPage() {
       </section>
 
       <section className="mb-10">
-        <h2 className="text-lg font-semibold mb-1">{t("Approval Queue")}</h2>
+        <h2 className="section-title mb-1">{t("Approval Queue")}</h2>
         <p className="text-sm text-muted-foreground mb-3">{t("Review generated posts before they publish.")}</p>
         {queueQuery.isLoading ? (
           <ListSkeleton />
@@ -1240,7 +1240,7 @@ export default function AutopilotPage() {
       </section>
 
       <section>
-        <h2 className="text-lg font-semibold mb-1">{t("History")}</h2>
+        <h2 className="section-title mb-1">{t("History")}</h2>
         <p className="text-sm text-muted-foreground mb-3">{t("Recent activity across all your tracks.")}</p>
         {historyQuery.isLoading ? (
           <ListSkeleton />

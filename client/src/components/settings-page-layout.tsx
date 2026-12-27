@@ -69,11 +69,10 @@ function SettingsNavigation({ groups, activeSection, onNavigate }: {
                     onClick={onNavigate}
                     data-testid={"settings-nav-" + item.section}
                     className={cn(
-                      "relative flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors",
+                      "relative flex min-h-10 items-center gap-2.5 rounded-full px-3.5 text-sm transition-colors",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       active ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}>
-                    {active && <span aria-hidden="true" className="absolute inset-y-2.5 left-0 w-0.5 rounded-r bg-current" />}
                     <item.icon aria-hidden="true" className="size-4 shrink-0" />
                     <span className="min-w-0 break-words">{t(item.title)}</span>
                   </Link>
@@ -124,9 +123,8 @@ export function SettingsPageLayout({ title, description, eyebrow, headerAction, 
 
   return (
     <div className="flex min-h-0 flex-1" data-testid={testId}>
-      <aside className="hidden w-48 shrink-0 flex-col overflow-y-auto border-r bg-card/60 lg:flex"
+      <aside className="hidden w-48 shrink-0 flex-col overflow-y-auto border-r pt-5 lg:flex"
         data-testid="settings-navigation-desktop">
-        <p className="border-b px-5 py-4 text-sm font-semibold">{t("Settings")}</p>
         <SettingsNavigation groups={groups} activeSection={activeSection} />
       </aside>
       <div ref={contentRef} className="min-w-0 flex-1 overflow-auto">
@@ -134,7 +132,7 @@ export function SettingsPageLayout({ title, description, eyebrow, headerAction, 
           <header className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               {eyebrow && <p className="text-sm text-muted-foreground">{eyebrow}</p>}
-              <h1 className="break-words text-xl font-semibold tracking-tight" data-testid={titleTestId}>{title}</h1>
+              <h1 className="break-words page-title" data-testid={titleTestId}>{title}</h1>
               {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
             </div>
             {headerAction}

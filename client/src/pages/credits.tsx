@@ -278,7 +278,7 @@ export default function CreditsPage() {
     <div className="flex-1 overflow-auto">
       <div className="max-w-5xl mx-auto p-6 space-y-6">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">{t("Billing")}</h1>
+          <h1 className="page-title">{t("Billing")}</h1>
         </div>
 
         {(billingError || overviewError || resourceError || ledgerError) && (

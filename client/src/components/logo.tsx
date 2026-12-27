@@ -20,7 +20,7 @@ export function Logo({
     altLogoUrl,
     imageClassName = "h-8 w-auto",
     containerClassName = "flex items-center gap-2.5 cursor-pointer group relative",
-    fallbackIconClassName = "w-8 h-8 rounded-lg",
+    fallbackIconClassName = "w-8 h-8 rounded-[9px]",
     fallbackSparklesClassName = "w-4 h-4",
     fallbackTextClassName = "font-bold text-base tracking-tight hidden sm:inline",
     showFallbackText = true,

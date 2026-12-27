@@ -4,7 +4,7 @@ import { useAuth } from "@/lib/auth";
 import { useAdminMode } from "@/lib/admin-mode";
 import { usePostCreator } from "@/lib/post-creator";
 import { useTranslation } from "@/hooks/useTranslation";
-import { useAppName } from "@/lib/app-settings";
+import { useAppLogo, useAppName } from "@/lib/app-settings";
 import { useWorkspace } from "@/lib/workspace";
 import { useWorkspaceGeneration } from "@/components/workspace-generation";
 import {
@@ -21,6 +21,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
+import { XMark } from "@/components/x-mark";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -69,8 +70,8 @@ function NewPostButton({ company = false, draftOnly = false, onNavigate }: {
   const { t } = useTranslation();
   return (
     <Button
-      variant="brand"
-      className="mb-3 w-full"
+      variant="onBrand"
+      className="mb-4 min-h-12 w-full text-base shadow-lg shadow-violet-950/25"
       aria-expanded={isOpen}
       onClick={() => {
         onNavigate();
@@ -89,6 +90,7 @@ export function AppSidebar() {
   const [location, setLocation] = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
   const appName = useAppName();
+  const appLogoUrl = useAppLogo();
   const { user, session, profile, brand: personalBrand, signOut } = useAuth();
   const { activeWorkspace, workspaces, schemaReady, isPlatformAdmin, selectWorkspace } = useWorkspace();
   const company = activeWorkspace?.kind === "company" ? activeWorkspace : null;
@@ -140,39 +142,39 @@ export function AppSidebar() {
           onError={() => setFailedLogoUrl(logoUrl)}
           alt={workspaceName ?? appName}
           referrerPolicy="no-referrer"
-          className="max-w-16 max-h-10 h-10 rounded-lg object-contain flex-shrink-0"
+          className="h-8 w-8 flex-shrink-0 rounded-md object-cover"
           data-testid="sidebar-brand-logo"
         />
       ) : (
-        <span className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: "linear-gradient(45deg, #c4b5fd, #fbcfe8, #fed7aa)" }}>
-          <Sparkles className="w-4 h-4 text-violet-800" aria-hidden="true" />
+        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md bg-white">
+          <XMark className="h-5 w-5" />
         </span>
       )}
       <span className="min-w-0">
-        <span className="block font-bold text-sm tracking-tight truncate">
-          {isAdminMode ? t("Admin Panel") : appName}
+        <span className="block truncate text-sm font-semibold">
+          {isAdminMode ? t("Admin Panel") : workspaceName || appName}
         </span>
-        {!isAdminMode && workspaceName && (
-          <span className="block text-xs text-muted-foreground truncate">{workspaceName}</span>
-        )}
       </span>
     </span>
   );
 
   return (
     <Sidebar>
-      <SidebarHeader className={showSwitcher ? "p-2" : "p-4"}>
+      <SidebarHeader className="gap-4 px-3 pb-2 pt-4">
+        <Link href="/dashboard" onClick={closeMobileMenu} className="w-fit rounded-md px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" data-testid="link-app-home">
+          <img src={appLogoUrl || "/logo.svg"} alt={appName} className="h-7 w-auto max-w-44 object-contain object-left" />
+        </Link>
         {showSwitcher ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                className="w-full cursor-pointer justify-start px-2 py-2 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring data-[state=open]:bg-sidebar-accent"
+                className="w-full cursor-pointer justify-start rounded-lg bg-white/15 px-2.5 py-2 text-left hover:bg-white/20 focus-visible:ring-white focus-visible:ring-offset-0 data-[state=open]:bg-white/25"
                 aria-label={workspaceName ? `${t("Switch company")}: ${workspaceName}` : t("Switch company")}
                 data-testid="button-workspace-switcher"
               >
                 {sidebarIdentity}
-                <ChevronsUpDown className="mr-2 h-4 w-4" aria-hidden="true" />
+                <ChevronsUpDown className="h-4 w-4 opacity-80" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-64" data-testid="menu-workspace-switcher">
@@ -248,7 +250,7 @@ export function AppSidebar() {
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Link href="/dashboard" onClick={closeMobileMenu} className="min-w-0" data-testid="link-home">
+          <Link href="/dashboard" onClick={closeMobileMenu} className="flex min-w-0 rounded-lg bg-white/15 px-2.5 py-2" data-testid="link-home">
             {sidebarIdentity}
           </Link>
         )}
@@ -323,16 +325,16 @@ export function AppSidebar() {
           </Button>
         )}
         <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-sidebar-accent text-xs font-medium uppercase text-sidebar-accent-foreground" aria-hidden="true">
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-xs font-bold uppercase text-violet-800" aria-hidden="true">
             {account?.replace(/^\+/, "").charAt(0)}
           </span>
-          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{account}</p>
+          <p className="min-w-0 flex-1 truncate text-xs text-white/90">{account}</p>
           <Button
             variant="ghost"
             size="icon"
             onClick={signOut}
             aria-label={t("Sign out")}
-            className="h-8 w-8 shrink-0 text-muted-foreground"
+            className="h-8 w-8 shrink-0"
             data-testid="button-signout"
           >
             <LogOut className="w-4 h-4" />

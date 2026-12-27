@@ -152,6 +152,7 @@ function AppContent() {
   const { t } = useTranslation();
   const [location, setLocation] = useLocation();
   const appName = settings?.app_name || "";
+  const appLogoUrl = settings?.logo_url;
   const privateDescription =
     settings?.app_description ||
     settings?.meta_description ||
@@ -290,11 +291,14 @@ function AppContent() {
         <PostCreatorProvider>
           <PostViewerProvider>
             <SidebarProvider style={style as React.CSSProperties}>
-              <div className="flex h-screen w-full">
+              <div className="brand-surface flex h-dvh w-full">
                 <AppSidebar />
-                <div className="flex flex-col flex-1 min-w-0">
-                  <header className="flex items-center justify-between gap-2 px-3 h-12 flex-shrink-0">
-                    <SidebarTrigger data-testid="button-sidebar-toggle" />
+                <div className="flex min-w-0 flex-1 flex-col md:pb-2 md:pr-2 md:peer-data-[state=collapsed]:pl-2">
+                  <header className="flex h-14 flex-shrink-0 items-center justify-between gap-2 px-4 text-white md:h-12 md:px-2">
+                    <div className="flex items-center gap-3">
+                      <SidebarTrigger className="text-white hover:bg-white/15" data-testid="button-sidebar-toggle" />
+                      <img src={appLogoUrl || "/logo.svg"} alt={appName} className="h-6 w-auto max-w-36 object-contain object-left md:hidden" />
+                    </div>
                     <div className="flex items-center gap-2">
                       <LanguageToggle />
                       <Button
@@ -312,7 +316,7 @@ function AppContent() {
                       </Button>
                     </div>
                   </header>
-                  <main className="flex-1 overflow-hidden flex flex-col">
+                  <main className="flex flex-1 flex-col overflow-hidden rounded-t-[1.75rem] bg-background md:rounded-[1.75rem]">
                     <Suspense fallback={<ContentSuspenseFallback />}>
                       {isCompanyDirectory ? <WorkspacesPage administration /> : <AdminPage initialTab={adminTab} />}
                     </Suspense>
@@ -347,11 +351,14 @@ function AppContent() {
         noindex
       />
       <SidebarProvider style={style as React.CSSProperties}>
-        <div className="flex h-screen w-full">
+        <div className="brand-surface flex h-dvh w-full">
           <AppSidebar />
-          <div className="flex flex-col flex-1 min-w-0">
-            <header className="flex items-center justify-between gap-2 px-3 h-12 flex-shrink-0">
-              <SidebarTrigger data-testid="button-sidebar-toggle" />
+          <div className="flex min-w-0 flex-1 flex-col md:pb-2 md:pr-2 md:peer-data-[state=collapsed]:pl-2">
+            <header className="flex h-14 flex-shrink-0 items-center justify-between gap-2 px-4 text-white md:h-12 md:px-2">
+              <div className="flex items-center gap-3">
+                <SidebarTrigger className="text-white hover:bg-white/15" data-testid="button-sidebar-toggle" />
+                <img src={appLogoUrl || "/logo.svg"} alt={appName} className="h-6 w-auto max-w-36 object-contain object-left md:hidden" />
+              </div>
               <div className="flex items-center gap-2">
                 <LanguageToggle />
                 {profile.is_admin && (
@@ -371,7 +378,7 @@ function AppContent() {
                 )}
               </div>
             </header>
-            <main className="flex-1 overflow-hidden flex flex-col">
+            <main className="flex flex-1 flex-col overflow-hidden rounded-t-[1.75rem] bg-background md:rounded-[1.75rem]">
               <Suspense fallback={<ContentSuspenseFallback />}>
                 {company && location === "/settings" ? (
                   <WorkspaceSettingsPage key={company.id} workspace={company} />
@@ -499,7 +506,7 @@ function LoginRoute() {
         path="/login"
         noindex
       />
-      <div className="min-h-screen bg-background" />
+      <div className="brand-surface min-h-screen" />
     </>
   );
 }

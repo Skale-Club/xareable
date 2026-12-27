@@ -106,10 +106,12 @@ shared/
 
 - Use TailwindCSS utility classes
 - Follow shadcn/ui patterns for components
-- One accent: `primary` (violet) for buttons, switches and selected states; `violet-400` for accent icons and borders on dark
-- The brand gradient is `<Button variant="brand">`, only for the action that starts a post (or the sign-up call on the landing page)
+- The app looks like its icon: the brand gradient (`brand-surface`) frames every screen, white sits on top of it, and the content is a dark plum panel
+- On the gradient use white text and `<Button variant="onBrand">`; inside the panel use `primary` (violet). `<Button variant="brand">` is only for the action that starts a post
+- `XMark` is the X from the wordmark; use it big and once per screen, not as a pattern
 - Destructive buttons in lists are ghost icons; solid red is for the final confirmation only
-- Colors, radii and the font (Inter) come from the tokens in `client/src/index.css` and `tailwind.config.ts`
+- Titles use `page-title` or `section-title` (Gabarito, `font-display`); everything else is Inter
+- Colors, radii and fonts come from the tokens in `client/src/index.css` and `tailwind.config.ts`
 - Every visible text goes through `t()` with an entry in both `translations/pt.ts` and `translations/es.ts`
 - Every flag comes from `CountryFlag` (`nucleo-flags`, https://nucleoapp.com/svg-flag-icons); phone fields use `PhoneInput`. No emoji flags
 

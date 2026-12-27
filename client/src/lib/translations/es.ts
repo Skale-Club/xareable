@@ -1348,4 +1348,8 @@ export const es: Record<string, string> = {
   "Complete Setup": "Finalizar",
   "manual adjustment": "ajuste manual",
   "refund": "reembolso",
+  "What are we posting today?": "¿Qué publicamos hoy?",
+  "Example: Friday deal, buy one coffee and get another": "Ejemplo: promo del viernes, compra un café y llévate otro",
+  "Your posts": "Tus publicaciones",
+  "Create Post": "Crear publicación",
 };
