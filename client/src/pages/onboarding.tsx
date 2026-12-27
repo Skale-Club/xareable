@@ -226,7 +226,7 @@ export default function OnboardingPage() {
   }, [step, lastStep, saving, companyName, companyType, brandStyle, logoFile]);
 
   return (
-    <div className="brand-surface max-md:brand-surface-tall min-h-screen flex items-center justify-center p-4 relative" data-testid="onboarding-page">
+    <div className="min-h-screen bg-background flex items-center justify-center p-4 relative" data-testid="onboarding-page">
       <div className="absolute right-4 top-4 text-white">
         <LanguageToggle />
       </div>
@@ -240,7 +240,7 @@ export default function OnboardingPage() {
             <img src={iconUrl} alt="Logo" className="w-12 h-12 object-contain" />
           </div>
           <h1 className="font-display text-4xl font-black leading-none tracking-tight sm:text-5xl">{t("Set Up Your Brand")}</h1>
-          <p className="mt-3 text-base text-white/95">
+          <p className="mt-3 text-base text-muted-foreground">
             {t("Tell us about your brand so we can create content that matches your identity.")}
           </p>
         </motion.div>

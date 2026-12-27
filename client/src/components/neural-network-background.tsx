@@ -499,7 +499,7 @@ export function NeuralNetworkBackground({ className }: NeuralNetworkBackgroundPr
       ref={containerRef}
       className={cn("pointer-events-none", className)}
       style={{
-        backgroundColor: "#0D0D0D",
+        backgroundColor: "hsl(var(--background))",
         backgroundImage:
           "radial-gradient(ellipse 58% 24% at 50% 40%, rgba(186, 198, 212, 0.012), transparent 82%)",
       }}

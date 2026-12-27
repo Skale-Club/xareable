@@ -106,7 +106,7 @@ shared/
 
 - Use TailwindCSS utility classes
 - Follow shadcn/ui patterns for components
-- The app looks like its icon: the brand gradient (`brand-surface`) frames every screen, white sits on top of it, and the content is a dark plum panel
+- The app looks like its icon: the brand gradient (`brand-surface`) frames the signed-in app (menu and edges), white sits on top of it, and the content is a dark plum panel. Never fill a whole page or put it behind a picture: the landing, sign-in and first setup stay dark, with color only in `XMark`
 - On the gradient use white text and `<Button variant="onBrand">`; inside the panel use `primary` (violet). `<Button variant="brand">` is only for the action that starts a post
 - `XMark` is the X from the wordmark; use it big and once per screen, not as a pattern
 - Destructive buttons in lists are ghost icons; solid red is for the final confirmation only

@@ -506,7 +506,7 @@ function LoginRoute() {
         path="/login"
         noindex
       />
-      <div className="brand-surface min-h-screen" />
+      <div className="min-h-screen bg-background" />
     </>
   );
 }

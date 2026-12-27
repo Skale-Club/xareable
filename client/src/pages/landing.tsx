@@ -219,7 +219,7 @@ export default function LandingPage() {
         favicon={content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png"}
         jsonLd={structuredData}
       />
-      <nav className="sticky top-0 z-50 bg-[#4a2fe0] text-white [background-image:linear-gradient(90deg,#4a2fe0,#8a22c8_55%,#c9247f)]">
+      <nav className="sticky top-0 z-50 bg-background/85 text-white backdrop-blur-md">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-4 px-6 h-16">
           <Link href="/">
             <Logo
@@ -250,11 +250,7 @@ export default function LandingPage() {
         )}
       >
         {(content?.background_variant ?? "solid") === "solid" ? (
-          <div className="brand-surface absolute inset-0 z-0 overflow-hidden max-md:brand-surface-tall">
-            <div className="absolute -bottom-40 -right-24 w-[26rem] -rotate-12 text-white/10 md:text-white/20 md:-right-10 md:top-[-6rem] md:w-[46rem]">
-              <XMark plain className="x-mark-bloom w-full" />
-            </div>
-          </div>
+          <div className="absolute inset-0 z-0 bg-background" />
         ) : (
           <div className="absolute inset-0 z-0 overflow-hidden">
             <NeuralNetworkBackground className="absolute inset-0" />
@@ -325,8 +321,13 @@ export default function LandingPage() {
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.8, delay: 0.4 }}
-                className="md:hidden mt-8 mb-4 flex justify-center"
+                className="relative isolate md:hidden mt-10 mb-4 flex justify-center"
               >
+                {content?.hero_image_url && (
+                  <div className="absolute left-1/2 top-1/2 -z-10 w-72 -translate-x-1/2 -translate-y-1/2 rotate-12">
+                    <XMark className="x-mark-bloom w-full" />
+                  </div>
+                )}
                 {content?.hero_image_url && (
                   <motion.div
                     animate={prefersReducedMotion ? undefined : { y: [0, -15, 0] }}
@@ -384,7 +385,10 @@ export default function LandingPage() {
                 )}
               </motion.div>
 
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-violet-600/5 rounded-full blur-[120px] -z-10 animate-pulse" />
+              {/* The only color in the hero: it sits behind the picture and nowhere else. */}
+              <div className="pointer-events-none absolute right-0 top-1/2 -z-10 w-[22rem] -translate-y-1/2 rotate-12 lg:w-[27rem]">
+                <XMark className="x-mark-bloom w-full" />
+              </div>
             </div>
           </div>
         </div>
@@ -557,14 +561,14 @@ export default function LandingPage() {
             viewport={{ once: true, margin: "-100px" }}
             variants={fadeUp}
             custom={0}
-            className="relative mx-auto max-w-4xl brand-surface rounded-[2rem] px-8 pb-10 pt-12 text-white md:px-12 md:py-12"
+            className="relative mx-auto max-w-4xl rounded-[2rem] border border-card-border bg-card px-8 pb-10 pt-12 text-white md:px-12 md:py-12"
           >
             <div className="relative z-10 grid grid-cols-1 md:grid-cols-[7fr_3fr] gap-4 items-center">
               <div className="text-center md:text-left">
                 <h2 className="font-display text-4xl md:text-5xl font-extrabold tracking-tight mb-3">
                   {translateEditable(content?.cta_title, "Ready to Automate Your Content?")}
                 </h2>
-                <p className="mb-6 text-lg text-white/95">
+                <p className="mb-6 text-lg text-muted-foreground">
                   {translateEditable(content?.cta_subtitle, "Join thousands of marketers who create branded social media content in seconds, not hours.")}
                 </p>
 
