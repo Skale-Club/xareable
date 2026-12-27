@@ -80,6 +80,7 @@ export function AuthDialog() {
     queryFn: () => fetch("/api/landing/content").then((res) => res.json()),
     enabled: isOpen,
   });
+  const logoUrl = content?.logo_url || settings?.logo_url;
   const authFaviconUrl = content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png";
 
   useEffect(() => {
@@ -354,15 +355,14 @@ export function AuthDialog() {
                 data-testid="auth-dialog-favicon"
               />
             </div>
-            <Logo
-              logoUrl={content?.logo_url || settings?.logo_url}
-              altLogoUrl={content?.alt_logo_url}
-              imageClassName="h-[28px] w-auto"
-              containerClassName="flex justify-center mb-2"
-              fallbackIconClassName="w-[28px] h-[28px] rounded-xl mx-auto shadow-md"
-              fallbackSparklesClassName="w-3.5 h-3.5"
-              showFallbackText={false}
-            />
+            {logoUrl && (
+              <Logo
+                logoUrl={logoUrl}
+                altLogoUrl={content?.alt_logo_url}
+                imageClassName="h-[28px] w-auto"
+                containerClassName="flex justify-center mb-2"
+              />
+            )}
             <p className="text-xs text-muted-foreground mt-1">
               {t("AI-powered social media content creation")}
             </p>
