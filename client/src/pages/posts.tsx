@@ -7,7 +7,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Button } from "@/components/ui/button";
-import { PostComposer } from "@/components/post-composer";
+import { useSidebar } from "@/components/ui/sidebar";
 import { cn } from "@/lib/utils";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
@@ -21,7 +21,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { ImageIcon, Trash2, ChevronLeft, ChevronRight, VideoIcon, RotateCcw, LayoutPanelTop, Sparkles } from "lucide-react";
+import { ImageIcon, Trash2, Plus, ChevronLeft, ChevronRight, VideoIcon, RotateCcw, LayoutPanelTop, Sparkles } from "lucide-react";
 import { PageLoader } from "@/components/page-loader";
 import { ExpirationBadge } from "@/components/expiration-timer";
 import type { PostGalleryItem } from "@shared/schema";
@@ -38,8 +38,9 @@ type GalleryPost = PostGalleryItem & {
 
 export default function PostsPage() {
   const { user } = useAuth();
-  const { createdVersion } = usePostCreator();
+  const { openCreator, createdVersion } = usePostCreator();
   const { openViewer, viewingPost } = usePostViewer();
+  const { isMobile, state } = useSidebar();
   const { toast } = useToast();
   const { language, t } = useTranslation();
   const [posts, setPosts] = useState<GalleryPost[]>([]);
@@ -560,11 +561,19 @@ export default function PostsPage() {
 
   return (
     <div className="flex-1 overflow-auto" data-testid="posts-page">
-      <PostComposer />
-      <div className="mx-auto w-full px-4 pb-10 sm:px-8">
-        <h1 className="section-title mb-5 sm:text-2xl" data-testid="text-posts-title">
-          {t("Your posts")}
-        </h1>
+      <div className="w-full p-4 sm:p-8">
+        <div className="mb-6 flex min-h-10 items-center justify-between gap-3">
+          <h1 className="page-title" data-testid="text-posts-title">
+            {t("Posts")}
+          </h1>
+          {/* The sidebar has this same button; here it covers the screens where the sidebar is hidden. */}
+          {(isMobile || state === "collapsed") && (
+            <Button variant="brand" onClick={() => openCreator()} data-testid="button-create-post">
+              <Plus aria-hidden="true" />
+              {t("New Post")}
+            </Button>
+          )}
+        </div>
 
         {loading && <PageLoader fullscreen={false} />}
 

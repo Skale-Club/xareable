@@ -110,7 +110,7 @@ shared/
 - Sober surfaces, color only as an accent: the menu, frame and panels are near-neutral darks. Never paint the menu, a page or a panel with the brand gradient
 - The brand gradient appears in two places only: `XMark` and `<Button variant="brand">`, the button that starts a post. Every other main button is the default (light on dark)
 - `primary` (violet) is for small states: switches, progress, badges, selected options, links
-- `XMark` is the X from the wordmark; use it once per screen, on the home and the landing only
+- `XMark` is the X from the wordmark; small in the menu, large only on the landing behind the picture. No oversized logo or giant headline inside the app
 - Destructive buttons in lists are ghost icons; solid red is for the final confirmation only
 - Titles use `page-title` or `section-title` (Gabarito, `font-display`); everything else is Inter
 - Colors, radii and fonts come from the tokens in `client/src/index.css` and `tailwind.config.ts`

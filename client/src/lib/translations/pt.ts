@@ -1334,8 +1334,5 @@ export const pt: Record<string, string> = {
   "Skip": "Pular",
   "Complete Setup": "Concluir",
   "manual adjustment": "ajuste manual",
-  "What are we posting today?": "O que vamos postar hoje?",
-  "Example: Friday deal, buy one coffee and get another": "Exemplo: promoção de sexta, compre um café e ganhe outro",
-  "Your posts": "Suas postagens",
   "Create Post": "Criar postagem",
 };
