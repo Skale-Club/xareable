@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useState, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
@@ -18,7 +19,6 @@ import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
-  Loader2,
   Check,
   Upload,
   ImageIcon,
@@ -599,7 +599,7 @@ export default function SettingsPage() {
                       data-testid="button-save-brand-info"
                     >
                       {savingBrandInfo ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Spinner />
                       ) : (
                         <Check className="w-4 h-4 mr-2" />
                       )}
@@ -665,7 +665,7 @@ export default function SettingsPage() {
                         data-testid="button-settings-save-password"
                       >
                         {savingPassword ? (
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          <Spinner />
                         ) : (
                           <ShieldCheck className="w-4 h-4 mr-2" />
                         )}
@@ -702,7 +702,7 @@ export default function SettingsPage() {
                         data-testid="button-save-openrouter-api-key"
                       >
                         {savingOpenrouterKey ? (
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          <Spinner />
                         ) : (
                           <Check className="w-4 h-4 mr-2" />
                         )}
@@ -739,7 +739,7 @@ export default function SettingsPage() {
                         data-testid="button-save-gemini-api-key"
                       >
                         {savingGeminiKey ? (
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          <Spinner />
                         ) : (
                           <Check className="w-4 h-4 mr-2" />
                         )}
@@ -865,7 +865,7 @@ export default function SettingsPage() {
                     data-testid="button-save-colors"
                   >
                     {savingColors ? (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      <Spinner />
                     ) : (
                       <Check className="w-4 h-4 mr-2" />
                     )}
@@ -944,7 +944,7 @@ export default function SettingsPage() {
                       data-testid="button-save-logo"
                     >
                       {savingLogo ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Spinner />
                       ) : (
                         <Check className="w-4 h-4 mr-2" />
                       )}
@@ -1007,7 +1007,7 @@ export default function SettingsPage() {
                         data-testid={i === 0 ? "label-upload-reference-photo" : undefined}
                       >
                         {uploadingPhoto && i === 0 ? (
-                          <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
+                          <Spinner className="w-5 h-5 text-muted-foreground" />
                         ) : (
                           <span className="text-xl text-muted-foreground">+</span>
                         )}
@@ -1048,7 +1048,7 @@ export default function SettingsPage() {
                       data-testid="button-save-style-description"
                     >
                       {savingStyleDesc ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Spinner />
                       ) : (
                         <Check className="w-4 h-4 mr-2" />
                       )}
@@ -1110,7 +1110,7 @@ export default function SettingsPage() {
                           disabled={changingZernioKey}
                           data-testid="button-remove-zernio-key"
                         >
-                          {removingZernioKey && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
+                          {removingZernioKey && <Spinner />}
                           {t("Remove key")}
                         </Button>
                       )}
@@ -1149,7 +1149,7 @@ export default function SettingsPage() {
                           disabled={changingZernioKey || !zernioKeyInput.trim()}
                           data-testid="button-save-zernio-key"
                         >
-                          {savingZernioKey && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
+                          {savingZernioKey && <Spinner />}
                           {t("Save key")}
                         </Button>
                         {editingZernioKey && (
@@ -1219,7 +1219,7 @@ export default function SettingsPage() {
                         data-testid={`button-connect-${platform}`}
                       >
                         {connectingPlatform === platform ? (
-                          <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
+                          <Spinner />
                         ) : (
                           <SocialPlatformIcon platform={platform} className="mr-2 h-4 w-4" />
                         )}
@@ -1253,7 +1253,7 @@ export default function SettingsPage() {
               }}
               data-testid="button-confirm-disconnect-account"
             >
-              {disconnectingAccount ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+              {disconnectingAccount ? <Spinner /> : null}
               {t("Disconnect")}
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -1276,7 +1276,7 @@ export default function SettingsPage() {
               onClick={handleDeleteAccount}
               data-testid="button-confirm-delete-account"
             >
-              {deletingAccount ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Trash2 className="w-4 h-4 mr-2" />}
+              {deletingAccount ? <Spinner /> : <Trash2 className="w-4 h-4 mr-2" />}
               {t("Delete Account")}
             </AlertDialogAction>
           </AlertDialogFooter>

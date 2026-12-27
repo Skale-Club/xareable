@@ -1,3 +1,11 @@
+import { PostKindBadge } from "@/components/post-kind-badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Pager } from "@/components/ui/pager";
+import { IconAction } from "@/components/ui/icon-action";
+import { Badge } from "@/components/ui/badge";
+import { PostTile, postGridClass } from "@/components/ui/post-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Page, PageHeader } from "@/components/ui/page";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth";
 import { usePostCreator } from "@/lib/post-creator";
@@ -7,21 +15,9 @@ import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Button } from "@/components/ui/button";
-import { useSidebar } from "@/components/ui/sidebar";
-import { cn } from "@/lib/utils";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { ImageIcon, Trash2, Plus, ChevronLeft, ChevronRight, VideoIcon, RotateCcw, LayoutPanelTop, Sparkles } from "lucide-react";
+import { useMenuHidden } from "@/components/ui/sidebar";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ImageIcon, Trash2, Plus, RotateCcw } from "lucide-react";
 import { PageLoader } from "@/components/page-loader";
 import { ExpirationBadge } from "@/components/expiration-timer";
 import type { PostGalleryItem } from "@shared/schema";
@@ -40,7 +36,7 @@ export default function PostsPage() {
   const { user } = useAuth();
   const { openCreator, createdVersion } = usePostCreator();
   const { openViewer, viewingPost } = usePostViewer();
-  const { isMobile, state } = useSidebar();
+  const menuHidden = useMenuHidden();
   const { toast } = useToast();
   const { language, t } = useTranslation();
   const [posts, setPosts] = useState<GalleryPost[]>([]);
@@ -560,317 +556,88 @@ export default function PostsPage() {
     (post.content_type === "video" && (post.thumbnail_url || localVideoThumbUrls[post.id])) || post.image_url || undefined;
 
   return (
-    <div className="flex-1 overflow-auto" data-testid="posts-page">
-      <div className="w-full p-4 sm:p-8">
-        <div className="mb-6 flex min-h-10 items-center justify-between gap-3">
-          <h1 className="page-title" data-testid="text-posts-title">
-            {t("Posts")}
-          </h1>
-          {/* The sidebar has this same button; here it covers the screens where the sidebar is hidden. */}
-          {(isMobile || state === "collapsed") && (
-            <Button variant="brand" onClick={() => openCreator()} data-testid="button-create-post">
-              <Plus aria-hidden="true" />
-              {t("New Post")}
-            </Button>
-          )}
-        </div>
+    <Page testId="posts-page">
+      <PageHeader title={t("Posts")} titleTestId="text-posts-title" actions={menuHidden && (
+        <Button variant="brand" onClick={() => openCreator()} data-testid="button-create-post">
+          <Plus aria-hidden="true" />
+          {t("New Post")}
+        </Button>
+      )} />
 
-        {loading && <PageLoader fullscreen={false} />}
+      {loading && <PageLoader fullscreen={false} />}
 
-        {!loading && totalCount === 0 && (
-          <div className="flex flex-col items-center gap-2 rounded-[1.5rem] border-2 border-dashed py-16 text-center" data-testid="posts-empty">
-            <p className="section-title">{t("Create your first post")}</p>
-            <p className="max-w-sm text-sm text-muted-foreground">
-              {t("Tell Xareable what you want to announce and it makes the image and the caption in your brand's style.")}
-            </p>
-          </div>
-        )}
+      {!loading && totalCount === 0 && (
+        <EmptyState icon={ImageIcon} title={t("Create your first post")} testId="posts-empty"
+          description={t("Tell Xareable what you want to announce and it makes the image and the caption in your brand's style.")} />
+      )}
 
-        <div className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-3 sm:gap-x-5 sm:gap-y-8 lg:grid-cols-4 2xl:grid-cols-6">
-          {!loading &&
-            posts.map((post, index) => {
+      {!loading && (
+        <div className={postGridClass}>
+          {posts.map((post, index) => (
+            <PostTile
+              key={post.id}
+              testId={`card-post-${post.id}`}
               // The newest post leads the page at double size.
-              const featured = index === 0 && currentPage === 1 && posts.length > 2;
-              return (
-                <article
-                  key={post.id}
-                  className={cn("group flex cursor-pointer flex-col", featured && "col-span-2 row-span-2")}
-                  onClick={() => openViewer({
-                    id: post.id,
-                    user_id: user?.id || "",
-                    image_url: post.original_image_url,
-                    thumbnail_url: post.thumbnail_url || null,
-                    content_type: post.content_type,
-                    slide_count: post.slide_count ?? null,
-                    idempotency_key: null,
-                    caption: post.caption,
-                    ai_prompt_used: post.ai_prompt_used || null,
-                    base_image_url: null,
-                    typography_meta: null,
-                    generation_params: null,
-                    status: post.status ?? "generated",
-                    created_at: post.created_at,
-                    expires_at: post.expires_at,
-                    trashed_at: null,
-                    feedback: null,
-                  })}
-                  data-testid={`card-post-${post.id}`}
-                >
-                    <div className={cn("relative mb-2.5", featured && "sm:flex-1")}>
-                      {post.content_type === "carousel" && (
-                        <>
-                          <div className="absolute inset-x-3 -top-1.5 h-4 rounded-t-xl bg-muted-foreground/25" aria-hidden="true" />
-                        </>
-                      )}
-                      <div className={cn("relative z-10 aspect-square overflow-hidden rounded-[1.25rem] bg-muted ring-offset-4 ring-offset-background", featured && "sm:aspect-auto sm:h-full", viewingPost?.id === post.id && "ring-4 ring-primary")}>
-                        {coverUrl(post) && (
-                          <img src={coverUrl(post)} alt="" aria-hidden="true" loading="lazy" className="absolute inset-0 h-full w-full scale-125 object-cover opacity-50 blur-xl" />
-                        )}
-                        {post.content_type === "video" ? (
-                          post.thumbnail_url || localVideoThumbUrls[post.id] || post.image_url ? (
-                            <img
-                              src={coverUrl(post)}
-                              alt={t("Post")}
-                              className={`absolute inset-0 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none ${featured ? "sm:object-cover" : ""}`}
-                              loading="lazy"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <ImageIcon className="w-8 h-8 text-muted-foreground" />
-                            </div>
-                          )
-                        ) : post.image_url ? (
-                          <img
-                            src={post.image_url}
-                            alt={t("Post")}
-                            className={`absolute inset-0 h-full w-full object-contain transition-transform duration-300 group-hover:scale-[1.02] motion-reduce:transform-none ${featured ? "sm:object-cover" : ""}`}
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center">
-                            <ImageIcon className="w-8 h-8 text-muted-foreground" />
-                          </div>
-                        )}
-                        {post.content_type === "video" && (
-                          <div
-                            className="absolute left-2 top-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white"
-                            role="img"
-                            aria-label={t("Video post")}
-                          >
-                            <VideoIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                          </div>
-                        )}
-                        {post.status === "draft" ? (
-                          <div
-                            className="absolute top-2 right-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-amber-300"
-                            data-testid={`badge-draft-${post.id}`}
-                          >
-                            {t("Draft")}
-                          </div>
-                        ) : post.version_count > 0 ? (
-                          <div className="absolute top-2 right-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-white">
-                            V{post.version_count + 1}
-                          </div>
-                        ) : null}
-                        {post.content_type === "carousel" && (
-                          <div
-                            className="absolute bottom-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-white flex items-center gap-1"
-                            data-testid={`badge-carousel-${post.id}`}
-                          >
-                            <LayoutPanelTop className="w-3 h-3" aria-hidden="true" />
-                            {typeof post.slide_count === "number"
-                              ? t("Carousel · {n}").replace("{n}", String(post.slide_count))
-                              : t("Carousel")}
-                          </div>
-                        )}
-                        {post.content_type === "enhancement" && (
-                          <div
-                            className="absolute bottom-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[11px] font-medium text-violet-200 flex items-center gap-1"
-                            data-testid={`badge-enhanced-${post.id}`}
-                          >
-                            <Sparkles className="w-3 h-3" aria-hidden="true" />
-                            {t("Enhanced")}
-                          </div>
-                        )}
-                        <ExpirationBadge expiresAt={post.expires_at} className="left-auto right-2 top-auto bottom-2 z-20" />
-                      </div>
-                    </div>
-                    {post.caption && (
-                      <p className={cn("mb-1 line-clamp-2 text-sm leading-snug", featured && "text-base font-medium")}>
-                        {post.caption}
-                      </p>
-                    )}
-                    <div className="flex h-7 items-center justify-between gap-2">
-                      <span className="truncate text-xs text-muted-foreground">
-                        {formatDate(post.created_at)}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <TooltipProvider delayDuration={0}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPendingQuickRemakePostId(post.id);
-                                }}
-                                disabled={remakingPostId === post.id}
-                                data-testid={`button-quick-remake-${post.id}`}
-                              >
-                                <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">
-                              <p>{t("Quick Remake")}</p>
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                        <TooltipProvider delayDuration={0}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 transition-opacity focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPendingDeletePostId(post.id);
-                                }}
-                                data-testid={`button-delete-${post.id}`}
-                              >
-                                <Trash2 className="w-3.5 h-3.5 text-muted-foreground" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">
-                              <p>{t("Delete")}</p>
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      </div>
-                    </div>
-                </article>
-              );
-            })}
+              featured={index === 0 && currentPage === 1 && posts.length > 2}
+              imageUrl={coverUrl(post)}
+              caption={post.caption}
+              meta={formatDate(post.created_at)}
+              stacked={post.content_type === "carousel"}
+              selected={viewingPost?.id === post.id}
+              openLabel={t("View post")}
+              onOpen={() => openViewer({
+                id: post.id,
+                user_id: user?.id || "",
+                image_url: post.original_image_url,
+                thumbnail_url: post.thumbnail_url || null,
+                content_type: post.content_type,
+                slide_count: post.slide_count ?? null,
+                idempotency_key: null,
+                caption: post.caption,
+                ai_prompt_used: post.ai_prompt_used || null,
+                base_image_url: null,
+                typography_meta: null,
+                generation_params: null,
+                status: post.status ?? "generated",
+                created_at: post.created_at,
+                expires_at: post.expires_at,
+                trashed_at: null,
+                feedback: null,
+              })}
+              status={post.status === "draft"
+                ? <Badge variant="overlay" data-testid={`badge-draft-${post.id}`}>{t("Draft")}</Badge>
+                : post.version_count > 0 && <Badge variant="overlay">V{post.version_count + 1}</Badge>}
+              kind={<>
+                <PostKindBadge type={post.content_type} slideCount={post.slide_count} testId={`badge-${post.content_type}-${post.id}`} />
+                <ExpirationBadge expiresAt={post.expires_at} />
+              </>}
+              actions={<>
+                <IconAction onHover icon={RotateCcw} label={t("Quick Remake")} disabled={remakingPostId === post.id}
+                  onClick={() => setPendingQuickRemakePostId(post.id)} data-testid={`button-quick-remake-${post.id}`} />
+                <IconAction onHover icon={Trash2} label={t("Delete")}
+                  onClick={() => setPendingDeletePostId(post.id)} data-testid={`button-delete-${post.id}`} />
+              </>}
+            />
+          ))}
         </div>
+      )}
 
-        {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-2 mt-8">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="gap-1"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              {t("Previous")}
-            </Button>
-            <div className="flex items-center gap-1">
-              {Array.from({ length: totalPages }, (_, i) => i + 1)
-                .filter((page) => {
-                  if (page === 1 || page === totalPages) return true;
-                  if (Math.abs(page - currentPage) <= 1) return true;
-                  return false;
-                })
-                .map((page, index, arr) => (
-                  <span key={page}>
-                    {index > 0 && arr[index - 1] !== page - 1 && (
-                      <span className="px-2 text-muted-foreground">...</span>
-                    )}
-                    <Button
-                      variant={currentPage === page ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => setCurrentPage(page)}
-                      className="w-9 h-9 p-0"
-                    >
-                      {page}
-                    </Button>
-                  </span>
-                ))}
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="gap-1"
-            >
-              {t("Next")}
-              <ChevronRight className="w-4 h-4" />
-            </Button>
-          </div>
-        )}
+      {!loading && <Pager page={currentPage} totalPages={totalPages} onPage={setCurrentPage} total={`${totalCount} ${t("posts total")}`} />}
 
-        {!loading && totalCount > 0 && totalPages > 1 && (
-          <p className="text-center text-sm text-muted-foreground mt-4">
-            {t("Page")} {currentPage} {t("of")} {totalPages} | {totalCount} {t("posts total")}
-          </p>
-        )}
-      </div>
+      <ConfirmDialog open={!!pendingDeletePostId} onClose={() => setPendingDeletePostId(null)} onConfirm={() => void handleConfirmDelete()}
+        title={t("Delete post?")} description={t("This action cannot be undone.")} confirmLabel={t("Delete")}
+        pending={isDeleting} destructive testId="button-confirm-delete-post" />
 
-      <AlertDialog open={!!pendingDeletePostId} onOpenChange={(open) => !open && !isDeleting && setPendingDeletePostId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete post?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("This action cannot be undone.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault();
-                void handleConfirmDelete();
-              }}
-              disabled={isDeleting}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid="button-confirm-delete-post"
-            >
-              {isDeleting ? t("Deleting...") : t("Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={!!pendingQuickRemakePostId} onOpenChange={(open) => !open && !remakingPostId && setPendingQuickRemakePostId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Quick remake this post?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("A new version will be generated and the current one will be kept.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={!!remakingPostId}>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault();
-                void handleConfirmQuickRemake();
-              }}
-              disabled={!!remakingPostId}
-              data-testid="button-confirm-quick-remake"
-            >
-              {remakingPostId ? t("Creating...") : t("Quick Remake")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog open={!!pendingQuickRemakePostId} onClose={() => setPendingQuickRemakePostId(null)} onConfirm={() => void handleConfirmQuickRemake()}
+        title={t("Quick remake this post?")} description={t("A new version will be generated and the current one will be kept.")}
+        confirmLabel={t("Quick Remake")} pending={!!remakingPostId} testId="button-confirm-quick-remake" />
 
       <Dialog open={!!remakingPostId}>
-        <DialogContent className="max-w-2xl h-[80vh] max-h-[80vh] p-0 overflow-hidden" data-testid="dialog-quick-remake-generating">
-          <div className="relative h-full">
-            <div className="absolute inset-0 z-50 bg-background/95 backdrop-blur-sm flex items-center justify-center p-6">
-              <QuickRemakeGeneratingState
-                progress={quickRemakeProgress}
-                message={quickRemakeMessage}
-              />
-            </div>
-          </div>
+        <DialogContent showCloseButton={false} className="py-12" aria-describedby={undefined} data-testid="dialog-quick-remake-generating">
+          <DialogTitle className="sr-only">{t("Creating Your Post")}</DialogTitle>
+          <QuickRemakeGeneratingState progress={quickRemakeProgress} message={quickRemakeMessage} />
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   );
 }

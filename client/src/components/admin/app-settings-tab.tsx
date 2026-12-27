@@ -19,7 +19,6 @@ import { useAppSettings } from "@/lib/app-settings";
 import { AdminFloatingSaveButton } from ".";
 import type { AppSettings } from "@shared/schema";
 
-import { GradientIcon } from "@/components/ui/gradient-icon";
 
 export function AppSettingsTab() {
     const { toast } = useToast();
@@ -81,7 +80,7 @@ export function AppSettingsTab() {
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                        <GradientIcon icon={Settings} className="w-5 h-5" />
+                        <Settings aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                         {t("App Branding")}
                     </CardTitle>
                     <CardDescription>{t("Configure the application name and branding")}</CardDescription>
@@ -121,7 +120,7 @@ export function AppSettingsTab() {
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                        <GradientIcon icon={Palette} className="w-5 h-5" />
+                        <Palette aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                         {t("Colors")}
                     </CardTitle>
                     <CardDescription>{t("Primary, secondary, success, and error colors used across the app")}</CardDescription>

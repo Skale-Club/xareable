@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +16,7 @@ import type {
   AffiliateDashboardResponse,
   AffiliateReferredAccountsResponse,
 } from "@shared/schema";
-import { Loader2, Copy, DollarSign, Check, Key } from "lucide-react";
+import { Copy, DollarSign, Check, Key } from "lucide-react";
 import { PageLoader } from "@/components/page-loader";
 
 const REFERRAL_CODE_REGEX = /^[a-z0-9][a-z0-9_-]{4,63}$/i;
@@ -204,7 +205,7 @@ export default function AffiliateDashboardPage() {
           <div className="flex justify-end">
             <Button onClick={handleSaveApiKey} disabled={savingApiKey}>
               {savingApiKey ? (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                <Spinner />
               ) : (
                 <Check className="w-4 h-4 mr-2" />
               )}
@@ -303,7 +304,7 @@ export default function AffiliateDashboardPage() {
               onClick={() => updateReferralCodeMutation.mutate(normalizedReferralCode)}
               disabled={!referralCodeValid || !referralCodeDirty || updateReferralCodeMutation.isPending}
             >
-              {updateReferralCodeMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              {updateReferralCodeMutation.isPending && <Spinner />}
               {t("Save Referral Code")}
             </Button>
           </div>
@@ -339,12 +340,12 @@ export default function AffiliateDashboardPage() {
           <div className="flex gap-2 pt-2">
             {!data.stripe_connect_account_id ? (
               <Button onClick={() => connectMutation.mutate()} disabled={connectMutation.isPending}>
-                {connectMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                {connectMutation.isPending && <Spinner />}
                 {t("Connect Stripe")}
               </Button>
             ) : (
               <Button variant="outline" onClick={() => loginMutation.mutate()} disabled={loginMutation.isPending}>
-                {loginMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                {loginMutation.isPending && <Spinner />}
                 {t("Open Stripe Dashboard")}
               </Button>
             )}
@@ -360,7 +361,7 @@ export default function AffiliateDashboardPage() {
         <CardContent className="space-y-3">
           {referredAccountsLoading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <Spinner />
               {t("Loading linked accounts...")}
             </div>
           ) : linkedAccounts.length === 0 ? (
@@ -399,7 +400,7 @@ export default function AffiliateDashboardPage() {
           <CardContent className="text-sm text-muted-foreground">
             {commissionsLoading ? (
               <div className="flex items-center gap-2">
-                <Loader2 className="w-4 h-4 animate-spin" />
+                <Spinner />
                 {t("Loading...")}
               </div>
             ) : commissionTransactions.length === 0 ? (
@@ -412,7 +413,7 @@ export default function AffiliateDashboardPage() {
                       <div className="font-medium">
                         {transaction.kind === "payout" ? t("Payout") : t("Commission")}
                       </div>
-                      <div className={transaction.amount_micros < 0 ? "text-destructive" : "text-green-600"}>
+                      <div className={transaction.amount_micros < 0 ? "text-destructive" : "text-success"}>
                         {formatTransactionAmount(transaction.amount_micros)}
                       </div>
                     </div>

@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -10,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Loader2, Sparkles, Check } from "lucide-react";
+import { Sparkles, Check } from "lucide-react";
 
 interface UpgradePlanModalProps {
   open: boolean;
@@ -44,7 +45,7 @@ export function UpgradePlanModal({ open, onOpenChange }: UpgradePlanModalProps) 
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Sparkles className="w-5 h-5 text-violet-500" />
+            <Sparkles className="w-5 h-5 text-primary" />
             {t("Upgrade to Core")}
           </DialogTitle>
           <DialogDescription>
@@ -52,25 +53,25 @@ export function UpgradePlanModal({ open, onOpenChange }: UpgradePlanModalProps) 
           </DialogDescription>
         </DialogHeader>
 
-        <div className="rounded-lg border border-violet-500/30 bg-violet-500/5 p-4 space-y-3">
+        <div className="rounded-lg border border-primary/30 bg-primary/5 p-4 space-y-3">
           <div className="text-lg font-semibold">
             Core — $9.90<span className="text-sm font-normal text-muted-foreground">/{t("month")}</span>
           </div>
           <ul className="space-y-2 text-sm">
             <li className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-violet-500 shrink-0" />
+              <Check className="w-4 h-4 text-primary shrink-0" />
               {t("$10.00 in included credits per month")}
             </li>
             <li className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-violet-500 shrink-0" />
+              <Check className="w-4 h-4 text-primary shrink-0" />
               {t("AI image & video generation")}
             </li>
             <li className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-violet-500 shrink-0" />
+              <Check className="w-4 h-4 text-primary shrink-0" />
               {t("Overage billing (pay only for what you use)")}
             </li>
             <li className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-violet-500 shrink-0" />
+              <Check className="w-4 h-4 text-primary shrink-0" />
               {t("Spending controls & usage alerts")}
             </li>
           </ul>
@@ -81,7 +82,7 @@ export function UpgradePlanModal({ open, onOpenChange }: UpgradePlanModalProps) 
           disabled={subscribeMutation.isPending}
           className="w-full"
         >
-          {subscribeMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+          {subscribeMutation.isPending && <Spinner />}
           {t("Subscribe to Core")}
         </Button>
       </DialogContent>

@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useState, useEffect } from "react";
 import { useLocation, Link } from "wouter";
 import { supabase } from "@/lib/supabase";
@@ -17,7 +18,7 @@ import {
 import { LanguageToggle } from "@/components/ui/LanguageToggle";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Loader2, ArrowLeft } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { motion } from "framer-motion";
 import { useAppName, useAppSettings } from "@/lib/app-settings";
 import { useQuery } from "@tanstack/react-query";
@@ -398,7 +399,7 @@ export default function AuthPage() {
                   disabled={resetPasswordLoading}
                   data-testid="button-reset-password"
                 >
-                  {resetPasswordLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                  {resetPasswordLoading && <Spinner />}
                   {t("Update password")}
                 </Button>
                 <Button
@@ -442,7 +443,7 @@ export default function AuthPage() {
                       data-testid="button-google-signin"
                     >
                       {googleLoading ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Spinner />
                       ) : (
                         <img
                           src={GOOGLE_FAVICON_URL}
@@ -481,7 +482,7 @@ export default function AuthPage() {
                             setForgotPasswordEmail(normalizeEmail(signInEmail));
                             setForgotPasswordOpen(true);
                           }}
-                          className="text-xs text-pink-300 hover:text-pink-400 transition-colors"
+                          className="text-xs text-primary hover:text-primary transition-colors"
                           data-testid="button-forgot-password"
                         >
                           {t("Forgot password?")}
@@ -503,7 +504,7 @@ export default function AuthPage() {
                       disabled={signInLoading}
                       data-testid="button-signin"
                     >
-                      {signInLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                      {signInLoading && <Spinner />}
                       {t("Sign In")}
                     </Button>
                   </div>
@@ -525,7 +526,7 @@ export default function AuthPage() {
                       data-testid="button-google-signup"
                     >
                       {googleLoading ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Spinner />
                       ) : (
                         <img
                           src={GOOGLE_FAVICON_URL}
@@ -584,7 +585,7 @@ export default function AuthPage() {
                       disabled={signUpLoading}
                       data-testid="button-signup"
                     >
-                      {signUpLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                      {signUpLoading && <Spinner />}
                       {t("Create Account")}
                     </Button>
                   </div>
@@ -652,7 +653,7 @@ export default function AuthPage() {
               disabled={forgotPasswordLoading}
               data-testid="button-send-reset-link"
             >
-              {forgotPasswordLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              {forgotPasswordLoading && <Spinner />}
               {t("Send reset link")}
             </Button>
           </DialogFooter>

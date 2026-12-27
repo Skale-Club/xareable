@@ -1,18 +1,19 @@
+import { LoadingState } from "@/components/ui/spinner";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Share2 } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
 import { WorkspacePostMediaPreview } from "@/components/workspace-post-media";
+import { AccountPicker } from "@/components/account-picker";
 import { useTranslation } from "@/hooks/useTranslation";
 import { workspaceRequest } from "@/lib/workspace";
 import {
   workspacePublishTargetsSchema, workspacePublishInputSchema, workspacePublicationStatusSchema,
   type WorkspacePostFormat, type WorkspacePublicationStatus,
 } from "@shared/workspace-posts";
-import { SOCIAL_PLATFORM_NAMES } from "@shared/social-platforms";
 
 export default function WorkspacePublishDialog({
   workspaceName, postId, baseUrl, token, format, imageUrls, videoUrl, onClose, onPublish,
@@ -53,7 +54,7 @@ export default function WorkspacePublishDialog({
 
   return (
     <Dialog open onOpenChange={open => { if (!open && !publish.isPending) onClose(); }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("Publish now")}</DialogTitle>
           <DialogDescription>{workspaceName} · {t("Select the social accounts that should receive this post.")}</DialogDescription>
@@ -62,7 +63,7 @@ export default function WorkspacePublishDialog({
         {format === "story" && <p className="text-sm text-muted-foreground">{t("This is published as a story, without the caption.")}</p>}
         {format === "reel" && <p className="text-sm text-muted-foreground">{t("This is published as a reel.")}</p>}
         <form className="space-y-4" onSubmit={submit}>
-          {targets.isPending && <p role="status">{t("Loading…")}</p>}
+          {targets.isPending && <LoadingState />}
           {targets.isError && (
             <div className="space-y-2">
               <p role="alert" className="text-sm text-destructive">{t(targets.error.message)}</p>
@@ -70,26 +71,14 @@ export default function WorkspacePublishDialog({
             </div>
           )}
           {targets.data?.length === 0 && (
-            <div className="space-y-3">
-              <p className="text-sm text-muted-foreground">{t("Connect a social account for this workspace to publish.")}</p>
-              <Button asChild variant="outline"><Link href="/settings?tab=social">{t("Social")}</Link></Button>
-            </div>
+            <EmptyState compact icon={Share2} title={t("Connect a social account for this workspace to publish.")}
+              action={<Button asChild variant="outline"><Link href="/settings?tab=social">{t("Social")}</Link></Button>} />
           )}
-          <div className="max-h-56 space-y-3 overflow-auto">
-            {targets.data?.map((account, index) => {
-              const id = `workspace-publish-target-${index}`;
-              const checked = selected.includes(account.id);
-              const unsupported = format === "story" && account.platform === "tiktok";
-              return (
-                <div className="flex items-center gap-3" key={account.id}>
-                  <Checkbox id={id} checked={checked} disabled={unsupported || publish.isPending || (!checked && selected.length >= 10)}
-                    onCheckedChange={value => setSelected(current =>
-                      value === true ? [...current, account.id] : current.filter(item => item !== account.id))} />
-                  <Label htmlFor={id}>{account.name} · {SOCIAL_PLATFORM_NAMES[account.platform]}</Label>
-                </div>
-              );
-            })}
-          </div>
+          {targets.data && (
+            <AccountPicker accounts={targets.data} selected={selected} disabled={publish.isPending}
+              isDisabled={account => (format === "story" && account.platform === "tiktok") || (!selected.includes(account.id) && selected.length >= 10)}
+              onToggle={(id, checked) => setSelected(current => checked ? [...current, id] : current.filter(item => item !== id))} />
+          )}
           {format !== "story" && targets.data?.some(account => account.platform === "tiktok" && selected.includes(account.id)) && (
             <p className="text-sm text-muted-foreground">{t("On TikTok this is published for everyone, with comments, duets and stitches allowed.")}</p>
           )}

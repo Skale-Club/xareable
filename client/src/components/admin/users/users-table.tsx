@@ -156,7 +156,7 @@ export function UsersTable({
                                 <TableCell>
                                     <div className="flex flex-col gap-1 items-start">
                                         {showPlanLabel && (
-                                            <span className={`flex items-center gap-1 text-xs font-medium whitespace-nowrap ${planLabel === "Credits" ? "text-green-500" : "text-muted-foreground"}`}>
+                                            <span className={`flex items-center gap-1 text-xs font-medium whitespace-nowrap ${planLabel === "Credits" ? "text-success" : "text-muted-foreground"}`}>
                                                 <CreditCard className="w-3 h-3" /> {planLabel}
                                             </span>
                                         )}
@@ -242,7 +242,7 @@ export function UsersTable({
                                                     <Button
                                                         variant="outline"
                                                         size="sm"
-                                                        className={`h-7 px-2 text-xs flex-1 ${u.is_affiliate ? "bg-amber-500/10 text-amber-500 border-amber-500/20 hover:bg-amber-500/20" : ""}`}
+                                                        className={`h-7 px-2 text-xs flex-1 ${u.is_affiliate ? "bg-warning/10 text-warning border-warning/20 hover:bg-warning/20" : ""}`}
                                                         disabled={isMutating}
                                                         onClick={() => onToggleAffiliate(u.id, !u.is_affiliate)}
                                                         title={u.is_affiliate ? t("Remove affiliate status") : t("Make affiliate")}

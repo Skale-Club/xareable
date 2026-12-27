@@ -157,7 +157,7 @@ router.get("/api/admin/workspaces", requireAuth as any, async (req, res) => {
 
   const admin = createAdminSupabase();
   const [workspaces, members] = await Promise.all([
-    admin.from("workspaces").select(`${WORKSPACE_COLUMNS}, created_at`).order("created_at", { ascending: true }),
+    admin.from("workspaces").select(`${WORKSPACE_COLUMNS}, created_at, workspace_brand_settings(logo_url)`).order("created_at", { ascending: true }),
     admin.from("workspace_members").select("workspace_id, user_id, role"),
   ]);
   const failure = workspaces.error || members.error;
@@ -176,10 +176,12 @@ router.get("/api/admin/workspaces", requireAuth as any, async (req, res) => {
   // view is about companies.
   const companies = (workspaces.data || [])
     .filter((workspace) => workspace.kind === "company")
-    .map((workspace) => {
+    .map(({ workspace_brand_settings: brandSettings, ...workspace }: any) => {
       const rows = (members.data || []).filter((member) => member.workspace_id === workspace.id);
+      const brand = Array.isArray(brandSettings) ? brandSettings[0] : brandSettings;
       return {
         ...workspace,
+        logo_url: brand?.logo_url ?? null,
         member_count: rows.length,
         owners: rows.filter((member) => member.role === "owner").map((member) => emailById.get(member.user_id) || member.user_id),
       };

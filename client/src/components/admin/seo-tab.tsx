@@ -18,7 +18,6 @@ import { useAppSettings } from "@/lib/app-settings";
 import { AdminFloatingSaveButton, ImageUploadField } from ".";
 import type { AppSettings } from "@shared/schema";
 
-import { GradientIcon } from "@/components/ui/gradient-icon";
 
 export function SeoTab() {
     const { toast } = useToast();
@@ -121,7 +120,7 @@ export function SeoTab() {
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                        <GradientIcon icon={Sparkles} className="w-5 h-5" />
+                        <Sparkles aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                         {t("Meta Tags")}
                     </CardTitle>
                     <CardDescription>{t("Basic SEO metadata for search engines")}</CardDescription>
@@ -155,7 +154,7 @@ export function SeoTab() {
                 <Card>
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
-                            <GradientIcon icon={Image} className="w-5 h-5" />
+                            <Image aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                             {t("Open Graph & Social")}
                         </CardTitle>
                         <CardDescription>{t("How your site appears when shared on social media")}</CardDescription>

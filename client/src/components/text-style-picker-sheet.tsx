@@ -1,5 +1,5 @@
+import { Choice } from "@/components/ui/choice";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
 import type { TextStyle } from "@shared/schema";
 import type { ReactNode } from "react";
@@ -52,31 +52,13 @@ export function TextStylePickerSheet({
           <div>
             <div className="text-sm font-medium">{t(title)}</div>
           </div>
-          <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-            {styles.map((style) => {
-              const selected = selectedIds.includes(style.id);
-              return (
-                <button
-                  key={style.id}
-                  type="button"
-                  onClick={() => toggleStyle(style.id)}
-                  className={cn(
-                    "rounded-lg border p-2 text-left transition-all",
-                    selected
-                      ? "border-violet-400 bg-violet-400/8"
-                      : "border-border hover:border-violet-400/40"
-                  )}
-                  data-testid={`text-style-sheet-${style.id}`}
-                >
-                  <div
-                    className="truncate text-sm leading-none"
-                    style={{ fontFamily: style.preview.font_family }}
-                  >
-                    {style.label}
-                  </div>
-                </button>
-              );
-            })}
+          <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
+            {styles.map((style) => (
+              <Choice key={style.id} selected={selectedIds.includes(style.id)} onClick={() => toggleStyle(style.id)}
+                data-testid={`text-style-sheet-${style.id}`}>
+                <span className="block truncate text-base leading-tight" style={{ fontFamily: style.preview.font_family }}>{style.label}</span>
+              </Choice>
+            ))}
           </div>
         </div>
       </PopoverContent>

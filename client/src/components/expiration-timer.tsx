@@ -5,6 +5,7 @@
 
 import { useState, useEffect } from "react";
 import { Clock, AlertTriangle } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "@/hooks/useTranslation";
 
@@ -75,7 +76,7 @@ export function ExpirationTimer({
     // Already expired
     if (timeRemaining.totalMs <= 0) {
         return (
-            <div className={cn("text-red-500 flex items-center gap-1", className)}>
+            <div className={cn("text-destructive flex items-center gap-1", className)}>
                 {showIcon && <AlertTriangle className="w-3 h-3" />}
                 <span className="text-xs font-medium">{t("Expired")}</span>
             </div>
@@ -112,7 +113,7 @@ export function ExpirationTimer({
         <div
             className={cn(
                 "flex items-center gap-1",
-                isUrgent ? "text-orange-500" : "text-muted-foreground",
+                isUrgent ? "text-warning" : "text-muted-foreground",
                 className
             )}
             title={t("Expires in")}
@@ -176,17 +177,10 @@ export function ExpirationBadge({
     };
 
     return (
-        <div
-            className={cn(
-                "absolute top-2 left-2 rounded-full px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white flex items-center gap-1 shadow-sm backdrop-blur-sm",
-                isUrgent ? "bg-red-500/90" : "bg-orange-500/90",
-                className
-            )}
-            title={t("Expires in") + " " + formatTime()}
-        >
-            <Clock className="w-3 h-3" />
+        <Badge variant="overlay" className={cn(isUrgent && "text-warning", className)} title={t("Expires in") + " " + formatTime()}>
+            <Clock aria-hidden="true" />
             {formatTime()}
-        </div>
+        </Badge>
     );
 }
 
@@ -245,7 +239,7 @@ export function ExpirationBadgeInline({
         <span
             className={cn(
                 "text-xs font-medium flex items-center gap-1",
-                isUrgent ? "text-red-500" : "text-orange-500",
+                isUrgent ? "text-destructive" : "text-warning",
                 className
             )}
         >

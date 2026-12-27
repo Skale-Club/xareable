@@ -9,6 +9,7 @@
  * upload/delete — see 25-RESEARCH.md "Critical architectural note".
  */
 
+import { Spinner } from "@/components/ui/spinner";
 import { useMemo, useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
@@ -20,8 +21,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
-import { Images, Loader2, Plus, X } from "lucide-react";
-import { GradientIcon } from "@/components/ui/gradient-icon";
+import { Images, Plus, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
@@ -191,7 +191,7 @@ export function StyleReferenceBoardsCard({ catalog }: StyleReferenceBoardsCardPr
             className="aspect-square rounded-md border border-dashed flex flex-col items-center justify-center gap-1 text-muted-foreground hover:bg-muted/40 transition-colors text-[10px] disabled:opacity-60"
             data-testid={`add-style-reference-photo-${key}`}
           >
-            {isUploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+            {isUploading ? <Spinner /> : <Plus className="w-4 h-4" />}
             <span>{t("Add image")}</span>
           </button>
         )}
@@ -215,7 +215,7 @@ export function StyleReferenceBoardsCard({ catalog }: StyleReferenceBoardsCardPr
     <Card className="shadow-none border-border">
       <CardHeader className="space-y-1">
         <CardTitle className="flex items-center gap-2">
-          <GradientIcon icon={Images} className="w-5 h-5" />
+          <Images aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
           {t("Style Reference Boards")}
         </CardTitle>
         <CardDescription>

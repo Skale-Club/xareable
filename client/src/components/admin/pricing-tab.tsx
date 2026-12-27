@@ -18,7 +18,6 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { AdminFloatingSaveButton } from ".";
 import type { MarkupSettings } from "@shared/schema";
 
-import { GradientIcon } from "@/components/ui/gradient-icon";
 
 export function PricingTab() {
     const { toast } = useToast();
@@ -96,7 +95,7 @@ export function PricingTab() {
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                        <GradientIcon icon={Banknote} className="w-5 h-5" />
+                        <Banknote aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                         {t("Token Pricing")}
                     </CardTitle>
                     <CardDescription>{t("Set raw provider cost and customer sell price per 1M tokens.")}</CardDescription>
@@ -215,7 +214,7 @@ export function PricingTab() {
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                        <GradientIcon icon={Wallet} className="w-5 h-5" />
+                        <Wallet aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                         {t("Recharge Defaults")}
                     </CardTitle>
                     <CardDescription>{t("Minimum purchase and suggested auto-recharge defaults.")}</CardDescription>

@@ -13,7 +13,6 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { slugifyCatalogId } from "@/lib/admin/utils";
 import { EMPTY_ART_DIRECTION, MAX_FEATURED_POST_MOODS_PER_STYLE, type ArtDirection, type StyleCatalog } from "@shared/schema";
 
-import { GradientIcon } from "@/components/ui/gradient-icon";
 
 // Phase 25 (PLAN-05) — CSV-array editing helpers for negative_prompts, copied
 // verbatim from text-styles-card.tsx (established per-file duplication convention).
@@ -150,7 +149,7 @@ export function PostMoodsCard({ catalog, setCatalog }: PostMoodsCardProps) {
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
                 <div className="space-y-1">
                     <CardTitle className="flex items-center gap-2">
-                        <GradientIcon icon={Sparkles} className="w-5 h-5" />
+                        <Sparkles aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                         {t("Post Moods")}
                     </CardTitle>
                     <CardDescription>{t("Moods that depend on the assigned styles.")}</CardDescription>
@@ -211,7 +210,7 @@ export function PostMoodsCard({ catalog, setCatalog }: PostMoodsCardProps) {
                                         <div className="flex flex-col items-start gap-1">
                                             <span className="font-medium text-sm">{mood.label}</span>
                                             <div className="flex items-center gap-2">
-                                                <span className="text-[10px] text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded">{mood.id}</span>
+                                                <span className="text-[10px] text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded-sm">{mood.id}</span>
                                                 <Badge variant="secondary" className="text-[9px] px-1 py-0 h-4">{mood.style_ids.length} {t("Styles")}</Badge>
                                             </div>
                                         </div>

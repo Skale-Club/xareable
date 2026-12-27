@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { lazy, Suspense, useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { identityConfig, supabase } from "@/lib/supabase";
@@ -17,7 +18,6 @@ import {
 } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Loader2 } from "lucide-react";
 import { useAppSettings } from "@/lib/app-settings";
 import { useQuery } from "@tanstack/react-query";
 import type { LandingContent } from "@shared/schema";
@@ -350,7 +350,7 @@ export function AuthDialog() {
         <div className="p-6">
           <div className="text-center mb-6">
             <div className="flex items-center justify-center gap-2 mb-3">
-              <img src={iconUrl} alt="" className="w-8 h-8 rounded-[9px] object-contain" data-testid="auth-dialog-favicon" />
+              <img src={iconUrl} alt="" className="w-8 h-8 rounded-sm object-contain" data-testid="auth-dialog-favicon" />
               <Logo
                 logoUrl={logoUrl || "/logo.svg"}
                 altLogoUrl={logoUrl ? content?.alt_logo_url : "/logo-color.svg"}
@@ -409,7 +409,7 @@ export function AuthDialog() {
                 className="w-full"
                 disabled={resetPasswordLoading}
               >
-                {resetPasswordLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                {resetPasswordLoading && <Spinner />}
                 {t("Update password")}
               </Button>
               <Button
@@ -459,7 +459,7 @@ export function AuthDialog() {
                       disabled={googleLoading}
                     >
                       {googleLoading ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Spinner />
                       ) : (
                         <img
                           src={GOOGLE_FAVICON_URL}
@@ -536,7 +536,7 @@ export function AuthDialog() {
                             setForgotPasswordEmail(normalizeEmail(signInEmail));
                             setForgotPasswordOpen(true);
                           }}
-                          className="text-xs text-pink-300 hover:text-pink-400 transition-colors"
+                          className="text-xs text-primary hover:text-primary transition-colors"
                         >
                           {t("Forgot password?")}
                         </button>
@@ -556,7 +556,7 @@ export function AuthDialog() {
                       className="w-full"
                       disabled={signInLoading}
                     >
-                      {signInLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                      {signInLoading && <Spinner />}
                       {t("Sign In")}
                     </Button>
                   </>
@@ -579,7 +579,7 @@ export function AuthDialog() {
                       disabled={googleLoading}
                     >
                       {googleLoading ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        <Spinner />
                       ) : (
                         <img
                           src={GOOGLE_FAVICON_URL}
@@ -662,7 +662,7 @@ export function AuthDialog() {
                       className="w-full"
                       disabled={signUpLoading}
                     >
-                      {signUpLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                      {signUpLoading && <Spinner />}
                       {t("Create Account")}
                     </Button>
                   </>
@@ -718,7 +718,7 @@ export function AuthDialog() {
                 onClick={handleForgotPassword}
                 disabled={forgotPasswordLoading}
               >
-                {forgotPasswordLoading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                {forgotPasswordLoading && <Spinner />}
                 {t("Send reset link")}
               </Button>
             </DialogFooter>

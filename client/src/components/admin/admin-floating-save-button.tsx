@@ -2,9 +2,10 @@
  * AdminFloatingSaveButton - Fixed position save button for admin forms
  */
 
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Loader2, Save } from "lucide-react";
+import { Save } from "lucide-react";
 
 interface AdminFloatingSaveButtonProps {
     /** Click handler */
@@ -31,7 +32,7 @@ export function AdminFloatingSaveButton({
                 className="w-[calc(100vw-2rem)] justify-center gap-2 shadow-lg sm:w-auto sm:min-w-[180px]"
             >
                 {disabled ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Spinner />
                 ) : (
                     <Save className="w-4 h-4" />
                 )}

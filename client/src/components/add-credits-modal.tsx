@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
@@ -14,7 +15,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { CreditsResponse } from "@shared/schema";
-import { Loader2 } from "lucide-react";
 
 interface AddCreditsModalProps {
   open: boolean;
@@ -95,7 +95,7 @@ export function AddCreditsModal({ open, onOpenChange, initialAmount = 10 }: AddC
           onClick={() => purchaseMutation.mutate(Math.round(Number(customAmount || 0) * 1_000_000))}
           disabled={purchaseMutation.isPending}
         >
-          {purchaseMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+          {purchaseMutation.isPending && <Spinner />}
           {t("Continue to Stripe")}
         </Button>
       </DialogContent>

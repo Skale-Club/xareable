@@ -78,7 +78,7 @@ function ErrorRecoveryUI({ error }: { error: Error | null }) {
             <summary className="cursor-pointer">
               {t("Technical details")}
             </summary>
-            <pre className="mt-2 p-2 bg-muted rounded overflow-auto whitespace-pre-wrap break-words">
+            <pre className="mt-2 p-2 bg-muted rounded-sm overflow-auto whitespace-pre-wrap break-words">
               {error.message}
             </pre>
           </details>

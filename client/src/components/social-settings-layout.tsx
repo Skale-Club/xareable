@@ -4,7 +4,7 @@ import { isSocialPlatform, SOCIAL_PLATFORM_NAMES } from "@shared/social-platform
 
 export function SocialSettingsLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="w-full divide-y overflow-hidden rounded-xl border bg-card text-card-foreground">
+    <div className="w-full divide-y divide-card-border overflow-hidden rounded-2xl border border-card-border bg-card text-card-foreground">
       {children}
     </div>
   );
@@ -19,9 +19,9 @@ export function SocialSettingsSection({ id, title, description, badge, children 
 }) {
   return (
     <section aria-labelledby={id}
-      className="grid min-w-0 gap-4 p-4 sm:p-6 md:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] md:gap-8">
+      className="grid min-w-0 gap-4 p-5 sm:p-6 md:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] md:gap-8">
       <div className="min-w-0 space-y-1.5">
-        <h2 id={id} className="text-base font-semibold tracking-tight">{title}</h2>
+        <h2 id={id} className="section-title">{title}</h2>
         {description && <p className="max-w-prose text-sm text-muted-foreground">{description}</p>}
         {badge}
       </div>
@@ -45,7 +45,7 @@ export function SocialAccountIdentity({ platform, name, username }: {
 
   return (
     <span className="flex min-w-0 items-center gap-3">
-      <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg border bg-muted/50 text-muted-foreground">
+      <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
         <SocialPlatformIcon platform={platform} className="size-4" />
       </span>
       <span className="min-w-0">

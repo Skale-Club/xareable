@@ -12,7 +12,6 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { slugifyCatalogId } from "@/lib/admin/utils";
 import { type StyleCatalog, DEFAULT_STYLE_CATALOG } from "@shared/schema";
 
-import { GradientIcon } from "@/components/ui/gradient-icon";
 
 const AVAILABLE_ICONS = [
     { value: "Square", label: "Square", icon: Square },
@@ -154,7 +153,7 @@ export function PostFormatsCard({ catalog, setCatalog, formatKey = "post_formats
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
                 <div className="space-y-1">
                     <CardTitle className="flex items-center gap-2">
-                        <GradientIcon icon={HeaderIcon} className="w-5 h-5" />
+                        <HeaderIcon aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                         {t(cardTitle)}
                     </CardTitle>
                     <CardDescription>{t(cardDescription)}</CardDescription>
@@ -248,7 +247,7 @@ export function PostFormatsCard({ catalog, setCatalog, formatKey = "post_formats
                                                     <span className="font-medium text-sm">{format.label}</span>
                                                 </div>
                                                 <div className="flex items-center gap-2">
-                                                    <span className="text-[10px] text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded">{format.value}</span>
+                                                    <span className="text-[10px] text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded-sm">{format.value}</span>
                                                     {format.subtitle && (
                                                         <span className="text-[10px] text-muted-foreground">{format.subtitle}</span>
                                                     )}

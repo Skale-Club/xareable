@@ -20,7 +20,7 @@ export function Logo({
     altLogoUrl,
     imageClassName = "h-8 w-auto",
     containerClassName = "flex items-center gap-2.5 cursor-pointer group relative",
-    fallbackIconClassName = "w-8 h-8 rounded-[9px]",
+    fallbackIconClassName = "w-8 h-8 rounded-sm",
     fallbackSparklesClassName = "w-4 h-4",
     fallbackTextClassName = "font-bold text-base tracking-tight hidden sm:inline",
     showFallbackText = true,
@@ -74,7 +74,7 @@ export function Logo({
                         className={`${fallbackIconClassName} flex items-center justify-center flex-shrink-0 transition-all duration-300 group-hover:shadow-[0_0_15px_rgba(244,114,182,0.5)]`}
                         style={{ background: "linear-gradient(45deg, #c4b5fd, #fbcfe8, #fed7aa)" }}
                     >
-                        <Sparkles className={`${fallbackSparklesClassName} text-violet-800 transition-colors duration-300 group-hover:text-pink-600`} />
+                        <Sparkles className={`${fallbackSparklesClassName} text-primary transition-colors duration-300 group-hover:text-primary`} />
                     </div>
                     {showFallbackText && (
                         <span className={`${fallbackTextClassName} transition-colors duration-300 group-hover:bg-clip-text group-hover:text-transparent group-hover:bg-gradient-to-r group-hover:from-violet-500 group-hover:via-pink-500 group-hover:to-orange-500`}>

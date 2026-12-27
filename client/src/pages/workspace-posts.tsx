@@ -1,14 +1,25 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { PostKindBadge } from "@/components/post-kind-badge";
+import { MediaDropzone } from "@/components/ui/media-dropzone";
+import { SegmentedControl } from "@/components/ui/choice";
+import { FormField } from "@/components/ui/form-field";
+import { LoadingState } from "@/components/ui/spinner";
+import { Pager } from "@/components/ui/pager";
+import { IconAction } from "@/components/ui/icon-action";
+import { Badge } from "@/components/ui/badge";
+import { PostTile, postGridClass } from "@/components/ui/post-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Page, PageHeader } from "@/components/ui/page";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { ImageIcon, Images, Plus, Sparkles, Video } from "lucide-react";
+import { CircleAlert, ImageIcon, ImagePlus, Images, Plus, RefreshCw, RotateCcw, Trash2, Video } from "lucide-react";
+import { publicationLabels, PublicationBadge } from "@/components/publication-badge";
+import { useMenuHidden } from "@/components/ui/sidebar";
 import { useWorkspaceGeneration, WorkspaceGenerateDialog } from "@/components/workspace-generation";
 import { WorkspaceCarouselOrder, WorkspacePostMediaPreview, workspacePostImages } from "@/components/workspace-post-media";
 import WorkspacePublishDialog from "@/components/workspace-publish-dialog";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -21,7 +32,7 @@ import { roleCan } from "@shared/workspace-permissions";
 import {
   workspacePostDraftSchema, workspacePostSchema, workspacePostsPageSchema, WORKSPACE_POST_PAGE_SIZE,
   workspacePostFormatSchema, workspacePostHasMedia, workspacePublicationStatusSchema, WORKSPACE_CAROUSEL_MAX_SLIDES,
-  type WorkspacePost, type WorkspacePostFormat, type WorkspacePublicationStatus,
+  type WorkspacePost, type WorkspacePostFormat,
 } from "@shared/workspace-posts";
 
 type DraftEditor = { id: string; instanceId: string; isNew: boolean; caption: string; format: WorkspacePostFormat; imageUrls: string[]; videoUrl: string; error: string };
@@ -39,17 +50,9 @@ function draftBody(input: DraftEditor) {
   };
 }
 
-const publicationLabels: Record<WorkspacePublicationStatus, string> = {
-  sending: "Sending to Zernio",
-  submitted: "Awaiting Zernio confirmation",
-  published: "Published",
-  partial: "Partially published",
-  failed: "Publication failed",
-  unknown: "Publication unconfirmed",
-};
-
 export default function WorkspacePostsPage({ workspace, trash = false }: { workspace: WorkspaceSummary; trash?: boolean }) {
   const { t, language } = useTranslation();
+  const menuHidden = useMenuHidden();
   const { session, user } = useAuth();
   const { toast } = useToast();
   const { isOpen: draftRequested, closeCreator } = usePostCreator();
@@ -58,7 +61,6 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   const [preview, setPreview] = useState<WorkspacePost | null>(null);
   const [publishPost, setPublishPost] = useState<WorkspacePost | null>(null);
   const [generating, setGenerating] = useState(false);
-  const appendInput = useRef<HTMLInputElement>(null);
   const pendingUpload = useRef(false);
   const canWrite = roleCan(workspace.role, "create_content");
   const canPublish = roleCan(workspace.role, "publish");
@@ -195,9 +197,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
     save.mutate(editor);
   }
 
-  function uploadImages(event: ChangeEvent<HTMLInputElement>, append: boolean) {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = "";
+  function uploadImages(files: File[], append: boolean) {
     if (!editor || !canWrite || save.isPending || pendingUpload.current || !files.length) return;
     const initialUrls = append ? editor.imageUrls.map(url => url.trim()).filter(Boolean) : [];
     if (initialUrls.length + files.length > WORKSPACE_CAROUSEL_MAX_SLIDES) {
@@ -209,9 +209,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
     upload.mutate({ instanceId: editor.instanceId, files, initialUrls });
   }
 
-  function chooseVideo(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = "";
+  function chooseVideo([file]: File[]) {
     if (!editor || !file || !canWrite || save.isPending || pendingUpload.current) return;
     pendingUpload.current = true;
     setEditor({ ...editor, error: "" });
@@ -230,97 +228,66 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   const editingCarousel = Boolean(editor && editor.imageUrls.length > 1);
   const draftBusy = save.isPending || upload.isPending || uploadVideo.isPending;
 
-  return (
-    <div className="flex-1 overflow-auto" data-testid={trash ? "workspace-trash-page" : "workspace-posts-page"}>
-      <div className="w-full space-y-6 p-4 sm:p-8">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm text-muted-foreground">{workspace.name}</p>
-            <h1 className="page-title">{t(trash ? "Trash" : "Posts")}</h1>
-          </div>
-          {canWrite && !trash && (
-            <div className="flex flex-wrap gap-2">
-              {sources.length > 0 && (
-                <Button onClick={() => setGenerating(true)} className="gap-2">
-                  <Sparkles className="h-4 w-4" aria-hidden="true" />{t("Generate post")}
-                </Button>
-              )}
-              <Button onClick={() => openDraft()} variant={sources.length ? "outline" : "default"} className="gap-2" data-testid="workspace-new-draft">
-                <Plus className="h-4 w-4" aria-hidden="true" />{t("New draft")}
-              </Button>
-            </div>
-          )}
-        </header>
+  const refreshable = (post: WorkspacePost) => canPublish && !trash && (post.publication_status === "submitted" || post.publication_status === "sending" ||
+    (post.publication_status === "unknown" && (post.image_urls || post.format !== "feed")));
 
-        {posts.isPending ? (
-          <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>
-        ) : posts.isError ? (
-          <div className="space-y-3">
-            <p role="alert" className="text-sm text-destructive">{posts.error.message}</p>
-            <Button variant="outline" onClick={() => void posts.refetch()}>{t("Retry")}</Button>
-          </div>
+  return (
+    <Page testId={trash ? "workspace-trash-page" : "workspace-posts-page"}>
+      <PageHeader title={t(trash ? "Trash" : "Posts")} eyebrow={menuHidden && workspace.name} actions={canWrite && !trash && <>
+        {/* The menu has the main button; it is repeated here only when the menu is out of sight. */}
+        {sources.length > 0 && (
+          <Button onClick={() => openDraft()} variant="outline" data-testid="workspace-new-draft">{t("New draft")}</Button>
+        )}
+        {menuHidden && (
+          <Button variant="brand" onClick={() => sources.length ? setGenerating(true) : openDraft()} data-testid="workspace-new-post">
+            <Plus aria-hidden="true" />{t(sources.length ? "New Post" : "New draft")}
+          </Button>
+        )}
+      </>} />
+
+      {posts.isPending ? <LoadingState />
+        : posts.isError ? (
+          <EmptyState icon={CircleAlert} title={<span role="alert">{posts.error.message}</span>}
+            action={<Button variant="outline" onClick={() => void posts.refetch()}>{t("Retry")}</Button>} />
         ) : posts.data.posts.length === 0 ? (
-          <Card><CardContent className="p-6 text-muted-foreground">
-            {t(trash ? "This workspace's trash is empty." : "This workspace has no posts yet.")}
-          </CardContent></Card>
+          <EmptyState icon={trash ? Trash2 : ImageIcon} title={t(trash ? "This workspace's trash is empty." : "This workspace has no posts yet.")} />
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
-            {posts.data.posts.map((post) => (
-              <Card key={post.id} data-testid={`workspace-post-${post.id}`}>
-                <CardContent className="space-y-3 p-4">
-                  {post.video_url ? (
-                    <video src={post.video_url} poster={post.image_url ?? undefined} preload="metadata" muted playsInline
-                      className="aspect-square w-full rounded-md bg-muted object-contain" />
-                  ) : post.image_url && (
-                    <img src={post.image_url} alt="" loading="lazy" referrerPolicy="no-referrer"
-                      className="aspect-square w-full rounded-md bg-muted object-contain" />
+          <div className={postGridClass}>
+            {posts.data.posts.map((post) => {
+              const editable = canWrite && !trash && !post.publication_status;
+              const publishable = canPublish && !trash && workspacePostHasMedia(post) && !post.publication_status;
+              return (
+                <PostTile
+                  key={post.id}
+                  testId={`workspace-post-${post.id}`}
+                  imageUrl={post.image_url}
+                  videoUrl={post.video_url}
+                  caption={post.caption}
+                  stacked={Boolean(post.image_urls)}
+                  faded={trash}
+                  meta={<time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString(language, { day: "numeric", month: "short" })}</time>}
+                  openLabel={t(post.publication_status ? "View post" : editable ? "Edit draft" : "View draft")}
+                  onOpen={() => editable ? openDraft(post) : setPreview(post)}
+                  status={<PublicationBadge status={post.publication_status} />}
+                  kind={<>
+                    <PostKindBadge type={post.image_urls ? "carousel" : post.format === "feed" && post.video_url ? "video" : null} slideCount={post.image_urls?.length} />
+                    {post.format !== "feed" && <Badge variant="overlay">{t(formatLabels[post.format])}</Badge>}
+                  </>}
+                  actions={<>
+                    {refreshable(post) && <IconAction icon={RefreshCw} label={t("Refresh status")} disabled={refreshPublication.isPending}
+                      onClick={() => refreshPublication.mutate(post.id)} />}
+                    {canWrite && <IconAction onHover={!trash} icon={trash ? RotateCcw : Trash2} label={t(trash ? "Restore" : "Move to trash")}
+                      disabled={changeTrash.isPending} onClick={() => changeTrash.mutate(post.id)} />}
+                  </>}
+                  footer={publishable && (
+                    <Button size="sm" variant="secondary" className="w-full" onClick={() => setPublishPost(post)}>{t("Publish now")}</Button>
                   )}
-                  <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                    {post.image_urls ? (
-                      <span className="inline-flex items-center gap-1">
-                        <Images className="h-4 w-4" aria-hidden="true" />{post.image_urls.length} {t("slides")}
-                      </span>
-                    ) : post.video_url ? <Video className="h-4 w-4" aria-hidden="true" />
-                      : post.image_url && <ImageIcon className="h-4 w-4" aria-hidden="true" />}
-                    {post.format !== "feed" && <span>{t(formatLabels[post.format])}</span>}
-                    <time dateTime={post.created_at}>{new Date(post.created_at).toLocaleDateString(language)}</time>
-                    <span>{t(post.publication_status ? publicationLabels[post.publication_status] : "Draft")}</span>
-                  </div>
-                  <p className="line-clamp-3 whitespace-pre-wrap break-words text-sm">{post.caption}</p>
-                  <div className="flex flex-wrap gap-2">
-                    <Button variant="outline" size="sm" onClick={() => canWrite && !trash && !post.publication_status ? openDraft(post) : setPreview(post)}>
-                      {t(post.publication_status ? "View post" : canWrite && !trash ? "Edit draft" : "View draft")}
-                    </Button>
-                    {canPublish && !trash && workspacePostHasMedia(post) && !post.publication_status && (
-                      <Button size="sm" onClick={() => setPublishPost(post)}>{t("Publish now")}</Button>
-                    )}
-                    {canPublish && !trash && (post.publication_status === "submitted" || post.publication_status === "sending" ||
-                      (post.publication_status === "unknown" && (post.image_urls || post.format !== "feed"))) && (
-                      <Button size="sm" variant="outline" disabled={refreshPublication.isPending}
-                        onClick={() => refreshPublication.mutate(post.id)}>{t("Refresh status")}</Button>
-                    )}
-                    {canWrite && (
-                      <Button variant="ghost" size="sm" disabled={changeTrash.isPending} onClick={() => changeTrash.mutate(post.id)}>
-                        {t(trash ? "Restore" : "Move to trash")}
-                      </Button>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                />
+              );
+            })}
           </div>
         )}
-        {(page > 1 || totalPages > 1) && (
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" disabled={page === 1 || posts.isPending || changeTrash.isPending} onClick={() => setPage(page - 1)}>
-              {t("Previous")}
-            </Button>
-            <Button variant="outline" disabled={page >= totalPages || posts.isPending || changeTrash.isPending} onClick={() => setPage(page + 1)}>
-              {t("Next")}
-            </Button>
-          </div>
-        )}
-      </div>
+      <Pager page={page} totalPages={totalPages} onPage={setPage} disabled={posts.isPending || changeTrash.isPending} />
 
       {generating && sources.length > 0 && (
         <WorkspaceGenerateDialog workspaceId={workspace.id} workspaceName={workspace.name} token={accessToken}
@@ -353,75 +320,82 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
 
       <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open && !draftBusy) setEditor(null); }}>
         {editor && (
-          <DialogContent className="max-h-[90vh] overflow-y-auto" showCloseButton={!draftBusy}>
+          <DialogContent className="max-w-3xl" showCloseButton={!draftBusy}>
             <DialogHeader>
               <DialogTitle>{t(editor.isNew ? "New draft" : "Edit draft")}</DialogTitle>
               <DialogDescription>{workspace.name}</DialogDescription>
             </DialogHeader>
-            <form onSubmit={submitDraft} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="workspace-post-format">{t("Format")}</Label>
-                <select id="workspace-post-format" className="w-full rounded-md border bg-background p-2" value={editor.format}
-                  disabled={draftBusy} onChange={event => changeFormat(workspacePostFormatSchema.parse(event.target.value))}>
-                  {workspacePostFormatSchema.options.map(format => <option key={format} value={format}>{t(formatLabels[format])}</option>)}
-                </select>
-                {editor.format === "story" && <p className="text-xs text-muted-foreground">{t("Use one vertical image or one video. Stories show no caption, so it stays as an internal note.")}</p>}
-                {editor.format === "reel" && <p className="text-xs text-muted-foreground">{t("Use one vertical 9:16 video. The image is an optional cover, used on Instagram and TikTok.")}</p>}
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="workspace-post-caption">{t("Caption")}</Label>
-                <Textarea id="workspace-post-caption" required maxLength={2200} value={editor.caption}
-                  disabled={save.isPending} onChange={(event) => {
-                    const caption = event.target.value;
-                    setEditor(current => current?.instanceId === editor.instanceId ? { ...current, caption } : current);
-                  }} />
-              </div>
-              {editor.format !== "feed" && (
-                <div className="space-y-2">
-                  <Label htmlFor="workspace-post-video-file">{t("Upload video")}</Label>
-                  <Input id="workspace-post-video-file" type="file" accept={acceptedVideos} disabled={draftBusy} onChange={chooseVideo} />
-                  {uploadVideo.isPending && <p role="status" className="text-sm text-muted-foreground">{t("Uploading video…")}</p>}
-                  <Label htmlFor="workspace-post-video">{t("Video URL")}</Label>
-                  <Input id="workspace-post-video" type="url" maxLength={2048} value={editor.videoUrl} disabled={draftBusy}
-                    onChange={event => setEditor({ ...editor, videoUrl: event.target.value,
-                      imageUrls: editor.format === "story" && event.target.value ? [] : editor.imageUrls })} />
-                </div>
-              )}
-              <div className="space-y-2">
-                <Label htmlFor="workspace-post-image-file">{t(editingCarousel ? "Add slides" : editor.format === "reel" ? "Upload cover" : "Upload image")}</Label>
-                <Input id="workspace-post-image-file" type="file" accept={acceptedImages} multiple={editor.format === "feed"}
-                  disabled={draftBusy || editor.imageUrls.length >= WORKSPACE_CAROUSEL_MAX_SLIDES}
-                  onChange={event => uploadImages(event, editingCarousel)} />
-                {!editingCarousel && editor.format === "feed" && <p className="text-xs text-muted-foreground">{t("Select multiple images to create a carousel.")}</p>}
-                {upload.isPending && <p role="status" className="text-sm text-muted-foreground">{t("Uploading images…")}</p>}
-              </div>
-              {editingCarousel ? (
-                <WorkspaceCarouselOrder imageUrls={editor.imageUrls} disabled={draftBusy}
-                  onMove={(from, to) => {
-                    const imageUrls = [...editor.imageUrls];
-                    const [slide] = imageUrls.splice(from, 1);
-                    imageUrls.splice(to, 0, slide);
-                    setEditor({ ...editor, imageUrls, error: "" });
-                  }}
-                  onRemove={index => setEditor({ ...editor, imageUrls: editor.imageUrls.filter((_, i) => i !== index), error: "" })} />
-              ) : (
-                <div className="space-y-2">
-                  <Label htmlFor="workspace-post-image">{t("Image URL (optional)")}</Label>
-                  <Input id="workspace-post-image" type="url" maxLength={2048} value={editor.imageUrls[0] ?? ""}
-                    disabled={draftBusy} onChange={event => setEditor({
-                      ...editor, imageUrls: event.target.value ? [event.target.value] : [],
-                      videoUrl: editor.format === "story" && event.target.value ? "" : editor.videoUrl,
-                    })} />
-                  {editor.format === "feed" && editor.imageUrls[0]?.trim().startsWith("https://") && (
-                    <>
-                      <Input ref={appendInput} type="file" accept={acceptedImages} multiple className="hidden"
-                        onChange={event => uploadImages(event, true)} />
-                      <Button type="button" variant="outline" size="sm" disabled={draftBusy}
-                        onClick={() => appendInput.current?.click()}>{t("Add slides")}</Button>
-                    </>
+            <form onSubmit={submitDraft} className="space-y-5">
+              <div className="grid gap-6 sm:grid-cols-2">
+                <div className="min-w-0 space-y-3">
+                  {editor.format !== "feed" && (
+                    <MediaDropzone id="workspace-post-video-file" label={t("Upload video")} accept={acceptedVideos} icon={Video}
+                      disabled={draftBusy} pending={uploadVideo.isPending} pendingLabel={t("Uploading video…")}
+                      previewUrl={editor.videoUrl.startsWith("https://") ? editor.videoUrl : null} previewKind="video"
+                      onFiles={chooseVideo} onRemove={() => setEditor({ ...editor, videoUrl: "", error: "" })}
+                      className={editor.format === "reel" ? "aspect-square h-auto" : "h-44"} />
+                  )}
+                  {editingCarousel && (
+                    <WorkspaceCarouselOrder imageUrls={editor.imageUrls} disabled={draftBusy}
+                      onMove={(from, to) => {
+                        const imageUrls = [...editor.imageUrls];
+                        const [slide] = imageUrls.splice(from, 1);
+                        imageUrls.splice(to, 0, slide);
+                        setEditor({ ...editor, imageUrls, error: "" });
+                      }}
+                      onRemove={index => setEditor({ ...editor, imageUrls: editor.imageUrls.filter((_, i) => i !== index), error: "" })} />
+                  )}
+                  <MediaDropzone id="workspace-post-image-file" icon={ImagePlus} accept={acceptedImages} multiple={editor.format === "feed"}
+                    label={t(editingCarousel ? "Add slides" : editor.format === "reel" ? "Upload cover" : "Upload image")}
+                    hint={!editingCarousel && editor.format === "feed" ? t("Select multiple images to create a carousel.") : undefined}
+                    disabled={draftBusy || editor.imageUrls.length >= WORKSPACE_CAROUSEL_MAX_SLIDES}
+                    pending={upload.isPending} pendingLabel={t("Uploading images…")}
+                    previewUrl={!editingCarousel && editor.imageUrls[0]?.startsWith("https://") ? editor.imageUrls[0] : null}
+                    onFiles={files => uploadImages(files, editingCarousel)}
+                    onRemove={() => setEditor({ ...editor, imageUrls: [], error: "" })}
+                    className={editor.format === "feed" && !editingCarousel ? "aspect-square h-auto" : "h-36"} />
+                  {editor.format === "feed" && !editingCarousel && editor.imageUrls[0]?.trim().startsWith("https://") && (
+                    <MediaDropzone label={t("Add slides")} icon={Images} accept={acceptedImages} multiple disabled={draftBusy}
+                      onFiles={files => uploadImages(files, true)} className="h-24" />
                   )}
                 </div>
-              )}
+                <div className="flex min-w-0 flex-col gap-5">
+                  <FormField label={t("Format")} hint={editor.format === "story"
+                    ? t("Use one vertical image or one video. Stories show no caption, so it stays as an internal note.")
+                    : editor.format === "reel" && t("Use one vertical 9:16 video. The image is an optional cover, used on Instagram and TikTok.")}>
+                    <SegmentedControl label={t("Format")} value={editor.format} disabled={draftBusy} onChange={changeFormat} className="flex"
+                      options={workspacePostFormatSchema.options.map(format => ({ value: format, label: t(formatLabels[format]) }))} />
+                  </FormField>
+                  <FormField label={t("Caption")} htmlFor="workspace-post-caption" className="flex flex-1 flex-col">
+                    <Textarea id="workspace-post-caption" className="min-h-40 flex-1" required maxLength={2200} value={editor.caption}
+                      disabled={save.isPending} onChange={(event) => {
+                        const caption = event.target.value;
+                        setEditor(current => current?.instanceId === editor.instanceId ? { ...current, caption } : current);
+                      }} />
+                  </FormField>
+                  <details className="text-sm">
+                    <summary className="w-fit cursor-pointer rounded-sm text-muted-foreground hover:text-foreground">{t("Use a link instead of a file")}</summary>
+                    <div className="mt-3 space-y-3">
+                      {editor.format !== "feed" && (
+                        <FormField label={t("Video URL")} htmlFor="workspace-post-video">
+                          <Input id="workspace-post-video" type="url" maxLength={2048} value={editor.videoUrl} disabled={draftBusy}
+                            onChange={event => setEditor({ ...editor, videoUrl: event.target.value,
+                              imageUrls: editor.format === "story" && event.target.value ? [] : editor.imageUrls })} />
+                        </FormField>
+                      )}
+                      {!editingCarousel && (
+                        <FormField label={t("Image URL (optional)")} htmlFor="workspace-post-image">
+                          <Input id="workspace-post-image" type="url" maxLength={2048} value={editor.imageUrls[0] ?? ""}
+                            disabled={draftBusy} onChange={event => setEditor({
+                              ...editor, imageUrls: event.target.value ? [event.target.value] : [],
+                              videoUrl: editor.format === "story" && event.target.value ? "" : editor.videoUrl,
+                            })} />
+                        </FormField>
+                      )}
+                    </div>
+                  </details>
+                </div>
+              </div>
               {editor.error && <p role="alert" className="whitespace-pre-line text-sm text-destructive">{editor.error}</p>}
               <DialogFooter>
                 <Button variant="outline" type="button" disabled={draftBusy} onClick={() => setEditor(null)}>{t("Cancel")}</Button>
@@ -432,7 +406,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
         )}
       </Dialog>
       <Dialog open={Boolean(preview)} onOpenChange={(open) => { if (!open) setPreview(null); }}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>{t(preview?.publication_status ? "View post" : "View draft")}</DialogTitle>
             <DialogDescription>{workspace.name}</DialogDescription>
@@ -443,6 +417,6 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
           <p className="whitespace-pre-wrap break-words text-sm">{preview?.caption}</p>
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   );
 }

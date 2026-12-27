@@ -1,4 +1,13 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
+import { IconTile } from "@/components/ui/icon-tile";
+import { MediaDropzone } from "@/components/ui/media-dropzone";
+import { Choice } from "@/components/ui/choice";
+import { FormField } from "@/components/ui/form-field";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Spinner } from "@/components/ui/spinner";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { fetchSSE } from "@/lib/sse-fetch";
@@ -9,52 +18,19 @@ import { AddCreditsModal } from "@/components/add-credits-modal";
 import { UpgradePlanModal } from "@/components/upgrade-plan-modal";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Progress } from "@/components/ui/progress";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { GeneratingLoader } from "@/components/ui/generating-loader";
 import { ContentLanguageSelect } from "@/components/ui/ContentLanguageSelect";
-import { TextStylePickerSheet } from "@/components/text-style-picker-sheet";
 import { TypographySelector } from "@/components/ui/typography-selector";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import { VoiceInputButton } from "@/components/voice-input-button";
 import {
-  Sparkles,
-  ChevronLeft,
-  ChevronRight,
-  Square,
-  RectangleHorizontal,
-  RectangleVertical,
-  Megaphone,
-  Plus,
-  Info,
-  Droplets,
-  Flame,
-  ImagePlus,
-  X,
-  ImageIcon,
-  VideoIcon,
-  LayoutPanelTop,
-  Loader2,
-  AlertTriangle,
+  Sparkles, ChevronLeft, ChevronRight, Megaphone, Plus, Info, Droplets, Flame, ImagePlus, X, ImageIcon, VideoIcon, LayoutPanelTop, AlertTriangle,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  DEFAULT_STYLE_CATALOG,
-  MAX_FEATURED_POST_MOODS_PER_STYLE,
-  type BrandReferencePhotosResponse,
-  type CreditStatus,
-  type GenerateResponse,
-  type StyleCatalog,
-  type TextRenderMode,
+  DEFAULT_STYLE_CATALOG, MAX_FEATURED_POST_MOODS_PER_STYLE, type BrandReferencePhotosResponse, type CreditStatus, type StyleCatalog, type TextRenderMode,
 } from "@shared/schema";
 import { blobToBase64, createImagePreviewWebp, extractVideoThumbnailWebp } from "@/lib/media";
 import {
@@ -64,6 +40,7 @@ import {
   clearDraft,
   saveDraft,
 } from "@/components/post-creator/use-creator-draft";
+import { FormatPicker, IconChoice, LogoPicker, StepHeader, StepIntro, TextChoice, VoiceTextField } from "@/components/post-form-parts";
 import { useReferenceImages, type ReferenceImage } from "@/components/post-creator/use-reference-images";
 import { useEnhancementUpload, type EnhancementFile } from "@/components/post-creator/use-enhancement-upload";
 
@@ -73,24 +50,6 @@ const POST_MOOD_ICONS: Record<string, React.ElementType> = {
   clean: Droplets,
   vibrant: Flame,
 };
-
-const FORMAT_ICONS: Record<string, React.ElementType> = {
-  Square,
-  RectangleVertical,
-  RectangleHorizontal,
-};
-
-const LOGO_POSITIONS = [
-  { value: "top-left", label: "Top Left" },
-  { value: "top-center", label: "Top Center" },
-  { value: "top-right", label: "Top Right" },
-  { value: "middle-left", label: "Middle Left" },
-  { value: "middle-center", label: "Center" },
-  { value: "middle-right", label: "Middle Right" },
-  { value: "bottom-left", label: "Bottom Left" },
-  { value: "bottom-center", label: "Bottom Center" },
-  { value: "bottom-right", label: "Bottom Right" },
-];
 
 /** Toggles which content types appear in the Content Type step. Flip a
  *  boolean to enable/disable a type without touching the rest of the dialog.
@@ -192,7 +151,6 @@ export function PostCreatorDialog() {
   const [imageResolution, setImageResolution] = useState<"512px" | "1K" | "2K" | "4K">("1K");
   const [videoDuration, setVideoDuration] = useState<"4" | "6" | "8">("8");
   const [videoResolution, setVideoResolution] = useState<"720p" | "1080p" | "4k">("720p");
-  const [isReferenceDragActive, setIsReferenceDragActive] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progressMessage, setProgressMessage] = useState("");
   const [isAddCreditsOpen, setIsAddCreditsOpen] = useState(false);
@@ -218,7 +176,6 @@ export function PostCreatorDialog() {
   // Enhancement branch state (09-04)
   const [enhancementFile, setEnhancementFile] = useState<EnhancementFile | null>(null);
   const [sceneryId, setSceneryId] = useState<string | null>(null);
-  const [isEnhancementDragActive, setIsEnhancementDragActive] = useState(false);
   const [useBrandReferences, setUseBrandReferences] = useState(true);
   const { data: creditStatus } = useQuery<CreditStatus>({
     queryKey: ["/api/credits/check?operation=generate"],
@@ -312,7 +269,6 @@ export function PostCreatorDialog() {
       return null;
     });
     setSceneryId(null);
-    setIsEnhancementDragActive(false);
     setPendingDraft(null);
   }, [defaultPostMood, isOpen]);
 
@@ -455,21 +411,8 @@ export function PostCreatorDialog() {
     setPendingDraft(null);
   }
 
-  const {
-    handleImageSelect,
-    handleReferenceDrop,
-    handleReferenceDragOver,
-    handleReferenceDragLeave,
-    handleRemoveImage,
-  } = useReferenceImages(referenceImages, setReferenceImages, isReferenceDragActive, setIsReferenceDragActive);
-
-  const {
-    handleEnhancementSelect,
-    handleEnhancementDrop,
-    handleEnhancementDragOver,
-    handleEnhancementDragLeave,
-    clearEnhancementFile,
-  } = useEnhancementUpload(isEnhancementDragActive, setEnhancementFile, setIsEnhancementDragActive);
+  const { addReferenceFiles, handleRemoveImage } = useReferenceImages(referenceImages, setReferenceImages);
+  const { processEnhancementFile, clearEnhancementFile } = useEnhancementUpload(setEnhancementFile);
 
   async function handleGenerate() {
     setViewMode("generating");
@@ -886,7 +829,6 @@ export function PostCreatorDialog() {
       return null;
     });
     setSceneryId(null);
-    setIsEnhancementDragActive(false);
   }
 
   function resetBranchState() {
@@ -911,7 +853,6 @@ export function PostCreatorDialog() {
       return null;
     });
     setSceneryId(null);
-    setIsEnhancementDragActive(false);
   }
 
   // handleDownload is no longer needed here as it's in the global Viewer
@@ -928,154 +869,52 @@ export function PostCreatorDialog() {
       const effectiveTypes = ENABLED_CONTENT_TYPES.filter(
         (ct) => ct !== "enhancement" || enhancementAvailable,
       );
-      const gridClass =
-        effectiveTypes.length === 1
-          ? "grid-cols-1"
-          : effectiveTypes.length === 2
-            ? "grid-cols-2"
-            : effectiveTypes.length === 3
-              ? "grid-cols-2 sm:grid-cols-3"
-              : "grid-cols-2 sm:grid-cols-4";
+      const selectType = (type: ContentType) => {
+        if (type === "video") {
+          if (isVideoLocked) {
+            setIsUpgradeOpen(true);
+            return;
+          }
+          setContentType("video");
+          setCopyText("");
+          setUseText(false);
+          const formats = catalog.video_formats?.length ? catalog.video_formats : (DEFAULT_STYLE_CATALOG.video_formats || []);
+          setAspectRatio(formats[0]?.value ?? "9:16");
+          return;
+        }
+        if (contentType !== type) {
+          resetBranchState();
+          setStep(0);
+        }
+        setContentType(type);
+        const formats = catalog.post_formats?.length ? catalog.post_formats : (DEFAULT_STYLE_CATALOG.post_formats || []);
+        setAspectRatio(type === "image" ? formats[0]?.value ?? "1:1" : "1:1");
+      };
+      const typeOptions: Record<ContentType, { icon: typeof ImageIcon; label: string; description: string }> = {
+        image: { icon: ImageIcon, label: "Image", description: "Static image for social media posts" },
+        video: { icon: VideoIcon, label: "Video", description: isVideoLocked ? "Upgrade to create videos" : "AI-generated video content" },
+        carousel: { icon: LayoutPanelTop, label: "Carousel", description: "Multi-slide Instagram carousel" },
+        enhancement: { icon: Sparkles, label: "Enhancement", description: "AI-enhanced product photo" },
+      };
       return (
         <div className="space-y-5">
-          <div className="space-y-2">
-            <Label className="text-base font-medium">
-              {t("Choose what to create")}
-            </Label>
-            <p className="text-sm text-muted-foreground">
-              {t("Select the type of content you want to generate with AI.")}
-            </p>
-          </div>
-
-          <div className={`grid ${gridClass} gap-4`}>
-            {effectiveTypes.includes("image") && (
-              <button
-                type="button"
-                data-testid="content-type-image"
-                onClick={() => {
-                  if (contentType !== "image") {
-                    resetBranchState();
-                    setStep(0);
-                  }
-                  setContentType("image");
-                  const fmts = catalog.post_formats?.length ? catalog.post_formats : (DEFAULT_STYLE_CATALOG.post_formats || []);
-                  setAspectRatio(fmts[0]?.value ?? "1:1");
-                }}
-                className={`flex flex-col items-center gap-3 p-6 rounded-xl border-2 transition-all ${contentType === "image"
-                  ? "border-violet-400 bg-violet-400/10"
-                  : "border-border hover:border-violet-400/40"
-                  }`}
-              >
-                <div className={`w-16 h-16 rounded-full flex items-center justify-center ${contentType === "image" ? "bg-violet-400/20" : "bg-muted"}`}>
-                  <ImageIcon aria-hidden="true" className={`w-8 h-8 ${contentType === "image" ? "text-violet-400" : "text-muted-foreground"}`} />
-                </div>
-                <div className="text-center">
-                  <div className="font-medium">{t("Image")}</div>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    {t("Static image for social media posts")}
-                  </div>
-                </div>
-              </button>
-            )}
-
-            {effectiveTypes.includes("video") && (
-              <button
-                type="button"
-                data-testid="content-type-video"
-                onClick={() => {
-                  if (isVideoLocked) {
-                    setIsUpgradeOpen(true);
-                  } else {
-                    setContentType("video");
-                    setCopyText("");
-                    setUseText(false);
-                    const fmts = catalog.video_formats?.length ? catalog.video_formats : (DEFAULT_STYLE_CATALOG.video_formats || []);
-                    setAspectRatio(fmts[0]?.value ?? "9:16");
-                  }
-                }}
-                className={`relative flex flex-col items-center gap-3 p-6 rounded-xl border-2 transition-all ${contentType === "video"
-                  ? "border-violet-400 bg-violet-400/10"
-                  : "border-border hover:border-violet-400/40"
-                  } ${isVideoLocked ? "opacity-60" : ""}`}
-              >
-                {isVideoLocked && (
-                  <span className="absolute top-2 right-2 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-orange-500/20 text-orange-400 border border-orange-500/30">
-                    {t("Upgrade")}
-                  </span>
-                )}
-                <div className={`w-16 h-16 rounded-full flex items-center justify-center ${contentType === "video" ? "bg-violet-400/20" : "bg-muted"}`}>
-                  <VideoIcon aria-hidden="true" className={`w-8 h-8 ${contentType === "video" ? "text-violet-400" : "text-muted-foreground"}`} />
-                </div>
-                <div className="text-center">
-                  <div className="font-medium">{t("Video")}</div>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    {isVideoLocked ? t("Upgrade to create videos") : t("AI-generated video content")}
-                  </div>
-                </div>
-              </button>
-            )}
-
-            {effectiveTypes.includes("carousel") && (
-              <button
-                type="button"
-                data-testid="content-type-carousel"
-                onClick={() => {
-                  if (contentType !== "carousel") {
-                    resetBranchState();
-                    setStep(0);
-                  }
-                  setContentType("carousel");
-                  setAspectRatio("1:1");
-                }}
-                className={`flex flex-col items-center gap-3 p-6 rounded-xl border-2 transition-all ${contentType === "carousel"
-                  ? "border-violet-400 bg-violet-400/10"
-                  : "border-border hover:border-violet-400/40"
-                  }`}
-              >
-                <div className={`w-16 h-16 rounded-full flex items-center justify-center ${contentType === "carousel" ? "bg-violet-400/20" : "bg-muted"}`}>
-                  <LayoutPanelTop aria-hidden="true" className={`w-8 h-8 ${contentType === "carousel" ? "text-violet-400" : "text-muted-foreground"}`} />
-                </div>
-                <div className="text-center">
-                  <div className="font-medium">{t("Carousel")}</div>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    {t("Multi-slide Instagram carousel")}
-                  </div>
-                </div>
-              </button>
-            )}
-
-            {effectiveTypes.includes("enhancement") && (
-              <button
-                type="button"
-                data-testid="content-type-enhancement"
-                onClick={() => {
-                  if (contentType !== "enhancement") {
-                    resetBranchState();
-                    setStep(0);
-                  }
-                  setContentType("enhancement");
-                  setAspectRatio("1:1");
-                }}
-                className={`flex flex-col items-center gap-3 p-6 rounded-xl border-2 transition-all ${contentType === "enhancement"
-                  ? "border-violet-400 bg-violet-400/10"
-                  : "border-border hover:border-violet-400/40"
-                  }`}
-              >
-                <div className={`w-16 h-16 rounded-full flex items-center justify-center ${contentType === "enhancement" ? "bg-violet-400/20" : "bg-muted"}`}>
-                  <Sparkles aria-hidden="true" className={`w-8 h-8 ${contentType === "enhancement" ? "text-violet-400" : "text-muted-foreground"}`} />
-                </div>
-                <div className="text-center">
-                  <div className="font-medium">{t("Enhancement")}</div>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    {t("AI-enhanced product photo")}
-                  </div>
-                </div>
-              </button>
-            )}
+          <StepIntro title={t("Choose what to create")} description={t("Select the type of content you want to generate with AI.")} />
+          <div className="grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+            {effectiveTypes.map((type) => (
+              <Choice key={type} selected={contentType === type} onClick={() => selectType(type)} data-testid={`content-type-${type}`}
+                className="flex items-center gap-4 p-4 sm:flex-col sm:py-7 sm:text-center">
+                <IconTile icon={typeOptions[type].icon} size="lg" active={contentType === type} />
+                <span>
+                  <span className="block font-medium">{t(typeOptions[type].label)}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">{t(typeOptions[type].description)}</span>
+                </span>
+                {type === "video" && isVideoLocked && <Badge variant="warning" className="absolute right-2 top-2">{t("Upgrade")}</Badge>}
+              </Choice>
+            ))}
           </div>
 
           {CONTENT_TYPE_ENABLED.enhancement && !enhancementAvailable && (
-            <p className="text-xs text-muted-foreground text-center mt-2">
+            <p className="text-center text-xs text-muted-foreground">
               {t("Photo enhancement is currently unavailable.")}
             </p>
           )}
@@ -1085,65 +924,13 @@ export function PostCreatorDialog() {
 
     // Upload Photo (Enhancement branch)
     if (currentStepTitle === "Upload Photo") {
-      const hasFile = enhancementFile !== null;
       return (
         <div className="space-y-5">
-          <div className="space-y-2">
-            <Label className="text-base font-semibold">{t("Upload your photo")}</Label>
-            <p className="text-sm text-muted-foreground">
-              {t("Upload a product photo to enhance. Any aspect ratio accepted — max 5 MB.")}
-            </p>
-          </div>
-
-          {!hasFile && (
-            <label
-              className={`relative border-2 border-dashed rounded-xl bg-muted/30 aspect-video flex flex-col items-center justify-center gap-2 text-sm text-muted-foreground cursor-pointer transition-colors ${
-                isEnhancementDragActive ? "border-violet-400 bg-violet-400/10" : "hover:bg-muted/40"
-              }`}
-              onDrop={handleEnhancementDrop}
-              onDragOver={handleEnhancementDragOver}
-              onDragLeave={handleEnhancementDragLeave}
-              data-testid="enhancement-upload-zone"
-            >
-              <ImagePlus className="w-8 h-8" aria-hidden="true" />
-              <div className="font-medium">
-                {isEnhancementDragActive ? t("Drop your photo here") : t("Click to upload")}
-              </div>
-              <div className="text-xs text-muted-foreground">
-                {t("JPEG, PNG, WEBP · max 5 MB · Any aspect ratio accepted")}
-              </div>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={handleEnhancementSelect}
-                className="hidden"
-              />
-            </label>
-          )}
-
-          {hasFile && enhancementFile && (
-            <div className="space-y-1">
-              <div className="relative aspect-video rounded-xl overflow-hidden bg-muted/30 border border-border">
-                <img
-                  src={enhancementFile.preview}
-                  alt={enhancementFile.file.name}
-                  className="w-full h-full object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={clearEnhancementFile}
-                  className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/60 text-white flex items-center justify-center"
-                  aria-label={t("Remove photo")}
-                  data-testid="enhancement-remove-photo"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              </div>
-              <div className="text-xs text-muted-foreground truncate mt-1">
-                {enhancementFile.file.name}
-              </div>
-            </div>
-          )}
+          <StepIntro title={t("Upload your photo")} description={t("Upload a product photo to enhance. Any aspect ratio accepted — max 5 MB.")} />
+          <MediaDropzone className="aspect-video h-auto" label={t("Click to upload")} icon={ImagePlus} testId="enhancement-upload-zone"
+            hint={t("JPEG, PNG, WEBP · max 5 MB · Any aspect ratio accepted")} accept="image/jpeg,image/png,image/webp"
+            previewUrl={enhancementFile?.preview} onFiles={([file]) => processEnhancementFile(file)} onRemove={clearEnhancementFile} />
+          {enhancementFile && <p className="truncate text-xs text-muted-foreground">{enhancementFile.file.name}</p>}
         </div>
       );
     }
@@ -1152,48 +939,22 @@ export function PostCreatorDialog() {
     if (currentStepTitle === "Scenery Picker") {
       return (
         <div className="space-y-5">
-          <div className="space-y-2">
-            <Label className="text-base font-semibold">{t("Choose a scenery")}</Label>
-            <p className="text-sm text-muted-foreground">
-              {t("Select the background environment for your product.")}
-            </p>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 max-h-[340px] overflow-y-auto pr-1">
-            {activeSceneries.map((scenery) => {
-              const isSelected = sceneryId === scenery.id;
-              return (
-                <button
-                  key={scenery.id}
-                  type="button"
-                  onClick={() => setSceneryId(scenery.id)}
-                  className={`rounded-xl border-2 overflow-hidden flex flex-col transition-all cursor-pointer text-left ${
-                    isSelected
-                      ? "border-violet-400 bg-violet-400/10"
-                      : "border-border hover:border-violet-400/40"
-                  }`}
-                  data-testid={`scenery-${scenery.id}`}
-                  aria-pressed={isSelected}
-                >
-                  <div className="aspect-video bg-muted/40 overflow-hidden relative flex items-center justify-center">
-                    {scenery.preview_image_url ? (
-                      <img
-                        src={scenery.preview_image_url}
-                        alt={scenery.label}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <ImageIcon className="w-8 h-8 text-muted-foreground/50" aria-hidden="true" />
-                    )}
-                  </div>
-                  <div className="p-2 flex flex-col gap-1">
-                    <div className="text-sm font-semibold truncate">{scenery.label}</div>
-                    <div className="text-[10px] text-muted-foreground line-clamp-1">
-                      {scenery.prompt_snippet.split("\n")[0]}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+          <StepIntro title={t("Choose a scenery")} description={t("Select the background environment for your product.")} />
+          <div className="grid max-h-[24rem] grid-cols-2 gap-3 overflow-y-auto p-0.5 sm:grid-cols-3">
+            {activeSceneries.map((scenery) => (
+              <Choice key={scenery.id} selected={sceneryId === scenery.id} onClick={() => setSceneryId(scenery.id)}
+                className="overflow-hidden p-0" data-testid={`scenery-${scenery.id}`}>
+                <span className="flex aspect-video items-center justify-center bg-muted">
+                  {scenery.preview_image_url
+                    ? <img src={scenery.preview_image_url} alt="" className="h-full w-full object-cover" />
+                    : <ImageIcon className="size-6 text-muted-foreground" aria-hidden="true" />}
+                </span>
+                <span className="block p-3">
+                  <span className="block truncate text-sm font-medium">{scenery.label}</span>
+                  <span className="line-clamp-1 text-xs text-muted-foreground">{scenery.prompt_snippet.split("\n")[0]}</span>
+                </span>
+              </Choice>
+            ))}
           </div>
         </div>
       );
@@ -1204,28 +965,11 @@ export function PostCreatorDialog() {
       const counts = [3, 4, 5, 6, 7, 8];
       return (
         <div className="space-y-5">
-          <div className="space-y-2">
-            <Label className="text-base font-semibold">{t("How many slides?")}</Label>
-            <p className="text-sm text-muted-foreground">
-              {t("Choose how many slides to generate. All slides share one consistent visual style.")}
-            </p>
-          </div>
-          <div className="flex gap-2 flex-wrap justify-start">
+          <StepIntro title={t("How many slides?")} description={t("Choose how many slides to generate. All slides share one consistent visual style.")} />
+          <div className="grid grid-cols-6 gap-2">
             {counts.map((n) => (
-              <button
-                key={n}
-                type="button"
-                onClick={() => setSlideCount(n)}
-                className={`w-10 h-10 rounded-lg border text-sm font-semibold transition-all ${
-                  slideCount === n
-                    ? "border-violet-400 bg-violet-400/10 text-violet-400"
-                    : "border-border text-muted-foreground hover:border-violet-400/40"
-                }`}
-                data-testid={`slide-count-${n}`}
-                aria-pressed={slideCount === n}
-              >
-                {n}
-              </button>
+              <Choice key={n} selected={slideCount === n} onClick={() => setSlideCount(n)} data-testid={`slide-count-${n}`}
+                className="aspect-square p-0 text-center font-display text-xl font-bold">{n}</Choice>
             ))}
           </div>
         </div>
@@ -1236,90 +980,25 @@ export function PostCreatorDialog() {
     if (currentStepTitle === "Reference") {
       return (
         <div className="space-y-5">
-          <div className="space-y-2">
-            <Label className="text-base font-medium">
-              {t("Describe your idea")}
-            </Label>
-            <p className="text-sm text-muted-foreground">
-              {t("Share business style, colors, post mood, and specific elements. Short and sweet works great.")}
-            </p>
-          </div>
-
-          {/* Image upload + voice — aligned at bottom */}
-          {(() => {
-            const count = referenceImages.length;
-            const hasAdd = count < 4;
-            const totalItems = count + (hasAdd ? 1 : 0);
-            const size = totalItems <= 1 ? "w-24 h-24" : totalItems <= 3 ? "w-[100px] h-[100px]" : "w-[80px] h-[80px]";
-            return (
-              <div className="flex items-end gap-2">
-                <div className={count === 4 ? "grid grid-cols-2 sm:grid-cols-4 gap-2 min-w-0" : "flex flex-wrap gap-2 min-w-0"}>
-                  {referenceImages.map((img) => (
-                    <div
-                      key={img.id}
-                      className={`relative ${size} rounded-lg border-2 border-border overflow-hidden group flex-shrink-0 transition-all`}
-                    >
-                      <img
-                        src={img.preview}
-                        alt="Reference"
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveImage(img.id)}
-                          className="w-7 h-7 rounded-full bg-destructive flex items-center justify-center"
-                        >
-                          <X className="w-4 h-4 text-white" />
-                        </button>
-                      </div>
-                      <div className="absolute bottom-1 left-1 right-1 text-[9px] text-white bg-black/70 rounded px-1 py-0.5 truncate">
-                        {img.file.name}
-                      </div>
-                    </div>
-                  ))}
-
-                  {count < 4 && (
-                    <label
-                      className={`${size} flex flex-col items-center justify-center border-2 border-dashed rounded-lg cursor-pointer transition-all flex-shrink-0 ${isReferenceDragActive
-                        ? "border-violet-400 bg-violet-400/10"
-                        : "border-border hover:border-violet-400/40 hover:bg-violet-400/5"
-                      }`}
-                      onDrop={handleReferenceDrop}
-                      onDragOver={handleReferenceDragOver}
-                      onDragLeave={handleReferenceDragLeave}
-                    >
-                      <ImagePlus className="w-6 h-6 text-muted-foreground mb-1" />
-                      <span className="text-[10px] font-medium leading-tight text-center">{t("Add Reference")}</span>
-                      <span className="text-[9px] text-muted-foreground mt-0.5">{t("Up to 5MB")}</span>
-                      <span className="text-[9px] text-muted-foreground">{t("Optional")}</span>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={handleImageSelect}
-                        className="hidden"
-                      />
-                    </label>
-                  )}
-                </div>
-
-                <div className="ml-auto flex-shrink-0">
-                  <VoiceInputButton
-                    onTranscription={(text) => setReferenceText(prev => prev ? `${prev} ${text}` : text)}
-                  />
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* Text description */}
-          <Textarea
+          <VoiceTextField id="post-reference" label={t("Describe your idea")} value={referenceText} onChange={setReferenceText}
+            hint={t("Share business style, colors, post mood, and specific elements. Short and sweet works great.")}
             placeholder={t("For example: modern style, bold colors, confident mood, product in focus, clean background.")}
-            value={referenceText}
-            onChange={(e) => setReferenceText(e.target.value)}
-            rows={4}
-            data-testid="input-reference"
-          />
+            className="min-h-36" data-testid="input-reference" />
+          <FormField label={t("Add Reference")} optional>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {referenceImages.map((img) => (
+                <div key={img.id} className="relative aspect-square overflow-hidden rounded-xl border">
+                  <img src={img.preview} alt={img.file.name} className="h-full w-full object-cover" />
+                  <Button type="button" variant="overlay" size="icon" className="absolute right-1.5 top-1.5 h-7 w-7"
+                    aria-label={`${t("Remove")} ${img.file.name}`} onClick={() => handleRemoveImage(img.id)}><X aria-hidden="true" /></Button>
+                </div>
+              ))}
+              {referenceImages.length < 4 && (
+                <MediaDropzone className="aspect-square h-auto" label={t("Add Reference")} hint={t("Up to 5MB")} icon={ImagePlus} multiple
+                  accept="image/png,image/jpeg,image/webp" onFiles={addReferenceFiles} />
+              )}
+            </div>
+          </FormField>
         </div>
       );
     }
@@ -1327,91 +1006,28 @@ export function PostCreatorDialog() {
     // Post Mood
     if (currentStepTitle === "Post Mood") {
       return (
-        <div className="space-y-4">
-          <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
-            {featuredPostMoods.map(({ id, label, description }) => {
-              const Icon = POST_MOOD_ICONS[id] || Sparkles;
-              return (
-                <button
-                  key={id}
-                  onClick={() => handleSelectPostMood(id)}
-                  className={`w-[calc(33.333%-0.4rem)] sm:w-[calc(20%-0.6rem)] max-w-[120px] aspect-square p-2 rounded-xl border-2 flex flex-col items-center justify-center text-center transition-all ${postMood === id
-                    ? "border-violet-400 bg-violet-400/8"
-                    : "border-border hover:border-violet-400/40"
-                    }`}
-                  data-testid={`post-mood-${id}`}
-                >
-                  <Icon
-                    className={`w-6 h-6 mb-1 ${postMood === id ? "text-violet-400" : "text-muted-foreground"
-                      }`}
-                  />
-                  <div className="font-medium text-xs">{t(label)}</div>
-                  <div className="text-[10px] text-muted-foreground leading-tight">{t(description)}</div>
-                </button>
-              );
-            })}
-            <Popover open={isOthersOpen} onOpenChange={setIsOthersOpen}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  disabled={extraPostMoods.length === 0}
-                  className={`w-[calc(33.333%-0.4rem)] sm:w-[calc(20%-0.6rem)] max-w-[120px] aspect-square p-2 rounded-xl border-2 flex flex-col items-center justify-center text-center transition-all ${(isOthersOpen || isSelectedInExtraPostMoods)
-                    ? "border-violet-400 bg-violet-400/8"
-                    : "border-border hover:border-violet-400/40"
-                    } ${extraPostMoods.length === 0 ? "cursor-not-allowed opacity-60" : ""}`}
-                  data-testid="post-mood-others"
-                >
-                  <Plus
-                    className={`w-6 h-6 mb-1 ${(isOthersOpen || isSelectedInExtraPostMoods) ? "text-violet-400" : "text-muted-foreground"
-                      }`}
-                  />
-                  <div className="font-medium text-xs">{t("Others")}</div>
-                  <div className="text-[10px] text-muted-foreground leading-tight">
-                    {isSelectedInExtraPostMoods && selectedPostMood
-                      ? t(selectedPostMood.label)
-                      : extraPostMoods.length > 0
-                        ? t("See extra moods")
-                        : t("No extras yet")}
-                  </div>
-                </button>
-              </PopoverTrigger>
-              <PopoverContent
-                align="end"
-                className="w-[min(22rem,calc(100vw-2rem))] p-3"
-              >
-                <div className="space-y-3">
-                  <div>
-                    <div className="text-sm font-medium">{t("Other Post Moods")}</div>
-                  </div>
-                  <div className="grid max-h-64 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2">
-                    {extraPostMoods.map(({ id, label, description }) => {
-                      const Icon = POST_MOOD_ICONS[id] || Sparkles;
-                      return (
-                        <button
-                          key={`extra-${id}`}
-                          onClick={() => handleSelectPostMood(id)}
-                          className={`rounded-lg border p-2 text-left transition-all ${postMood === id
-                            ? "border-violet-400 bg-violet-400/8"
-                            : "border-border hover:border-violet-400/40"
-                            }`}
-                          data-testid={`post-mood-extra-${id}`}
-                        >
-                          <div className="mb-1 flex items-center gap-2">
-                            <Icon
-                              className={`h-4 w-4 ${postMood === id ? "text-violet-400" : "text-muted-foreground"
-                                }`}
-                            />
-                            <span className="text-xs font-medium">{t(label)}</span>
-                          </div>
-                          <div className="text-[10px] leading-tight text-muted-foreground">{t(description)}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </PopoverContent>
-            </Popover>
-          </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {featuredPostMoods.map(({ id, label, description }) => (
+            <IconChoice key={id} icon={POST_MOOD_ICONS[id] || Sparkles} label={t(label)} description={t(description)}
+              selected={postMood === id} onClick={() => handleSelectPostMood(id)} className="min-h-32" data-testid={`post-mood-${id}`} />
+          ))}
+          <Popover open={isOthersOpen} onOpenChange={setIsOthersOpen}>
+            <PopoverTrigger asChild>
+              <IconChoice icon={Plus} label={t("Others")} selected={isOthersOpen || isSelectedInExtraPostMoods}
+                disabled={extraPostMoods.length === 0} className="min-h-32" data-testid="post-mood-others"
+                description={isSelectedInExtraPostMoods && selectedPostMood ? t(selectedPostMood.label)
+                  : extraPostMoods.length > 0 ? t("See extra moods") : t("No extras yet")} />
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-[min(24rem,calc(100vw-2rem))] p-3">
+              <p className="mb-3 text-sm font-medium">{t("Other Post Moods")}</p>
+              <div className="grid max-h-72 gap-2 overflow-y-auto p-0.5 sm:grid-cols-2">
+                {extraPostMoods.map(({ id, label, description }) => (
+                  <TextChoice key={`extra-${id}`} className="p-3" label={t(label)} description={t(description)} selected={postMood === id}
+                    onClick={() => handleSelectPostMood(id)} data-testid={`post-mood-extra-${id}`} />
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
       );
     }
@@ -1419,65 +1035,27 @@ export function PostCreatorDialog() {
     // Text on Image (image only, skipped for video)
     if (currentStepTitle === "Text on Image") {
       return (
-        <div className="space-y-4">
-          {/* Toggle buttons for text/no text */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              onClick={() => setUseText(true)}
-              className={`p-4 rounded-xl border-2 text-center transition-all ${useText
-                ? "border-violet-400 bg-violet-400/8"
-                : "border-border hover:border-violet-400/40"
-                }`}
-            >
-              <div className="font-medium text-sm">{t("With Text")}</div>
-              <div className="text-xs text-muted-foreground mt-1">{t("Add headline & subtext")}</div>
-            </button>
-            <button
-              onClick={() => {
-                setUseText(false);
-                setCopyText("");
-              }}
-              className={`p-4 rounded-xl border-2 text-center transition-all ${!useText
-                ? "border-violet-400 bg-violet-400/8"
-                : "border-border hover:border-violet-400/40"
-                }`}
-            >
-              <div className="font-medium text-sm">{t("No Text")}</div>
-              <div className="text-xs text-muted-foreground mt-1">{t("Image only")}</div>
-            </button>
+        <div className="space-y-5">
+          <div className="grid gap-2 sm:grid-cols-2">
+            <TextChoice selected={useText} onClick={() => setUseText(true)} label={t("With Text")} description={t("Add headline & subtext")} />
+            <TextChoice selected={!useText} label={t("No Text")} description={t("Image only")} onClick={() => {
+              setUseText(false);
+              setCopyText("");
+            }} />
           </div>
-
-      {useText && (
-        <>
-          <div className="space-y-3">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <Label className="text-sm font-medium text-foreground">{t("Your text")}</Label>
-                <VoiceInputButton
-                  onTranscription={(text) => setCopyText((prev) => (prev ? `${prev} ${text}` : text))}
-                />
-              </div>
-              <Textarea
-                placeholder={t("Example: 'Big Sale Tomorrow! Don't miss out - 50% off everything.'")}
-                value={copyText}
-                onChange={(e) => setCopyText(e.target.value)}
-                className="text-base border-border focus-visible:ring-violet-400/50 bg-background/50 backdrop-blur-sm"
-                rows={3}
-                data-testid="input-copy-text"
+          {useText && (
+            <>
+              <VoiceTextField id="post-copy" label={t("Your text")} value={copyText} onChange={setCopyText}
+                placeholder={t("Example: 'Big Sale Tomorrow! Don't miss out - 50% off everything.'")} data-testid="input-copy-text" />
+              <TypographySelector
+                availableStyles={availableTextStyles}
+                selectedIds={selectedTextStyleIds}
+                onChange={setSelectedTextStyleIds}
+                open={isTextStylePickerOpen}
+                onOpenChange={setIsTextStylePickerOpen}
               />
-            </div>
-          </div>
-          <div className="pt-3">
-            <TypographySelector
-              availableStyles={availableTextStyles}
-              selectedIds={selectedTextStyleIds}
-              onChange={setSelectedTextStyleIds}
-              open={isTextStylePickerOpen}
-              onOpenChange={setIsTextStylePickerOpen}
-            />
-          </div>
-        </>
-      )}
+            </>
+          )}
         </div>
       );
     }
@@ -1485,58 +1063,8 @@ export function PostCreatorDialog() {
     // Logo Placement (image only, skipped for video)
     if (currentStepTitle === "Logo Placement") {
       return (
-        <div className="space-y-4">
-          {/* Toggle buttons for logo/no logo */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              onClick={() => setUseLogo(true)}
-              className={`p-4 rounded-xl border-2 text-center transition-all ${useLogo
-                ? "border-violet-400 bg-violet-400/8"
-                : "border-border hover:border-violet-400/40"
-                }`}
-            >
-              <div className="font-medium text-sm">{t("Include Logo")}</div>
-              <div className="text-xs text-muted-foreground mt-1">{t("Add brand logo to post")}</div>
-            </button>
-            <button
-              onClick={() => setUseLogo(false)}
-              className={`p-4 rounded-xl border-2 text-center transition-all ${!useLogo
-                ? "border-violet-400 bg-violet-400/8"
-                : "border-border hover:border-violet-400/40"
-                }`}
-            >
-              <div className="font-medium text-sm">{t("No Logo")}</div>
-              <div className="text-xs text-muted-foreground mt-1">{t("Skip logo placement")}</div>
-            </button>
-          </div>
-
-          {useLogo && (
-            <div className="space-y-3">
-              <Label className="text-sm text-muted-foreground">{t("Select logo position")}</Label>
-              <div className="grid grid-cols-3 gap-1 sm:gap-1.5 w-full mx-auto">
-                {LOGO_POSITIONS.map(({ value, label }) => (
-                  <button
-                    key={value}
-                    onClick={() => setLogoPosition(value)}
-                    className={`py-1.5 px-0.5 sm:px-2 rounded border flex items-center justify-center text-[9px] sm:text-[10px] tracking-tighter sm:tracking-normal font-medium whitespace-nowrap transition-all ${logoPosition === value
-                      ? "border-violet-400 bg-violet-400/8 text-violet-400"
-                      : "border-border hover:border-violet-400/40 text-muted-foreground"
-                      }`}
-                    data-testid={`logo-position-${value}`}
-                  >
-                    {t(label)}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-start gap-2 p-3 rounded-lg bg-violet-400/5 border border-violet-400/20">
-                <Info className="w-4 h-4 text-violet-400 mt-0.5 flex-shrink-0" />
-                <p className="text-xs text-muted-foreground">
-                  {t("Your brand logo will be placed in the selected position on the generated image.")}
-                </p>
-              </div>
-            </div>
-          )}
-        </div>
+        <LogoPicker useLogo={useLogo} onUseLogo={setUseLogo} position={logoPosition} onPosition={(value) => setLogoPosition(value as typeof logoPosition)}
+          ratio={aspectRatio} testIdPrefix="logo-position-" />
       );
     }
 
@@ -1552,43 +1080,15 @@ export function PostCreatorDialog() {
 
     return (
       <div className="space-y-5">
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-          {availableFormats.map(({ id, value, label, subtitle, icon }) => {
-            const Icon = FORMAT_ICONS[icon] || Square;
-            return (
-              <button
-                key={id || value}
-                onClick={() => setAspectRatio(value)}
-                className={`p-4 rounded-xl border-2 text-center transition-all ${aspectRatio === value
-                  ? "border-violet-400 bg-violet-400/10"
-                  : "border-border hover:border-violet-400/40"
-                  }`}
-                data-testid={`format-${value.replace(":", "x")}`}
-              >
-                <Icon
-                  className={`w-6 h-6 mx-auto mb-2 ${aspectRatio === value ? "text-violet-400" : "text-muted-foreground"
-                    }`}
-                />
-                <div className="font-medium text-sm">{t(label)}</div>
-                <div className="text-xs text-muted-foreground">{t(subtitle)}</div>
-                <div className="text-xs text-muted-foreground mt-1 font-mono">{value}</div>
-              </button>
-            )
-          })}
-        </div>
+        <FormatPicker formats={availableFormats} value={aspectRatio} onChange={(value) => setAspectRatio(value as typeof aspectRatio)}
+          testId={(value) => `format-${value.replace(":", "x")}`} />
 
         {contentType === "carousel" && (
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-violet-400/5 border border-violet-400/20 mt-3">
-            <Info className="w-4 h-4 text-violet-400 mt-0.5 flex-shrink-0" aria-hidden="true" />
-            <p className="text-xs text-muted-foreground">
-              {t("All slides in this carousel share the same format.")}
-            </p>
-          </div>
+          <p className="text-sm text-muted-foreground">{t("All slides in this carousel share the same format.")}</p>
         )}
 
         {RESOLUTION_PICKER_ENABLED && contentType === "image" && (
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{t("Resolution")}</p>
+          <FormField label={t("Resolution")}>
             <div className="flex flex-wrap gap-2">
               {(["512px", "1K", "2K", "4K"] as const).map((res) => {
                 const isResLocked = !usesOwnApiKey && (res === "2K" || res === "4K") && creditStatus && (
@@ -1597,77 +1097,35 @@ export function PostCreatorDialog() {
                   creditStatus.balance_micros <= 0
                 );
                 return (
-                  <button
-                    key={res}
-                    onClick={() => {
-                      if (isResLocked) {
-                        setIsUpgradeOpen(true);
-                      } else {
-                        setImageResolution(res);
-                      }
-                    }}
-                    className={`relative px-3 py-1.5 rounded-lg border text-xs font-mono transition-all ${imageResolution === res
-                      ? "border-violet-400 bg-violet-400/10 text-violet-400"
-                      : "border-border text-muted-foreground hover:border-violet-400/40"
-                      } ${isResLocked ? "opacity-50" : ""}`}
-                  >
-                    {res}
-                  </button>
+                  <Choice key={res} shape="pill" selected={imageResolution === res} className={cn(isResLocked && "opacity-50")}
+                    onClick={() => isResLocked ? setIsUpgradeOpen(true) : setImageResolution(res)}>{res}</Choice>
                 );
               })}
             </div>
-          </div>
+          </FormField>
         )}
 
         {contentType === "video" && (
-          <>
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{t("Duration")}</p>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <FormField label={t("Duration")}>
               <div className="flex flex-wrap gap-2">
-                {(["4", "6", "8"] as const).map((dur) => {
-                  const disabled = isHighResVideo && dur !== "8";
-                  return (
-                    <button
-                      key={dur}
-                      onClick={() => !disabled && setVideoDuration(dur)}
-                      disabled={disabled}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-mono transition-all ${videoDuration === dur
-                        ? "border-violet-400 bg-violet-400/10 text-violet-400"
-                        : disabled
-                          ? "border-border text-muted-foreground/30 cursor-not-allowed"
-                          : "border-border text-muted-foreground hover:border-violet-400/40"
-                        }`}
-                    >
-                      {dur}s
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">{t("Resolution")}</p>
-              <div className="flex flex-wrap gap-2">
-                {(["720p", "1080p", "4k"] as const).map((res) => (
-                  <button
-                    key={res}
-                    onClick={() => {
-                      setVideoResolution(res);
-                      if (res === "1080p" || res === "4k") setVideoDuration("8");
-                    }}
-                    className={`px-3 py-1.5 rounded-lg border text-xs font-mono transition-all ${videoResolution === res
-                      ? "border-violet-400 bg-violet-400/10 text-violet-400"
-                      : "border-border text-muted-foreground hover:border-violet-400/40"
-                      }`}
-                  >
-                    {res}
-                  </button>
+                {(["4", "6", "8"] as const).map((dur) => (
+                  <Choice key={dur} shape="pill" selected={videoDuration === dur} disabled={isHighResVideo && dur !== "8"}
+                    onClick={() => setVideoDuration(dur)}>{dur}s</Choice>
                 ))}
               </div>
-              {isHighResVideo && (
-                <p className="text-xs text-muted-foreground">{t("High resolution requires 8s duration.")}</p>
-              )}
-            </div>
-          </>
+            </FormField>
+            <FormField label={t("Resolution")} hint={isHighResVideo && t("High resolution requires 8s duration.")}>
+              <div className="flex flex-wrap gap-2">
+                {(["720p", "1080p", "4k"] as const).map((res) => (
+                  <Choice key={res} shape="pill" selected={videoResolution === res} onClick={() => {
+                    setVideoResolution(res);
+                    if (res === "1080p" || res === "4k") setVideoDuration("8");
+                  }}>{res}</Choice>
+                ))}
+              </div>
+            </FormField>
+          </div>
         )}
       </div>
     );
@@ -1705,7 +1163,7 @@ export function PostCreatorDialog() {
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent showCloseButton={false} className="max-w-2xl w-[calc(100vw-2rem)] rounded-xl sm:rounded-lg max-h-[100dvh] sm:max-h-[90vh] overflow-y-auto overflow-x-hidden" data-testid="dialog-post-creator">
+      <DialogContent showCloseButton={viewMode === "form"} className="max-w-2xl overflow-x-hidden" data-testid="dialog-post-creator">
         <AnimatePresence mode="wait">
           {viewMode === "form" && (
             <motion.div
@@ -1714,60 +1172,29 @@ export function PostCreatorDialog() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
             >
+              <StepHeader title={t(currentStepTitle)} description={t("Complete one choice at a time to build your post.")} step={step} total={totalSteps} />
+
               {pendingDraft && (
-                <div
-                  className="mx-6 mt-4 mb-2 flex items-center justify-between gap-3 p-3 rounded-lg bg-violet-400/5 border border-violet-400/20"
-                  data-testid="draft-restore-banner"
-                  role="region"
-                  aria-label={t("Continue where you left off?")}
-                >
-                  <div className="text-sm text-foreground">
-                    {t("Continue where you left off?")}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={handleStartFresh}
-                      data-testid="draft-start-fresh"
-                    >
-                      {t("Start fresh")}
-                    </Button>
-                    <Button
-                      size="sm"
-                      onClick={handleContinueDraft}
-                      data-testid="draft-continue"
-                    >
-                      {t("Continue draft")}
-                    </Button>
+                <div role="region" aria-label={t("Continue where you left off?")} data-testid="draft-restore-banner"
+                  className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/40 py-2.5 pl-4 pr-2.5 text-sm">
+                  {t("Continue where you left off?")}
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="sm" onClick={handleStartFresh} data-testid="draft-start-fresh">{t("Start fresh")}</Button>
+                    <Button variant="secondary" size="sm" onClick={handleContinueDraft} data-testid="draft-continue">{t("Continue draft")}</Button>
                   </div>
                 </div>
               )}
-              <DialogHeader className="space-y-3 text-left pt-6">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <DialogTitle>{t(currentStepTitle)}</DialogTitle>
-                    <span className="text-xs text-muted-foreground">
-                      {t("Step")} {step + 1} {t("of")} {totalSteps}
-                    </span>
-                  </div>
-                  <Progress value={((step + 1) / totalSteps) * 100} className="h-2" />
-                </div>
-                <DialogDescription className="sr-only">
-                  {t("Complete one choice at a time to build your post.")}
-                </DialogDescription>
-              </DialogHeader>
 
               <div className="mt-6">{renderStepContent()}</div>
 
-              <div className="mt-6 flex items-center justify-between gap-3">
+              <div className="mt-7 flex items-end justify-between gap-3">
                 {step > 0 ? (
                   <Button
                     variant="ghost"
                     onClick={handlePreviousStep}
                     data-testid="button-step-back"
                   >
-                    <ChevronLeft className="w-4 h-4 mr-1" />
+                    <ChevronLeft aria-hidden="true" />
                     {t("Back")}
                   </Button>
                 ) : (
@@ -1783,32 +1210,23 @@ export function PostCreatorDialog() {
                 {step < totalSteps - 1 ? (
                   <Button onClick={handleNextStep} data-testid="button-step-next">
                     {t("Next")}
-                    <ChevronRight className="w-4 h-4 ml-1" />
+                    <ChevronRight aria-hidden="true" />
                   </Button>
                 ) : (
                   <div className="flex flex-col items-end gap-3">
                     {creditStatus && creditStatus.free_generations_remaining > 0 && (
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <Info className="w-4 h-4" />
-                        <span>
-                          {`${creditStatus.free_generations_remaining} ${t("free generation remaining")}`}
-                        </span>
-                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {`${creditStatus.free_generations_remaining} ${t("free generation remaining")}`}
+                      </p>
                     )}
                     {hasBrandReferences && contentType === "image" && (
-                      <label className="flex items-center gap-2 text-sm text-muted-foreground cursor-pointer select-none">
-                        <input
-                          type="checkbox"
-                          checked={useBrandReferences}
-                          onChange={(e) => setUseBrandReferences(e.target.checked)}
-                          className="rounded"
-                          data-testid="checkbox-use-brand-references"
-                        />
-                        {t("Use my style references")}
-                      </label>
+                      <div className="flex items-center gap-2">
+                        <Label htmlFor="use-brand-references" className="text-muted-foreground">{t("Use my style references")}</Label>
+                        <Switch id="use-brand-references" checked={useBrandReferences} onCheckedChange={setUseBrandReferences} data-testid="checkbox-use-brand-references" />
+                      </div>
                     )}
-                    <Button onClick={handleGenerateClick} disabled={!canGenerate} data-testid="button-generate">
-                      <Sparkles className="w-4 h-4 mr-2" />
+                    <Button variant="brand" onClick={handleGenerateClick} disabled={!canGenerate} data-testid="button-generate">
+                      <Sparkles aria-hidden="true" />
                       {generateButtonLabel}
                     </Button>
                   </div>
@@ -1823,77 +1241,35 @@ export function PostCreatorDialog() {
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              className="p-8 flex flex-col items-center justify-center text-center"
+              className="py-8"
             >
+              <DialogTitle className="sr-only">{t("Creating Your Post")}</DialogTitle>
+              <GeneratingLoader
+                progress={progress}
+                title={contentType === "enhancement" ? t("Enhancing Your Photo")
+                  : contentType === "carousel" ? t("Creating Your Carousel") : t("Creating Your Post")}
+                message={contentType === "carousel" && carouselRequestedCount > 0
+                  ? t("Generating slide {n} of {total}…").replace("{n}", String(Math.max(carouselCurrentSlide, 1))).replace("{total}", String(carouselRequestedCount))
+                  : progressMessage ? t(progressMessage) : ""}
+              />
               {contentType === "carousel" && carouselRequestedCount > 0 && (
-                <>
-                  <p className="text-sm text-muted-foreground text-center mb-4">
-                    {t("Generating slide {n} of {total}…")
-                      .replace("{n}", String(Math.max(carouselCurrentSlide, 1)))
-                      .replace("{total}", String(carouselRequestedCount))}
-                  </p>
-                  <div className="flex gap-2 justify-center flex-wrap mb-6">
-                    {carouselSlides.map((slide) => {
-                      const isCurrent = slide.slideNumber === carouselCurrentSlide && !slide.imageUrl && !slide.failed;
-                      const isFailed = slide.failed && !slide.imageUrl;
-                      const isPending = !slide.imageUrl && !slide.failed && !isCurrent;
-                      const isDone = !!slide.imageUrl;
-                      const failedAriaLabel = t("Slide {n} failed").replace("{n}", String(slide.slideNumber));
-                      return (
-                        <div
-                          key={slide.slideNumber}
-                          className={`w-[72px] h-[72px] rounded-lg overflow-hidden relative bg-muted flex items-center justify-center flex-shrink-0 transition-opacity duration-300 ${
-                            isCurrent ? "ring-2 ring-violet-400/60" : ""
-                          } ${isFailed ? "bg-destructive/10" : ""}`}
-                          aria-label={isFailed ? failedAriaLabel : undefined}
-                        >
-                          {isDone && slide.imageUrl && (
-                            <img
-                              src={slide.imageUrl}
-                              className="w-full h-full object-cover"
-                              alt={`Slide ${slide.slideNumber}`}
-                            />
-                          )}
-                          {(isPending || isCurrent) && (
-                            <Loader2
-                              className={`w-5 h-5 animate-spin ${isCurrent ? "text-violet-400" : "text-muted-foreground"}`}
-                              aria-hidden="true"
-                            />
-                          )}
-                          {isFailed && (
-                            <AlertTriangle className="w-5 h-5 text-destructive" aria-hidden="true" />
-                          )}
-                          <span
-                            className="absolute bottom-1 left-1 text-[9px] text-white bg-black/60 px-1 rounded"
-                            aria-hidden="true"
-                          >
-                            {slide.slideNumber}
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </>
+                <div className="mt-8 flex flex-wrap justify-center gap-2">
+                  {carouselSlides.map((slide) => {
+                    const isCurrent = slide.slideNumber === carouselCurrentSlide && !slide.imageUrl && !slide.failed;
+                    const isFailed = slide.failed && !slide.imageUrl;
+                    return (
+                      <div key={slide.slideNumber} role={isFailed ? "img" : undefined}
+                        aria-label={isFailed ? t("Slide {n} failed").replace("{n}", String(slide.slideNumber)) : undefined}
+                        className={cn("relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-lg bg-muted text-sm tabular-nums text-muted-foreground",
+                          isCurrent && "ring-2 ring-primary", isFailed && "bg-destructive/15 text-destructive")}>
+                        {slide.imageUrl ? <img src={slide.imageUrl} className="h-full w-full object-cover" alt={`Slide ${slide.slideNumber}`} />
+                          : isFailed ? <AlertTriangle className="size-5" aria-hidden="true" />
+                          : isCurrent ? <Spinner className="size-5 text-primary" /> : slide.slideNumber}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
-              <div className="mb-6">
-                <GeneratingLoader size={0.6} />
-              </div>
-              <h2 className="text-xl font-semibold mb-2">
-                {contentType === "enhancement"
-                  ? t("Enhancing Your Photo")
-                  : contentType === "carousel"
-                    ? t("Creating Your Carousel")
-                    : t("Creating Your Post")}
-              </h2>
-              <p className="text-sm text-muted-foreground mb-6" data-testid="text-progress-message">
-                {progressMessage ? t(progressMessage) : ""}
-              </p>
-              <div className="w-full max-w-sm">
-                <Progress value={progress} className="h-2" data-testid="progress-bar" />
-                <p className="text-xs text-muted-foreground text-center mt-2">
-                  {Math.round(progress)}%
-                </p>
-              </div>
             </motion.div>
           )}
 
@@ -1902,21 +1278,19 @@ export function PostCreatorDialog() {
               key="result"
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="p-8 flex flex-col relative"
+              className="relative flex flex-col"
             >
-              <h2 className="text-xl font-semibold mb-2 text-center">
-                {t("Carousel Ready")}
-              </h2>
+              <DialogTitle className="mb-5">{t("Carousel Ready")}</DialogTitle>
 
               {carouselStatus === "draft" && (
-                <div className="flex items-center gap-2 p-3 rounded-lg bg-orange-500/10 border border-orange-500/30 text-xs text-orange-400 mb-3">
-                  <AlertTriangle className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
-                  <span>
+                <Alert variant="warning" className="mb-4">
+                  <AlertTriangle aria-hidden="true" />
+                  <AlertDescription>
                     {t("Only {n} of {requested} slides were generated. Your post was saved as a draft.")
                       .replace("{n}", String(carouselSavedCount))
                       .replace("{requested}", String(carouselRequestedCount))}
-                  </span>
-                </div>
+                  </AlertDescription>
+                </Alert>
               )}
 
               {(() => {
@@ -1940,12 +1314,7 @@ export function PostCreatorDialog() {
                           alt={`Slide ${s.slideNumber}`}
                           className="w-full h-full object-cover"
                         />
-                        <div
-                          className="absolute bottom-1 left-1 text-[10px] text-white bg-black/60 px-1.5 py-0.5 rounded"
-                          aria-hidden="true"
-                        >
-                          {`Slide ${s.slideNumber}`}
-                        </div>
+                        <Badge variant="overlay" className="absolute bottom-1.5 left-1.5" aria-hidden="true">{s.slideNumber}</Badge>
                       </div>
                     ))}
                   </div>
@@ -1974,10 +1343,8 @@ export function PostCreatorDialog() {
                 )}
               </AnimatePresence>
 
-              <div className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-                {t("Caption")}
-              </div>
-              <div className="w-full rounded-lg border border-border bg-muted/30 p-3 text-sm text-foreground select-text cursor-text max-h-[120px] overflow-y-auto whitespace-pre-wrap mb-6">
+              <p className="mb-2 text-sm font-medium">{t("Caption")}</p>
+              <div className="mb-6 max-h-36 w-full overflow-y-auto whitespace-pre-wrap rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed">
                 {carouselCaption}
               </div>
 

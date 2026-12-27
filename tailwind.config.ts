@@ -6,10 +6,12 @@ export default {
   theme: {
     extend: {
       borderRadius: {
-        xl: "1.25rem", /* 20px */
-        lg: "1rem", /* 16px */
-        md: ".75rem", /* 12px */
-        sm: ".5rem", /* 8px */
+        "3xl": "2rem", /* 32px: the landing picture */
+        "2xl": "1.5rem", /* 24px: cards, dialogs, panels */
+        xl: "1.25rem", /* 20px: tiles and choices */
+        lg: "1rem", /* 16px: notices, icon tiles */
+        md: ".75rem", /* 12px: fields */
+        sm: ".5rem", /* 8px: menu items */
       },
       colors: {
         // Flat / base colors (regular buttons)
@@ -52,6 +54,8 @@ export default {
           foreground: "hsl(var(--destructive-foreground) / <alpha-value>)",
           border: "var(--destructive-border)",
         },
+        success: "hsl(var(--success) / <alpha-value>)",
+        warning: "hsl(var(--warning) / <alpha-value>)",
         ring: "hsl(var(--ring) / <alpha-value>)",
         chart: {
           "1": "hsl(var(--chart-1) / <alpha-value>)",

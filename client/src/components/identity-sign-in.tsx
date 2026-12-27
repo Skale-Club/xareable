@@ -1,5 +1,6 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
@@ -107,7 +108,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
     setError("");
   }
 
-  const spinner = <Loader2 className="w-4 h-4 mr-2 animate-spin" aria-hidden />;
+  const spinner = <Spinner className="w-4 h-4 mr-2 animate-spin" aria-hidden />;
   const alert = error ? (
     <p role="alert" className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive" data-testid="identity-error">
       {t(error)}

@@ -8,7 +8,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Palette, Plus, X } from "lucide-react";
-import { GradientIcon } from "@/components/ui/gradient-icon";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { slugifyCatalogId } from "@/lib/admin/utils";
@@ -135,7 +134,7 @@ export function BrandStylesCard({ catalog, setCatalog }: BrandStylesCardProps) {
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
                 <div className="space-y-1">
                     <CardTitle className="flex items-center gap-2">
-                        <GradientIcon icon={Palette} className="w-5 h-5" />
+                        <Palette aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                         {t("Brand Styles")}
                     </CardTitle>
                     <CardDescription>{t("Visual styles users choose for their brand.")}</CardDescription>
@@ -201,7 +200,7 @@ export function BrandStylesCard({ catalog, setCatalog }: BrandStylesCardProps) {
                                         <div className="flex flex-col items-start gap-1">
                                             <span className="font-medium text-sm">{style.label}</span>
                                             <div className="flex items-center gap-2">
-                                                <span className="text-[10px] text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded">{style.id}</span>
+                                                <span className="text-[10px] text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded-sm">{style.id}</span>
                                                 <Badge variant="secondary" className="text-[9px] px-1 py-0 h-4">
                                                     {featuredMoods.length}/{MAX_FEATURED_POST_MOODS_PER_STYLE} {t("Featured")}
                                                 </Badge>
@@ -385,7 +384,7 @@ export function BrandStylesCard({ catalog, setCatalog }: BrandStylesCardProps) {
                                             <span className="text-xs text-muted-foreground italic">{t("No linked moods yet. Add up to 4 featured moods to this style.")}</span>
                                         )}
                                         {overflowMoods.length > 0 && (
-                                            <span className="text-xs text-amber-500">
+                                            <span className="text-xs text-warning">
                                                 {t("This style still has extra linked moods beyond the featured limit. They should be trimmed back to")} {MAX_FEATURED_POST_MOODS_PER_STYLE}.
                                             </span>
                                         )}

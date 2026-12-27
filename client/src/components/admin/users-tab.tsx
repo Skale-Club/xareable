@@ -2,6 +2,7 @@
  * UsersTab - Admin user management tab
  */
 
+import { Spinner } from "@/components/ui/spinner";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
@@ -13,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
-import { Loader2, Search, CreditCard, AlertTriangle, DollarSign, Users, RefreshCw } from "lucide-react";
+import { Search, CreditCard, AlertTriangle, DollarSign, Users, RefreshCw } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/hooks/use-toast";
@@ -303,7 +304,7 @@ export function UsersTab() {
                             data-testid="button-sync-users"
                         >
                             {syncUsersMutation.isPending ? (
-                                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                <Spinner />
                             ) : (
                                 <RefreshCw className="w-4 h-4 mr-2" />
                             )}
@@ -325,13 +326,13 @@ export function UsersTab() {
                                     key={key}
                                     onClick={() => setStatusFilter(key)}
                                     className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium transition-colors border ${statusFilter === key
-                                        ? "bg-violet-500/15 border-violet-400 text-violet-300"
+                                        ? "bg-primary/15 border-primary text-primary"
                                         : "border-border text-muted-foreground hover:border-muted-foreground hover:text-foreground"
                                         }`}
                                     data-testid={`filter-${key}`}
                                 >
                                     {t(label)}
-                                    <span className={`text-xs tabular-nums ${statusFilter === key ? "text-violet-300" : "text-muted-foreground"}`}>
+                                    <span className={`text-xs tabular-nums ${statusFilter === key ? "text-primary" : "text-muted-foreground"}`}>
                                         {statusCounts[key]}
                                     </span>
                                 </button>
@@ -342,7 +343,7 @@ export function UsersTab() {
                 <CardContent>
                     {usersLoading ? (
                         <div className="flex items-center justify-center py-12">
-                            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                            <Spinner className="w-6 h-6 text-muted-foreground" />
                         </div>
                     ) : (
                         <UsersTable

@@ -12,8 +12,6 @@ export type ReferenceImage = {
 export function useReferenceImages(
   referenceImages: ReferenceImage[],
   setReferenceImages: React.Dispatch<React.SetStateAction<ReferenceImage[]>>,
-  isReferenceDragActive: boolean,
-  setIsReferenceDragActive: React.Dispatch<React.SetStateAction<boolean>>,
 ) {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -80,29 +78,8 @@ export function useReferenceImages(
     reader.readAsDataURL(file);
   }
 
-  function handleImageSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(e.target.files || []);
+  function addReferenceFiles(files: File[]) {
     files.forEach(processReferenceFile);
-    // Reset input to allow re-selecting same file
-    e.target.value = "";
-  }
-
-  function handleReferenceDrop(e: React.DragEvent<HTMLLabelElement>) {
-    e.preventDefault();
-    setIsReferenceDragActive(false);
-    const files = Array.from(e.dataTransfer.files || []);
-    files.forEach(processReferenceFile);
-  }
-
-  function handleReferenceDragOver(e: React.DragEvent<HTMLLabelElement>) {
-    e.preventDefault();
-    if (!isReferenceDragActive) {
-      setIsReferenceDragActive(true);
-    }
-  }
-
-  function handleReferenceDragLeave() {
-    setIsReferenceDragActive(false);
   }
 
   function handleRemoveImage(imageId: string) {
@@ -110,10 +87,7 @@ export function useReferenceImages(
   }
 
   return {
-    handleImageSelect,
-    handleReferenceDrop,
-    handleReferenceDragOver,
-    handleReferenceDragLeave,
+    addReferenceFiles,
     handleRemoveImage,
   };
 }

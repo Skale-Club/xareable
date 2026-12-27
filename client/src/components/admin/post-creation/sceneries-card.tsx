@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { supabase } from "@/lib/supabase";
@@ -27,8 +28,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Image as ImageIcon, Plus, Pencil, Trash2, Upload, X, Loader2 } from "lucide-react";
-import { GradientIcon } from "@/components/ui/gradient-icon";
+import { Image as ImageIcon, Plus, Pencil, Trash2, Upload, X } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { slugifyCatalogId } from "@/lib/admin/utils";
@@ -236,7 +236,7 @@ export function SceneriesCard({ catalog, setCatalog }: SceneriesCardProps) {
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <div className="space-y-1 min-w-0">
           <CardTitle className="flex items-center gap-2">
-            <GradientIcon icon={ImageIcon} className="w-5 h-5" />
+            <ImageIcon aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
             {t("Sceneries")}
           </CardTitle>
           <CardDescription>
@@ -428,7 +428,7 @@ export function SceneriesCard({ catalog, setCatalog }: SceneriesCardProps) {
               {t("Cancel")}
             </Button>
             <Button type="button" onClick={submitForm} disabled={uploading}>
-              {uploading && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              {uploading && <Spinner />}
               {dialogMode?.type === "edit" ? t("Save Changes") : t("Create Scenery")}
             </Button>
           </DialogFooter>

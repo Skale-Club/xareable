@@ -2,6 +2,7 @@
  * IntegrationsTab - Admin integrations overview
  */
 
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
@@ -18,8 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { PageLoader } from "@/components/page-loader";
-import { Loader2, CreditCard, Database, KeyRound, Link2, CheckCircle2, AlertCircle, Users, Send, X, BarChart3, Megaphone } from "lucide-react";
-import { GradientIcon } from "@/components/ui/gradient-icon";
+import { CreditCard, Database, KeyRound, Link2, CheckCircle2, AlertCircle, Users, Send, X, BarChart3, Megaphone } from "lucide-react";
 import {
     GHL_STANDARD_MAPPING_PREFIX,
     type AdminIntegrationsStatus,
@@ -991,7 +991,7 @@ export function IntegrationsTab() {
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
-                        <GradientIcon icon={Link2} className="w-5 h-5" />
+                        <Link2 aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                         {t("Integrations")}
                     </CardTitle>
                     <CardDescription>
@@ -1242,7 +1242,7 @@ export function IntegrationsTab() {
                                 >
                                     {testGhlMutation.isPending ? (
                                         <>
-                                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                            <Spinner />
                                             {t("Testing...")}
                                         </>
                                     ) : t("Test Connection")}
@@ -1331,7 +1331,7 @@ export function IntegrationsTab() {
                                 >
                                     {testGa4Mutation.isPending ? (
                                         <>
-                                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                            <Spinner />
                                             {t("Testing...")}
                                         </>
                                     ) : t("Test Connection")}
@@ -1431,7 +1431,7 @@ export function IntegrationsTab() {
                                 >
                                     {testFacebookMutation.isPending ? (
                                         <>
-                                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                            <Spinner />
                                             {t("Testing...")}
                                         </>
                                     ) : t("Test Connection")}
@@ -1580,7 +1580,7 @@ export function IntegrationsTab() {
                                 >
                                     {testTelegramMutation.isPending ? (
                                         <>
-                                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                            <Spinner />
                                             {t("Testing...")}
                                         </>
                                     ) : t("Test Connection")}

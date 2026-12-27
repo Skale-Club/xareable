@@ -16,7 +16,6 @@ import {
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Languages, Plus, X } from "lucide-react";
-import { GradientIcon } from "@/components/ui/gradient-icon";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { slugifyCatalogId } from "@/lib/admin/utils";
@@ -144,7 +143,7 @@ export function TextStylesCard({ catalog, setCatalog }: TextStylesCardProps) {
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
         <div className="space-y-1">
           <CardTitle className="flex items-center gap-2">
-            <GradientIcon icon={Languages} className="w-5 h-5" />
+            <Languages aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
             {t("Font Styles")}
           </CardTitle>
           <CardDescription>{t("Manage the font directions available in post creation and editing.")}</CardDescription>
@@ -228,7 +227,7 @@ export function TextStylesCard({ catalog, setCatalog }: TextStylesCardProps) {
                         {style.label}
                       </span>
                       <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-[10px] text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded">{style.id}</span>
+                        <span className="text-[10px] text-muted-foreground font-mono bg-muted px-1.5 py-0.5 rounded-sm">{style.id}</span>
                         {style.categories?.length ? (
                           <Badge variant="secondary" className="text-[9px] px-1 py-0 h-4">
                             {style.categories.length} {t("Tags")}
@@ -240,7 +239,7 @@ export function TextStylesCard({ catalog, setCatalog }: TextStylesCardProps) {
                     {/* Right/Center: Compact Visual Preview */}
                     <div className="flex-1 flex justify-end min-w-0 px-2 overflow-hidden">
                       <div 
-                        className="max-w-full px-3 py-1.5 rounded-md bg-violet-400/5 border border-violet-400/10 truncate flex items-center justify-end"
+                        className="max-w-full px-3 py-1.5 rounded-md bg-primary/5 border border-primary/10 truncate flex items-center justify-end"
                         style={{ fontFamily: style.preview.font_family }}
                         title={style.preview.sample_text || style.label}
                       >
@@ -267,7 +266,7 @@ export function TextStylesCard({ catalog, setCatalog }: TextStylesCardProps) {
                   <div className="space-y-6">
                     {/* Visual Preview (Large version for when expanded) */}
                     <div
-                      className="rounded-xl border border-violet-400/20 bg-violet-400/5 px-6 py-8 flex items-center justify-center text-center overflow-hidden"
+                      className="rounded-xl border border-primary/20 bg-primary/5 px-6 py-8 flex items-center justify-center text-center overflow-hidden"
                       style={{ fontFamily: style.preview.font_family }}
                     >
                       <div className="text-3xl sm:text-4xl leading-tight text-foreground/90">

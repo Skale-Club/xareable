@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { Suspense, useEffect, useRef } from "react";
 import { lazyWithRetry as lazy } from "@/lib/lazy-with-retry";
 import { Switch, Route, Redirect, useLocation } from "wouter";
@@ -16,7 +17,7 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Seo, buildPageTitle } from "@/components/seo";
 import { LanguageToggle } from "@/components/ui/LanguageToggle";
-import { Loader2, Shield, ShieldOff } from "lucide-react";
+import { Shield, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -52,7 +53,7 @@ function FullScreenSuspenseFallback() {
 function ContentSuspenseFallback() {
   return (
     <div className="flex-1 flex items-center justify-center">
-      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+      <Spinner className="w-6 h-6 text-muted-foreground" />
     </div>
   );
 }
@@ -316,7 +317,7 @@ function AppContent() {
                       </Button>
                     </div>
                   </header>
-                  <main className="flex flex-1 flex-col overflow-hidden rounded-t-[1.5rem] border-t border-card-border bg-background md:rounded-[1.5rem] md:border">
+                  <main className="flex flex-1 flex-col overflow-hidden rounded-t-2xl border-t border-card-border bg-background md:rounded-2xl md:border">
                     <Suspense fallback={<ContentSuspenseFallback />}>
                       {isCompanyDirectory ? <WorkspacesPage administration /> : <AdminPage initialTab={adminTab} />}
                     </Suspense>
@@ -378,7 +379,7 @@ function AppContent() {
                 )}
               </div>
             </header>
-            <main className="flex flex-1 flex-col overflow-hidden rounded-t-[1.5rem] border-t border-card-border bg-background md:rounded-[1.5rem] md:border">
+            <main className="flex flex-1 flex-col overflow-hidden rounded-t-2xl border-t border-card-border bg-background md:rounded-2xl md:border">
               <Suspense fallback={<ContentSuspenseFallback />}>
                 {company && location === "/settings" ? (
                   <WorkspaceSettingsPage key={company.id} workspace={company} />

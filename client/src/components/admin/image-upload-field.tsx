@@ -2,9 +2,10 @@
  * ImageUploadField - Reusable image upload component with preview
  */
 
+import { Spinner } from "@/components/ui/spinner";
 import { Label } from "@/components/ui/label";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Loader2, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { useState } from "react";
 
 interface ImageUploadFieldProps {
@@ -101,7 +102,7 @@ export function ImageUploadField({
                             <div className="text-center text-white">
                                 {uploading ? (
                                     <>
-                                        <Loader2 className="w-6 h-6 mx-auto mb-2 animate-spin" />
+                                        <Spinner className="w-6 h-6 mx-auto mb-2" />
                                         <p className="text-sm font-medium">{t("Uploading...")}</p>
                                     </>
                                 ) : (
@@ -118,7 +119,7 @@ export function ImageUploadField({
                         <div className="text-center">
                             {uploading ? (
                                 <>
-                                    <Loader2 className="w-8 h-8 mx-auto mb-2 animate-spin text-muted-foreground" />
+                                    <Spinner className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
                                     <p className="text-sm text-muted-foreground font-medium">{t("Uploading...")}</p>
                                 </>
                             ) : (

@@ -423,7 +423,7 @@ export default function LandingPage() {
                 <Card className="h-full hover-elevate border-border/50">
                   <CardContent className="p-6">
                     <div
-                      className="mb-5 flex h-12 w-12 items-center justify-center rounded-md bg-white/5 text-violet-300"
+                      className="mb-5 flex h-12 w-12 items-center justify-center rounded-md bg-white/5 text-primary"
                     >
                       <feature.icon className="h-6 w-6" />
                     </div>
@@ -526,7 +526,7 @@ export default function LandingPage() {
                       {Array.from({ length: testimonial.stars }).map((_, j) => (
                         <Star
                           key={j}
-                          className="w-4 h-4 fill-amber-300 text-amber-300"
+                          className="w-4 h-4 fill-warning text-warning"
                         />
                       ))}
                     </div>
@@ -558,7 +558,7 @@ export default function LandingPage() {
             viewport={{ once: true, margin: "-100px" }}
             variants={fadeUp}
             custom={0}
-            className="relative mx-auto max-w-4xl rounded-[2rem] border border-card-border bg-card px-8 pb-10 pt-12 text-white md:px-12 md:py-12"
+            className="relative mx-auto max-w-4xl rounded-3xl border border-card-border bg-card px-8 pb-10 pt-12 text-white md:px-12 md:py-12"
           >
             <div className="relative z-10 grid grid-cols-1 md:grid-cols-[7fr_3fr] gap-4 items-center">
               <div className="text-center md:text-left">

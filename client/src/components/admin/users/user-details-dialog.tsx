@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -8,9 +9,8 @@ import { useQuery } from "@tanstack/react-query";
 import { adminFetch, formatCost } from "@/lib/admin/utils";
 import { useTranslation } from "@/hooks/useTranslation";
 import type { AdminUser, UserPost } from "@/lib/admin/types";
-import { Loader2, Image as ImageIcon, Maximize2, ChevronLeft, ChevronRight, Bug, Copy, Check, VideoIcon, Sparkles, FileText, Calendar, DollarSign, Edit3 } from "lucide-react";
+import { Image as ImageIcon, Maximize2, ChevronLeft, ChevronRight, Bug, Copy, Check, VideoIcon, Sparkles, FileText, Calendar, DollarSign, Edit3 } from "lucide-react";
 import { isVideoUrl } from "@/lib/media";
-import { GradientIcon } from "@/components/ui/gradient-icon";
 
 interface UserDetailsDialogProps {
     user: AdminUser | null;
@@ -113,7 +113,7 @@ function PostDetailDialog({ post, open, onOpenChange, allPosts, onNavigate }: Po
                     <div className="flex items-center justify-between">
                         <div>
                             <DialogTitle className="text-xl flex items-center gap-2">
-                                <GradientIcon icon={FileText} className="w-5 h-5" />
+                                <FileText aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                                 {t("Post Details")}
                             </DialogTitle>
                         </div>
@@ -156,7 +156,7 @@ function PostDetailDialog({ post, open, onOpenChange, allPosts, onNavigate }: Po
                                     className="h-8 gap-1.5 text-xs"
                                     onClick={handleCopyDebug}
                                 >
-                                    {copied ? <Check className="w-3.5 h-3.5 text-green-600" /> : <Copy className="w-3.5 h-3.5" />}
+                                    {copied ? <Check className="w-3.5 h-3.5 text-success" /> : <Copy className="w-3.5 h-3.5" />}
                                     {copied ? t("Copied") : t("Copy JSON")}
                                 </Button>
                                 <Button
@@ -202,7 +202,7 @@ function PostDetailDialog({ post, open, onOpenChange, allPosts, onNavigate }: Po
                         <Card className="shadow-sm">
                             <CardContent className="p-4 flex flex-col justify-center">
                                 <p className="text-xs text-muted-foreground font-medium mb-1 flex items-center gap-1.5"><DollarSign className="w-3.5 h-3.5" /> {t("Total Cost")}</p>
-                                <p className="text-xl font-semibold font-mono text-green-600 dark:text-green-500">{formatCost(post.total_cost_usd_micros)}</p>
+                                <p className="text-xl font-semibold font-mono text-success ">{formatCost(post.total_cost_usd_micros)}</p>
                                 <p className="text-[11px] text-muted-foreground">{t("Billed")} {formatCost(post.total_charged_amount_micros)}</p>
                             </CardContent>
                         </Card>
@@ -277,7 +277,7 @@ function PostDetailDialog({ post, open, onOpenChange, allPosts, onNavigate }: Po
                         <div className="md:col-span-2 space-y-4 flex flex-col">
                             <div className="border rounded-lg overflow-hidden shadow-sm">
                                 <div className="bg-muted/40 px-4 py-2.5 border-b flex items-center gap-2">
-                                    <GradientIcon icon={Sparkles} className="w-4 h-4" />
+                                    <Sparkles aria-hidden="true" className="w-4 h-4 shrink-0 text-muted-foreground" />
                                     <h4 className="text-sm font-medium">{t("AI Prompt Used")}</h4>
                                 </div>
                                 <div className="p-4 bg-card text-sm text-muted-foreground leading-relaxed">
@@ -289,7 +289,7 @@ function PostDetailDialog({ post, open, onOpenChange, allPosts, onNavigate }: Po
                                 <div className="border rounded-lg overflow-hidden shadow-sm flex flex-col">
                                     <div className="bg-muted/40 px-4 py-2 border-b flex items-center justify-between">
                                         <div className="flex items-center gap-2">
-                                            <GradientIcon icon={FileText} className="w-4 h-4" />
+                                            <FileText aria-hidden="true" className="w-4 h-4 shrink-0 text-muted-foreground" />
                                             <h4 className="text-sm font-medium">{t("Generated Caption")}</h4>
                                         </div>
                                         <Button
@@ -300,7 +300,7 @@ function PostDetailDialog({ post, open, onOpenChange, allPosts, onNavigate }: Po
                                         >
                                             {copied ? (
                                                 <>
-                                                    <Check className="w-3 h-3 text-green-600" />
+                                                    <Check className="w-3 h-3 text-success" />
                                                     {t("Copied")}
                                                 </>
                                             ) : (
@@ -379,7 +379,7 @@ function PostDetailDialog({ post, open, onOpenChange, allPosts, onNavigate }: Po
                                     className="h-5 w-5 rounded-sm hover:bg-background"
                                     onClick={handleCopyPostId}
                                 >
-                                    {copiedPostId ? <Check className="w-3 h-3 text-green-600" /> : <Copy className="w-3 h-3 text-muted-foreground" />}
+                                    {copiedPostId ? <Check className="w-3 h-3 text-success" /> : <Copy className="w-3 h-3 text-muted-foreground" />}
                                 </Button>
                             </div>
                         </div>
@@ -477,7 +477,7 @@ export function UserDetailsDialog({ user, open, onOpenChange }: UserDetailsDialo
                             <Card className="shadow-sm">
                                 <CardContent className="p-3">
                                     <p className="text-[11px] text-muted-foreground">{t("User total cost")}</p>
-                                    <p className="text-base font-semibold font-mono text-green-600 dark:text-green-500">
+                                    <p className="text-base font-semibold font-mono text-success ">
                                         {formatCost(userSpendTotals.totalCostUsdMicros)}
                                     </p>
                                     <p className="text-[10px] text-muted-foreground mt-1">
@@ -500,7 +500,7 @@ export function UserDetailsDialog({ user, open, onOpenChange }: UserDetailsDialo
                     )}
                     {isLoading ? (
                         <div className="flex items-center justify-center h-32">
-                            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                            <Spinner className="w-6 h-6 text-muted-foreground" />
                         </div>
                     ) : isError ? (
                         <div className="text-center py-12 text-sm text-destructive border rounded-lg border-dashed border-destructive/40">
@@ -528,12 +528,12 @@ export function UserDetailsDialog({ user, open, onOpenChange }: UserDetailsDialo
                                 </TableHeader>
                                 <TableBody>
                                     {postList.map((post) => (
-                                        <TableRow key={post.id} className={post.status === 'failed' ? "bg-red-500/10 hover:bg-red-500/20" : "bg-green-500/10 hover:bg-green-500/20"}>
+                                        <TableRow key={post.id} className={post.status === 'failed' ? "bg-destructive/10 hover:bg-destructive/20" : "bg-success/10 hover:bg-success/20"}>
                                             <TableCell>
                                                 {post.status === 'failed' ? (
                                                     <Badge variant="destructive" className="text-[10px]">Failed</Badge>
                                                 ) : (
-                                                    <Badge className="bg-green-600 hover:bg-green-700 text-[10px]">Success</Badge>
+                                                    <Badge className="bg-success hover:bg-success text-[10px]">Success</Badge>
                                                 )}
                                             </TableCell>
                                             <TableCell>

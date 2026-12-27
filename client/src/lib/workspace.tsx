@@ -35,6 +35,8 @@ type WorkspaceState = {
   reloadWorkspaces: () => Promise<void>;
 };
 
+export const roleLabels: Record<WorkspaceRole, string> = { owner: "Owner", manager: "Manager", creator: "Creator", viewer: "Viewer" };
+
 const ACTIVE_WORKSPACE_KEY = "xareable_active_workspace_id";
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 

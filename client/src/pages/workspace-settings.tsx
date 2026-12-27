@@ -205,7 +205,7 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
                           </>
                         ) : (
                           <div className="flex items-center gap-2 text-sm">
-                            <span className="size-5 rounded border" style={{ backgroundColor: color }} />
+                            <span className="size-5 rounded-sm border" style={{ backgroundColor: color }} />
                             {color}
                           </div>
                         )}

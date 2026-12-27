@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Loader2, Banknote, Settings2, BarChart3, Receipt } from "lucide-react";
+import { Banknote, Settings2, BarChart3, Receipt } from "lucide-react";
 import { PageLoader } from "@/components/page-loader";
 import type {
   BillingLedgerResponse,
@@ -323,7 +324,7 @@ export default function CreditsPage() {
                       {t("Move to Core to unlock the account usage panel and advanced controls.")}
                     </div>
                     <Button onClick={() => subscribeMutation.mutate()} disabled={subscribeMutation.isPending}>
-                      {subscribeMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                      {subscribeMutation.isPending && <Spinner />}
                       {t("Upgrade to Core")}
                     </Button>
                   </CardContent>
@@ -370,7 +371,7 @@ export default function CreditsPage() {
                     </div>
                   </div>
                   <Button onClick={() => subscribeMutation.mutate()} disabled={subscribeMutation.isPending}>
-                    {subscribeMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                    {subscribeMutation.isPending && <Spinner />}
                     {t("Change plan")}
                   </Button>
                 </div>
@@ -383,7 +384,7 @@ export default function CreditsPage() {
                     </div>
                   </div>
                   <Button variant="outline" onClick={() => portalMutation.mutate()} disabled={portalMutation.isPending}>
-                    {portalMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                    {portalMutation.isPending && <Spinner />}
                     {t("Update payment method")}
                   </Button>
                 </div>
@@ -396,7 +397,7 @@ export default function CreditsPage() {
                     </div>
                   </div>
                   <Button variant="outline" onClick={() => portalMutation.mutate()} disabled={portalMutation.isPending}>
-                    {portalMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+                    {portalMutation.isPending && <Spinner />}
                     {t("Cancel subscription")}
                   </Button>
                 </div>
@@ -570,7 +571,7 @@ export default function CreditsPage() {
                                 <div className="text-xs text-muted-foreground">{new Date(entry.created_at).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}</div>
                               </div>
                               <div className="text-right">
-                                <div className={entry.amount_micros < 0 ? "text-destructive" : "text-green-600"}>
+                                <div className={entry.amount_micros < 0 ? "text-destructive" : "text-success"}>
                                   {entry.amount_micros < 0 ? "-" : "+"}{formatMicros(Math.abs(entry.amount_micros))}
                                 </div>
                                 <div className="text-xs text-muted-foreground">
@@ -644,7 +645,7 @@ export default function CreditsPage() {
           </div>
 
           <Button onClick={submitControls} disabled={controlsMutation.isPending}>
-            {controlsMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            {controlsMutation.isPending && <Spinner />}
             {t("Save")}
           </Button>
         </DialogContent>
@@ -679,7 +680,7 @@ export default function CreditsPage() {
             onClick={() => purchasePackMutation.mutate(Number(selectedPackMicros))}
             disabled={purchasePackMutation.isPending || !selectedPackIsValid}
           >
-            {purchasePackMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            {purchasePackMutation.isPending && <Spinner />}
             {t("Continue to payment")}
           </Button>
         </DialogContent>

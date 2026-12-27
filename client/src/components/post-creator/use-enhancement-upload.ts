@@ -10,9 +10,7 @@ export type EnhancementFile = {
 };
 
 export function useEnhancementUpload(
-  isEnhancementDragActive: boolean,
   setEnhancementFile: React.Dispatch<React.SetStateAction<EnhancementFile | null>>,
-  setIsEnhancementDragActive: React.Dispatch<React.SetStateAction<boolean>>,
 ) {
   const { t } = useTranslation();
   const { toast } = useToast();
@@ -49,28 +47,6 @@ export function useEnhancementUpload(
     reader.readAsDataURL(file);
   }
 
-  function handleEnhancementSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) processEnhancementFile(file);
-    e.target.value = "";
-  }
-
-  function handleEnhancementDrop(e: React.DragEvent<HTMLLabelElement>) {
-    e.preventDefault();
-    setIsEnhancementDragActive(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) processEnhancementFile(file);
-  }
-
-  function handleEnhancementDragOver(e: React.DragEvent<HTMLLabelElement>) {
-    e.preventDefault();
-    if (!isEnhancementDragActive) setIsEnhancementDragActive(true);
-  }
-
-  function handleEnhancementDragLeave() {
-    setIsEnhancementDragActive(false);
-  }
-
   function clearEnhancementFile() {
     setEnhancementFile((prev) => {
       if (prev?.preview) URL.revokeObjectURL(prev.preview);
@@ -79,10 +55,7 @@ export function useEnhancementUpload(
   }
 
   return {
-    handleEnhancementSelect,
-    handleEnhancementDrop,
-    handleEnhancementDragOver,
-    handleEnhancementDragLeave,
+    processEnhancementFile,
     clearEnhancementFile,
   };
 }

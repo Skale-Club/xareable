@@ -3,7 +3,6 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, SelectGroup, SelectLabel } from "@/components/ui/select";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Cpu } from "lucide-react";
-import { GradientIcon } from "@/components/ui/gradient-icon";
 import type { StyleCatalog, AIModels } from "@shared/schema";
 
 interface AIModelsCardProps {
@@ -44,7 +43,7 @@ export function AIModelsCard({ catalog, setCatalog }: AIModelsCardProps) {
         <Card className="shadow-none border-border">
             <CardHeader className="pb-4">
                 <CardTitle className="flex items-center gap-2">
-                    <GradientIcon icon={Cpu} className="w-5 h-5" />
+                    <Cpu aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
                     {t("AI Models")}
                 </CardTitle>
                 <CardDescription>{t("Select which AI models handle specific tasks across the platform.")}</CardDescription>

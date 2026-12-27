@@ -1,16 +1,19 @@
+import { FormField } from "@/components/ui/form-field";
+import { LoadingState } from "@/components/ui/spinner";
+import { EntityAvatar } from "@/components/ui/entity-avatar";
+import { IconAction } from "@/components/ui/icon-action";
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Mail, Trash2 } from "lucide-react";
 import { useTranslation } from "@/hooks/useTranslation";
 import { queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
-import { platformWorkspacesQueryKey, workspacesQueryKey, workspaceRequest } from "@/lib/workspace";
+import { OptionSelect } from "@/components/ui/option-select";
+import { platformWorkspacesQueryKey, roleLabels, workspacesQueryKey, workspaceRequest } from "@/lib/workspace";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { WORKSPACE_ROLES, type WorkspaceRole } from "@shared/schema";
 
 type MembersResponse = {
@@ -81,16 +84,8 @@ export function WorkspaceMembersDialog({ workspaceId, workspaceName, onClose }: 
   });
 
   const roleSelect = (value: WorkspaceRole, onChange: (next: WorkspaceRole) => void, testId: string) => (
-    <Select value={value} onValueChange={(next) => onChange(next as WorkspaceRole)}>
-      <SelectTrigger className="w-32 capitalize" data-testid={testId}>
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {WORKSPACE_ROLES.map((option) => (
-          <SelectItem key={option} value={option} className="capitalize">{t(option)}</SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <OptionSelect value={value} onChange={onChange} label={t("Role")} className="w-36 shrink-0" testId={testId}
+      options={WORKSPACE_ROLES.map(option => ({ value: option, label: t(roleLabels[option]) }))} />
   );
 
   return (
@@ -103,53 +98,46 @@ export function WorkspaceMembersDialog({ workspaceId, workspaceName, onClose }: 
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-          <div className="flex-1 space-y-2">
-            <Label htmlFor="invite-email">{t("Email")}</Label>
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+          event.preventDefault();
+          if (email.includes("@") && !invite.isPending) invite.mutate();
+        }}>
+          <FormField label={t("Email")} htmlFor="invite-email" className="min-w-48 flex-1">
             <Input id="invite-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@company.com" />
-          </div>
+          </FormField>
           {roleSelect(role, setRole, "select-invite-role")}
-          <Button onClick={() => invite.mutate()} disabled={!email.includes("@") || invite.isPending} data-testid="button-invite-member">
+          <Button type="submit" disabled={!email.includes("@") || invite.isPending} data-testid="button-invite-member">
             {t("Add")}
           </Button>
-        </div>
+        </form>
 
-        {isLoading ? (
-          <p className="text-sm text-muted-foreground">{t("Loading…")}</p>
-        ) : error ? (
-          <p className="text-sm text-destructive">{(error as Error).message}</p>
+        {isLoading ? <LoadingState /> : error ? (
+          <p role="alert" className="text-sm text-destructive">{(error as Error).message}</p>
         ) : (
-          <div className="space-y-4">
-            <ul className="divide-y rounded-md border" data-testid="workspace-member-list">
-              {(data?.members || []).map((member) => (
-                <li key={member.user_id} className="flex items-center gap-2 p-3">
-                  <span className="min-w-0 flex-1 truncate text-sm">{member.email || member.user_id}</span>
-                  {roleSelect(member.role, (nextRole) => changeRole.mutate({ userId: member.user_id, nextRole }), `select-role-${member.user_id}`)}
-                  <Button size="icon" variant="ghost" aria-label={t("Remove member")} onClick={() => removeMember.mutate(member.user_id)}>
-                    <Trash2 className="h-4 w-4" />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-
-            {(data?.invites?.length ?? 0) > 0 && (
-              <div>
-                <p className="mb-2 text-sm font-medium">{t("Waiting to sign in")}</p>
-                <ul className="divide-y rounded-md border">
-                  {data!.invites.map((pending) => (
-                    <li key={pending.id} className="flex items-center gap-2 p-3">
-                      <Mail className="h-4 w-4 text-muted-foreground" />
-                      <span className="min-w-0 flex-1 truncate text-sm">{pending.email}</span>
-                      <span className="rounded-full bg-muted px-2 py-1 text-xs capitalize">{t(pending.role)}</span>
-                      <Button size="icon" variant="ghost" aria-label={t("Cancel invite")} onClick={() => cancelInvite.mutate(pending.id)}>
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
+          <ul className="divide-y divide-card-border border-t border-card-border" data-testid="workspace-member-list">
+            {(data?.members || []).map((member) => (
+              <li key={member.user_id} className="flex items-center gap-3 py-3">
+                <EntityAvatar name={member.email || "?"} size="sm" round />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{member.email || member.user_id}</span>
+                  {member.user_id === userId && <span className="block text-xs text-muted-foreground">{t("You")}</span>}
+                </span>
+                {roleSelect(member.role, (nextRole) => changeRole.mutate({ userId: member.user_id, nextRole }), `select-role-${member.user_id}`)}
+                <IconAction icon={Trash2} label={t("Remove member")} onClick={() => removeMember.mutate(member.user_id)} />
+              </li>
+            ))}
+            {(data?.invites || []).map((pending) => (
+              <li key={pending.id} className="flex items-center gap-3 py-3">
+                <EntityAvatar name={pending.email} icon={Mail} size="sm" round className="bg-transparent ring-1 ring-inset ring-border" />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium">{pending.email}</span>
+                  <span className="block text-xs text-muted-foreground">{t("Waiting to sign in")}</span>
+                </span>
+                <span className="w-36 shrink-0 px-3 text-sm text-muted-foreground">{t(roleLabels[pending.role])}</span>
+                <IconAction icon={Trash2} label={t("Cancel invite")} onClick={() => cancelInvite.mutate(pending.id)} />
+              </li>
+            ))}
+          </ul>
         )}
       </DialogContent>
     </Dialog>

@@ -14,14 +14,14 @@ export function WorkspacePostMediaPreview({ imageUrls, videoUrl }: { imageUrls: 
   const src = imageUrls[index];
   if (videoUrl) {
     return <video src={videoUrl} poster={src} controls playsInline preload="metadata"
-      className="max-h-64 w-full rounded-md bg-muted object-contain" />;
+      className="mx-auto max-h-[55dvh] max-w-full rounded-xl" />;
   }
   if (!src) return null;
 
   return (
     <div className="space-y-2">
       <img src={src} alt={imageUrls.length > 1 ? `${t("Slide")} ${index + 1}` : ""}
-        referrerPolicy="no-referrer" className="max-h-64 w-full rounded-md bg-muted object-contain" />
+        referrerPolicy="no-referrer" className="mx-auto max-h-[55dvh] max-w-full rounded-xl" />
       {imageUrls.length > 1 && (
         <div className="flex items-center justify-center gap-3">
           <Button type="button" variant="outline" size="icon" disabled={index === 0}
@@ -52,9 +52,9 @@ export function WorkspaceCarouselOrder({ imageUrls, disabled, onMove, onRemove }
   return (
     <ol aria-label={t("Slide order")} className="space-y-2">
       {imageUrls.map((imageUrl, index) => (
-        <li key={imageUrl} className="flex items-center gap-2 rounded-md border p-2">
+        <li key={imageUrl} className="flex items-center gap-2 rounded-xl border p-2">
           <img src={imageUrl} alt="" referrerPolicy="no-referrer"
-            className="h-12 w-12 shrink-0 rounded bg-muted object-contain" />
+            className="h-12 w-12 shrink-0 rounded-md bg-muted object-contain" />
           <div className="min-w-0 flex-1 text-sm">
             <p className="font-medium">{t("Slide")} {index + 1}</p>
             {index === 0 && <p className="text-xs text-muted-foreground">{t("Cover")}</p>}

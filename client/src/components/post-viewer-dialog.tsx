@@ -1,25 +1,18 @@
+import { cn } from "@/lib/utils";
+import { Progress } from "@/components/ui/progress";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { IconAction } from "@/components/ui/icon-action";
+import { Badge } from "@/components/ui/badge";
+import { Spinner } from "@/components/ui/spinner";
 import { useState, useEffect, useRef } from "react";
-import {
-    Dialog,
-    DialogClose,
-    DialogContent,
-    DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Download, Calendar, Copy, Edit3, ChevronLeft, ChevronRight, Loader2, ImageIcon, VideoIcon, RotateCcw, RefreshCw, Trash2, LayoutPanelTop, X, ThumbsUp, ThumbsDown, Share2 } from "lucide-react";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+  Download, Copy, Edit3, ChevronLeft, ChevronRight, ImageIcon, RotateCcw, RefreshCw, Trash2, ThumbsUp, ThumbsDown, Share2,
+} from "lucide-react";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { usePostViewer } from "@/lib/post-viewer";
 import { supabase } from "@/lib/supabase";
 import type { PostVersion, PostSlide, GenerationParams } from "@shared/schema";
@@ -30,7 +23,6 @@ import { apiRequest } from "@/lib/queryClient";
 import { fetchSSE } from "@/lib/sse-fetch";
 import { buildQuickRemakeRequest, buildCarouselSlideQuickRemakeRequest } from "@/lib/quick-remake";
 import { QuickRemakeGeneratingState } from "@/components/quick-remake-generating-state";
-import { ExpirationTimer } from "@/components/expiration-timer";
 
 export function PostViewerDialog() {
     const { viewingPost, openViewer, updateViewingPost, closeViewer } = usePostViewer();
@@ -462,15 +454,43 @@ export function PostViewerDialog() {
         }
     }
 
+    const isCarousel = post.content_type === "carousel";
+    const slide = carouselSlides[currentSlideIndex];
+    const loadingMedia = isCarousel ? loadingSlides : loadingVersions;
+    const mediaUrl = isCarousel ? slide?.image_url || post.image_url : currentPreviewMedia;
+    const caption = (liveCaption ?? post.caption ?? "").trim();
+    // Posts made before expiry dates were stored count 30 days from creation.
+    const expiresAt = post.expires_at ??
+        (post.created_at ? new Date(new Date(post.created_at).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString() : null);
+
+    async function handleDownload() {
+        const url = isCarousel ? slide?.image_url || post.image_url : currentOriginalMedia;
+        if (!url) return;
+        try {
+            const blob = await (await fetch(url)).blob();
+            const objectUrl = window.URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.href = objectUrl;
+            link.download = url.split("/").pop() || (isCurrentVideo ? "video.mp4" : "image.png");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            window.URL.revokeObjectURL(objectUrl);
+        } catch (error) {
+            console.error("Download failed:", error);
+            toast({ title: t("Download failed"), variant: "destructive" });
+        }
+    }
+
     return (
         <>
             <Dialog open={!!viewingPost} onOpenChange={(open) => !open && closeViewer()}>
                 <DialogContent
-                    className="w-[calc(100%-2rem)] sm:w-full max-w-2xl h-[80vh] max-h-[80vh] p-0 overflow-hidden rounded-xl"
+                    className="block max-w-5xl overflow-y-auto p-0 sm:p-0 md:grid md:h-[min(44rem,88dvh)] md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-0 md:overflow-hidden"
+                    aria-describedby={undefined}
                     data-testid="dialog-post-viewer"
-                    showCloseButton={false}
                     onKeyDown={(e) => {
-                        if (post.content_type !== "carousel" || carouselSlides.length === 0) return;
+                        if (!isCarousel || carouselSlides.length === 0) return;
                         if (e.key === "ArrowLeft") {
                             e.preventDefault();
                             setCurrentSlideIndex((i) => Math.max(0, i - 1));
@@ -480,403 +500,129 @@ export function PostViewerDialog() {
                         }
                     }}
                 >
-                    {/* Custom close — distinct circular target, separated from caption-action icons */}
-                    <TooltipProvider delayDuration={200}>
-                        <Tooltip>
-                            <TooltipTrigger asChild>
-                                <DialogClose
-                                    className="absolute top-3 right-3 z-10 inline-flex h-9 w-9 items-center justify-center rounded-full bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                                    data-testid="button-close-post-viewer"
-                                >
-                                    <X className="h-4 w-4" />
-                                    <span className="sr-only">{t("Close")}</span>
-                                </DialogClose>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom">
-                                <p className="text-xs">{t("Close")}</p>
-                            </TooltipContent>
-                        </Tooltip>
-                    </TooltipProvider>
-                    <div className="h-full overflow-y-auto p-6">
-                        <div className="flex flex-col md:flex-row gap-5 items-start">
-                                <div className="w-full md:w-1/2">
-                                <div className="mb-3 flex min-h-[28px] flex-col justify-center gap-1.5 pr-12 md:pr-0">
-                                    <DialogTitle className="text-left leading-none m-0">{t("Post Details")}</DialogTitle>
-                                    <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                                        <div className="flex items-center gap-1">
-                                            <Calendar className="w-3.5 h-3.5" />
-                                            <span>{formatDate(post.created_at)}</span>
-                                        </div>
-                                    </div>
+                    <div className="flex min-h-64 min-w-0 flex-col bg-black/40 md:min-h-0">
+                        <div className="relative flex min-h-0 flex-1 items-center justify-center p-4">
+                            {loadingMedia ? <Spinner className="size-6 text-muted-foreground" />
+                                : !isCarousel && isCurrentVideo && currentOriginalMedia ? (
+                                    <video src={currentOriginalMedia} poster={currentPreviewMedia || undefined} controls autoPlay loop
+                                        className="max-h-[55dvh] max-w-full rounded-lg md:max-h-full" />
+                                ) : mediaUrl ? (
+                                    <img
+                                        src={mediaUrl}
+                                        alt={isCarousel ? t("Slide {n} of {total}").replace("{n}", String(currentSlideIndex + 1)).replace("{total}", String(carouselSlides.length || 1)) : t("Post")}
+                                        // The small version fills the frame while the full one loads.
+                                        style={!isCarousel && currentThumbnailHint && currentThumbnailHint !== mediaUrl
+                                            ? { background: `center / contain no-repeat url("${currentThumbnailHint}")` } : undefined}
+                                        className="max-h-[55dvh] max-w-full rounded-lg object-contain md:max-h-full"
+                                    />
+                                ) : isCarousel ? <p className="text-sm text-muted-foreground">{t("No slides available.")}</p>
+                                : <ImageIcon className="size-8 text-muted-foreground" />}
+                            {!isCarousel && totalVersions > 1 && <Badge variant="overlay" className="absolute left-6 top-6">{currentVersionLabel}</Badge>}
+                        </div>
+                        {isCarousel && carouselSlides.length > 0 && (
+                            <div className="flex items-center justify-center gap-2 p-3" data-testid="carousel-slide-nav">
+                                <IconAction icon={ChevronLeft} label={t("Previous slide")} disabled={currentSlideIndex === 0}
+                                    onClick={() => setCurrentSlideIndex((i) => Math.max(0, i - 1))} data-testid="button-slide-prev" />
+                                <span className="min-w-16 text-center text-sm tabular-nums text-muted-foreground" data-testid="text-slide-counter">
+                                    {currentSlideIndex + 1} / {carouselSlides.length}
+                                </span>
+                                <IconAction icon={ChevronRight} label={t("Next slide")} disabled={currentSlideIndex === carouselSlides.length - 1}
+                                    onClick={() => setCurrentSlideIndex((i) => Math.min(carouselSlides.length - 1, i + 1))} data-testid="button-slide-next" />
+                            </div>
+                        )}
+                        {!isCarousel && totalVersions > 1 && (
+                            <div className="flex items-center justify-center gap-2 p-3">
+                                <IconAction icon={ChevronLeft} label={t("Previous version")} onClick={handlePreviousVersion} disabled={currentVersionIndex === 0} />
+                                <span className="min-w-16 text-center text-sm tabular-nums text-muted-foreground">{currentVersionIndex + 1} / {totalVersions}</span>
+                                <IconAction icon={ChevronRight} label={t("Next version")} onClick={handleNextVersion} disabled={currentVersionIndex === versions.length} />
+                                <IconAction icon={Trash2} label={isShowingOriginal ? t("Delete original") : t("Delete this version")} disabled={isDeletingVersion}
+                                    onClick={() => setPendingDeleteVersionIndex(currentVersionIndex)} data-testid="button-delete-version" />
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="flex min-w-0 flex-col gap-5 p-5 sm:p-6 md:min-h-0">
+                        <div className="pr-8">
+                            <DialogTitle>{t("Post Details")}</DialogTitle>
+                            <p className="mt-1.5 text-sm text-muted-foreground">{formatDate(post.created_at)}</p>
+                        </div>
+
+                        <div className="flex min-h-0 flex-1 flex-col">
+                            <div className="mb-1 flex min-h-8 items-center justify-between">
+                                <h3 className="text-sm font-medium">{t("Caption")}</h3>
+                                <div className="flex items-center">
+                                    <IconAction icon={RefreshCw} label={t("Remake caption")} onClick={handleRemakeCaption} disabled={isCaptionRemaking}
+                                        className={cn(isCaptionRemaking && "[&_svg]:animate-spin")} data-testid="button-remake-caption" />
+                                    <IconAction icon={Copy} label={t("Copy the content")} onClick={handleCopyCaption} disabled={!caption} data-testid="button-copy-caption" />
                                 </div>
-                                {/* Image/Video/Carousel with version navigation */}
-                                <div className="relative rounded-md overflow-hidden bg-muted/50">
-                                    {post.content_type === "carousel" ? (
-                                        // ── Carousel branch (GLRY-03) ──
-                                        loadingSlides ? (
-                                            <div className="aspect-square w-full flex items-center justify-center">
-                                                <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-                                            </div>
-                                        ) : carouselSlides.length > 0 ? (
-                                            <img
-                                                src={carouselSlides[currentSlideIndex]?.image_url || post.image_url || ""}
-                                                alt={t("Slide {n} of {total}")
-                                                    .replace("{n}", String(currentSlideIndex + 1))
-                                                    .replace("{total}", String(carouselSlides.length))}
-                                                className="w-full h-auto object-contain"
-                                            />
-                                        ) : slidesFetchFailed && post.image_url ? (
-                                            // Fallback: show slide-1 cover (post.image_url)
-                                            <img
-                                                src={post.image_url}
-                                                alt={t("Slide {n} of {total}").replace("{n}", "1").replace("{total}", "1")}
-                                                className="w-full h-auto object-contain"
-                                            />
-                                        ) : (
-                                            <div className="aspect-square w-full flex items-center justify-center">
-                                                <p className="text-sm text-muted-foreground">{t("No slides available.")}</p>
-                                            </div>
-                                        )
-                                    ) : loadingVersions ? (
-                                        <div className="aspect-square w-full flex items-center justify-center">
-                                            <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-                                        </div>
-                                    ) : isCurrentVideo && currentOriginalMedia ? (
-                                        <video
-                                            src={currentOriginalMedia}
-                                            poster={currentPreviewMedia || undefined}
-                                            controls
-                                            autoPlay
-                                            loop
-                                            className="w-full h-auto"
-                                        />
-                                    ) : currentPreviewMedia ? (
-                                        <div className="relative">
-                                            {currentThumbnailHint && currentThumbnailHint !== currentPreviewMedia && (
-                                                <img
-                                                    src={currentThumbnailHint}
-                                                    alt=""
-                                                    aria-hidden
-                                                    className="w-full h-auto absolute inset-0"
-                                                />
-                                            )}
-                                            <img
-                                                src={currentPreviewMedia}
-                                                alt="Post"
-                                                className="w-full h-auto relative"
-                                            />
-                                        </div>
-                                    ) : (
-                                        <div className="aspect-square w-full flex items-center justify-center">
-                                            <ImageIcon className="w-8 h-8 text-muted-foreground" />
-                                        </div>
-                                    )}
-                                    <div className="absolute top-2 left-2 rounded-full bg-black/70 px-2 py-1 text-white">
-                                        {post.content_type === "carousel" ? (
-                                            <LayoutPanelTop className="w-3.5 h-3.5" />
-                                        ) : isCurrentVideo ? (
-                                            <VideoIcon className="w-3.5 h-3.5" />
-                                        ) : (
-                                            <ImageIcon className="w-3.5 h-3.5" />
-                                        )}
-                                    </div>
+                            </div>
+                            {captionRemakeProgress > 0 && <Progress value={captionRemakeProgress} className="mb-2 h-0.5" />}
+                            <div className="min-h-24 flex-1 overflow-y-auto whitespace-pre-line break-words rounded-xl border bg-muted/40 p-4 text-sm leading-relaxed">
+                                {caption || <span className="text-muted-foreground">{t("No caption")}</span>}
+                            </div>
+                        </div>
 
-                                    {/* Version indicator / Carousel slide counter badge */}
-                                    {post.content_type === "carousel" ? (
-                                        carouselSlides.length > 0 && (
-                                            <div className="absolute top-2 right-2 bg-black/60 text-white text-xs px-2 py-1 rounded-full">
-                                                {t("Slide {n} of {total}")
-                                                    .replace("{n}", String(currentSlideIndex + 1))
-                                                    .replace("{total}", String(carouselSlides.length))}
-                                            </div>
-                                        )
-                                    ) : (
-                                        totalVersions > 1 && (
-                                            <div className="absolute top-2 right-2 bg-black/60 text-white text-xs px-2 py-1 rounded-full">
-                                                {currentVersionLabel}
-                                            </div>
-                                        )
-                                    )}
-                                </div>
-
-                                {/* Carousel slide navigation (GLRY-03) */}
-                                {post.content_type === "carousel" && carouselSlides.length > 0 && (
-                                    <div className="mt-3 flex items-center justify-between gap-2" data-testid="carousel-slide-nav">
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => setCurrentSlideIndex((i) => Math.max(0, i - 1))}
-                                            disabled={currentSlideIndex === 0}
-                                            data-testid="button-slide-prev"
-                                        >
-                                            <ChevronLeft className="w-4 h-4 mr-1" />
-                                            {t("Previous")}
-                                        </Button>
-                                        <span className="text-sm text-muted-foreground" data-testid="text-slide-counter">
-                                            {currentSlideIndex + 1} / {carouselSlides.length}
-                                        </span>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={() => setCurrentSlideIndex((i) => Math.min(carouselSlides.length - 1, i + 1))}
-                                            disabled={currentSlideIndex === carouselSlides.length - 1}
-                                            data-testid="button-slide-next"
-                                        >
-                                            {t("Next")}
-                                            <ChevronRight className="w-4 h-4 ml-1" />
-                                        </Button>
-                                    </div>
-                                )}
-
-                                {/* Version navigation (non-carousel only) */}
-                                {post.content_type !== "carousel" && totalVersions > 1 && (
-                                    <div className="mt-3 flex items-center justify-between gap-2">
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={handlePreviousVersion}
-                                            disabled={currentVersionIndex === 0}
-                                        >
-                                            <ChevronLeft className="w-4 h-4" />
-                                        </Button>
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-xs text-muted-foreground">
-                                                {currentVersionIndex + 1} / {totalVersions}
-                                            </span>
-                                            <TooltipProvider delayDuration={0}>
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <Button
-                                                            variant="ghost"
-                                                            size="icon"
-                                                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                                                            onClick={() => setPendingDeleteVersionIndex(currentVersionIndex)}
-                                                            disabled={isDeletingVersion}
-                                                            data-testid="button-delete-version"
-                                                        >
-                                                            <Trash2 className="w-3.5 h-3.5" />
-                                                        </Button>
-                                                    </TooltipTrigger>
-                                                    <TooltipContent side="top">
-                                                        <p>{isShowingOriginal ? t("Delete original") : t("Delete this version")}</p>
-                                                    </TooltipContent>
-                                                </Tooltip>
-                                            </TooltipProvider>
-                                        </div>
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            onClick={handleNextVersion}
-                                            disabled={currentVersionIndex === versions.length}
-                                        >
-                                            <ChevronRight className="w-4 h-4" />
-                                        </Button>
-                                    </div>
-                                )}
-
-                                {/* Download button */}
-                                <Button
-                                    className="w-full mt-4"
-                                    onClick={async () => {
-                                        const mediaUrl = post.content_type === "carousel"
-                                            ? (carouselSlides[currentSlideIndex]?.image_url || post.image_url)
-                                            : currentOriginalMedia;
-                                        if (mediaUrl) {
-                                            try {
-                                                const response = await fetch(mediaUrl);
-                                                const blob = await response.blob();
-                                                const url = window.URL.createObjectURL(blob);
-                                                const link = document.createElement("a");
-                                                link.href = url;
-                                                link.download = mediaUrl.split("/").pop() || (isCurrentVideo ? "video.mp4" : "image.png");
-                                                document.body.appendChild(link);
-                                                link.click();
-                                                document.body.removeChild(link);
-                                                window.URL.revokeObjectURL(url);
-                                            } catch (error) {
-                                                console.error("Download failed:", error);
-                                            }
-                                        }
-                                    }}
-                                    data-testid="button-download-selected"
-                                >
-                                    <Download className="w-4 h-4 mr-2" />
-                                    {t("Download")}
+                        <div className="space-y-2">
+                            <Button className="w-full" onClick={() => setIsPublishDialogOpen(true)} data-testid="button-open-social-publish">
+                                <Share2 aria-hidden="true" />{t("Publish")}
+                            </Button>
+                            <div className="grid grid-cols-3 gap-2">
+                                <Button variant="outline" className="px-2" onClick={() => void handleDownload()} data-testid="button-download-selected">
+                                    <Download aria-hidden="true" />{t("Download")}
                                 </Button>
-
-                                <div className="mt-3 grid grid-cols-2 gap-2">
-                                    <Button
-                                        variant="outline"
-                                        className="w-full"
-                                        onClick={handleQuickRemake}
-                                        disabled={!aiPromptUsed || isQuickRemaking || (post.content_type === "carousel" && carouselSlides.length === 0)}
-                                        data-testid="button-quick-remake"
-                                    >
-                                        {isQuickRemaking ? (
-                                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                        ) : (
-                                            <RotateCcw className="w-4 h-4 mr-2" />
-                                        )}
-                                        {t("Quick Remake")}
-                                    </Button>
-                                    <Button
-                                        variant="outline"
-                                        className="w-full"
-                                        onClick={() => {
-                                            if (post.content_type === "carousel" && currentSlideIndex === 0) {
-                                                toast({
-                                                    title: t("Editing slide 1"),
-                                                    description: t("Slide 1 sets the visual style for the rest of the carousel. Edits may cause visual drift in other slides."),
-                                                });
-                                            }
-                                            setIsEditDialogOpen(true);
-                                        }}
-                                        disabled={post.content_type === "carousel" && carouselSlides.length === 0}
-                                        data-testid="button-open-edit-dialog"
-                                    >
-                                        <Edit3 className="w-4 h-4 mr-2" />
-                                        {isCurrentVideo ? t("Edit Video") : t("Edit Image")}
-                                    </Button>
-                                </div>
                                 <Button
                                     variant="outline"
-                                    className="w-full mt-3"
-                                    onClick={() => setIsPublishDialogOpen(true)}
-                                    data-testid="button-open-social-publish"
+                                    className="px-2"
+                                    onClick={() => {
+                                        if (isCarousel && currentSlideIndex === 0) {
+                                            toast({
+                                                title: t("Editing slide 1"),
+                                                description: t("Slide 1 sets the visual style for the rest of the carousel. Edits may cause visual drift in other slides."),
+                                            });
+                                        }
+                                        setIsEditDialogOpen(true);
+                                    }}
+                                    disabled={isCarousel && carouselSlides.length === 0}
+                                    data-testid="button-open-edit-dialog"
                                 >
-                                    <Share2 className="w-4 h-4 mr-2" />
-                                    {t("Publish")}
+                                    <Edit3 aria-hidden="true" />{t("Edit")}
                                 </Button>
-                                {/* Phase 26 (POL-09): thumbs-up/down feedback — one overwritable vote per post. */}
-                                <div className="flex gap-2 mt-3">
-                                    <Button
-                                        variant={feedback === "up" ? "default" : "outline"}
-                                        className="flex-1"
-                                        onClick={() => handleSetFeedback("up")}
-                                        disabled={isFeedbackSaving}
-                                        data-testid="button-post-feedback-up"
-                                    >
-                                        <ThumbsUp className="w-4 h-4 mr-2" />
-                                        {t("Helpful")}
-                                    </Button>
-                                    <Button
-                                        variant={feedback === "down" ? "default" : "outline"}
-                                        className="flex-1"
-                                        onClick={() => handleSetFeedback("down")}
-                                        disabled={isFeedbackSaving}
-                                        data-testid="button-post-feedback-down"
-                                    >
-                                        <ThumbsDown className="w-4 h-4 mr-2" />
-                                        {t("Not helpful")}
-                                    </Button>
-                                </div>
-                                {/* Expiration date + countdown with hover tooltip explaining the trash lifecycle.
-                                    Fallback to created_at + 30d when expires_at is null (pre-migration posts). */}
-                                {(() => {
-                                    const effectiveExpiresAt =
-                                        post.expires_at ??
-                                        (post.created_at
-                                            ? new Date(new Date(post.created_at).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString()
-                                            : null);
-                                    if (!effectiveExpiresAt) return null;
-                                    const localeMap = { en: "en-US", pt: "pt-BR", es: "es-ES" } as const;
-                                    const locale = localeMap[language as keyof typeof localeMap] ?? "en-US";
-                                    const dateLabel = new Date(effectiveExpiresAt).toLocaleDateString(locale, {
-                                        year: "numeric",
-                                        month: "short",
-                                        day: "numeric",
-                                    });
-                                    return (
-                                        <div className="mt-4 flex flex-col items-start gap-1">
-                                            <TooltipProvider delayDuration={200}>
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <div className="inline-flex flex-col items-start cursor-help gap-0.5" data-testid="post-viewer-expiration-timer">
-                                                            <span className="text-xs text-muted-foreground">
-                                                                {t("Will be deleted on")} <span className="font-medium text-foreground">{dateLabel}</span>
-                                                            </span>
-                                                            <ExpirationTimer expiresAt={effectiveExpiresAt} />
-                                                        </div>
-                                                    </TooltipTrigger>
-                                                    <TooltipContent side="top" align="start" className="max-w-xs">
-                                                        <p className="text-xs leading-relaxed">
-                                                            {t("This post will be moved to the Trash when it expires. Trashed posts are permanently deleted after another 30 days. You can restore it from the Trash before that.")}
-                                                        </p>
-                                                    </TooltipContent>
-                                                </Tooltip>
-                                            </TooltipProvider>
-                                        </div>
-                                    );
-                                })()}
+                                <Button variant="outline" className="px-2" onClick={handleQuickRemake} title={t("Quick Remake")}
+                                    disabled={!aiPromptUsed || isQuickRemaking || (isCarousel && carouselSlides.length === 0)}
+                                    data-testid="button-quick-remake">
+                                    {isQuickRemaking ? <Spinner /> : <RotateCcw aria-hidden="true" />}{t("Remake")}
+                                </Button>
                             </div>
+                        </div>
 
-                            <div className="w-full md:w-1/2 flex flex-col h-full">
-                                <div className="flex items-center justify-between min-h-[28px] mb-3 pr-12">
-                                    <h3 className="font-semibold text-lg text-foreground leading-none">{t("Caption")}</h3>
-                                    <div className="flex items-center gap-2">
-                                        <TooltipProvider delayDuration={0}>
-                                            <Tooltip>
-                                                <TooltipTrigger asChild>
-                                                    <button
-                                                        onClick={handleRemakeCaption}
-                                                        disabled={isCaptionRemaking}
-                                                        className="h-7 w-7 p-0 bg-transparent hover:bg-transparent disabled:opacity-50"
-                                                        data-testid="button-remake-caption"
-                                                    >
-                                                        <RefreshCw className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </TooltipTrigger>
-                                                <TooltipContent side="left">
-                                                    <p>{t("Remake caption")}</p>
-                                                </TooltipContent>
-                                            </Tooltip>
-                                        </TooltipProvider>
-                                        <TooltipProvider delayDuration={0}>
-                                            <Tooltip>
-                                                <TooltipTrigger asChild>
-                                                    <button
-                                                        onClick={handleCopyCaption}
-                                                        disabled={!(liveCaption || post.caption)}
-                                                        className="h-7 w-7 p-0 bg-transparent hover:bg-transparent disabled:opacity-50"
-                                                        data-testid="button-copy-caption"
-                                                    >
-                                                        <Copy className="w-3.5 h-3.5" />
-                                                    </button>
-                                                </TooltipTrigger>
-                                                <TooltipContent side="left">
-                                                    <p>{t("Copy the content")}</p>
-                                                </TooltipContent>
-                                            </Tooltip>
-                                        </TooltipProvider>
-                                    </div>
-                                </div>
-                                {captionRemakeProgress > 0 && (
-                                    <div className="mb-2 h-0.5 w-full rounded-full bg-border/40 overflow-hidden">
-                                        <div
-                                            className="h-full bg-primary transition-[width] duration-200 ease-out"
-                                            style={{ width: `${captionRemakeProgress}%` }}
-                                        />
-                                    </div>
-                                )}
-                                <div className="flex-1 min-h-0">
-                                    {(liveCaption?.trim() || post.caption?.trim()) && (
-                                        <div className="rounded-lg border bg-muted/40 p-4 h-full overflow-y-auto">
-                                            <div className="text-sm leading-7 whitespace-pre-line break-words">
-                                                {liveCaption ? liveCaption.trim() : post.caption!.trim()}
-                                            </div>
-                                        </div>
-                                    )}
-                                </div>
-
+                        <div className="flex items-center justify-between gap-3 border-t border-card-border pt-4">
+                            {expiresAt && (
+                                <TooltipProvider delayDuration={200}>
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <p tabIndex={0} className="cursor-help rounded-sm text-xs text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring" data-testid="post-viewer-expiration-timer">
+                                                {t("Will be deleted on")} {new Date(expiresAt).toLocaleDateString(language, { year: "numeric", month: "short", day: "numeric" })}
+                                            </p>
+                                        </TooltipTrigger>
+                                        <TooltipContent side="top" align="start" className="max-w-xs text-xs leading-relaxed">
+                                            {t("This post will be moved to the Trash when it expires. Trashed posts are permanently deleted after another 30 days. You can restore it from the Trash before that.")}
+                                        </TooltipContent>
+                                    </Tooltip>
+                                </TooltipProvider>
+                            )}
+                            <div className="ml-auto flex shrink-0 gap-1">
+                                <IconAction icon={ThumbsUp} label={t("Helpful")} variant={feedback === "up" ? "default" : "ghost"} aria-pressed={feedback === "up"}
+                                    className={cn(feedback === "up" && "text-background hover:text-background")}
+                                    onClick={() => handleSetFeedback("up")} disabled={isFeedbackSaving} data-testid="button-post-feedback-up" />
+                                <IconAction icon={ThumbsDown} label={t("Not helpful")} variant={feedback === "down" ? "default" : "ghost"} aria-pressed={feedback === "down"}
+                                    className={cn(feedback === "down" && "text-background hover:text-background")}
+                                    onClick={() => handleSetFeedback("down")} disabled={isFeedbackSaving} data-testid="button-post-feedback-down" />
                             </div>
                         </div>
                     </div>
                     {isQuickRemaking && (
-                        <div className="absolute inset-0 z-50 bg-background/95 backdrop-blur-sm flex items-center justify-center p-6">
-                            <QuickRemakeGeneratingState
-                                progress={quickRemakeProgress}
-                                message={quickRemakeMessage}
-                            />
+                        <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/95 p-6 backdrop-blur-sm">
+                            <QuickRemakeGeneratingState progress={quickRemakeProgress} message={quickRemakeMessage} />
                         </div>
                     )}
                 </DialogContent>
@@ -936,36 +682,11 @@ export function PostViewerDialog() {
                 }}
             />
 
-            <AlertDialog open={pendingDeleteVersionIndex !== null} onOpenChange={(open) => !open && !isDeletingVersion && setPendingDeleteVersionIndex(null)}>
-                <AlertDialogContent>
-                    <AlertDialogHeader>
-                        <AlertDialogTitle>
-                            {pendingDeleteVersionIndex === 0
-                                ? t("Delete original?")
-                                : `${t("Delete version?")} (v${pendingDeleteVersionIndex})`}
-                        </AlertDialogTitle>
-                        <AlertDialogDescription>
-                            {pendingDeleteVersionIndex === 0
-                                ? t("The original will be replaced by the next version.")
-                                : t("This version will be permanently deleted.")}
-                        </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                        <AlertDialogCancel disabled={isDeletingVersion}>{t("Cancel")}</AlertDialogCancel>
-                        <AlertDialogAction
-                            onClick={(e) => {
-                                e.preventDefault();
-                                void handleDeleteVersion();
-                            }}
-                            disabled={isDeletingVersion}
-                            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                            data-testid="button-confirm-delete-version"
-                        >
-                            {isDeletingVersion ? t("Deleting...") : t("Delete")}
-                        </AlertDialogAction>
-                    </AlertDialogFooter>
-                </AlertDialogContent>
-            </AlertDialog>
+            <ConfirmDialog open={pendingDeleteVersionIndex !== null} onClose={() => setPendingDeleteVersionIndex(null)}
+                onConfirm={() => void handleDeleteVersion()} pending={isDeletingVersion} destructive confirmLabel={t("Delete")}
+                title={pendingDeleteVersionIndex === 0 ? t("Delete original?") : `${t("Delete version?")} (v${pendingDeleteVersionIndex})`}
+                description={pendingDeleteVersionIndex === 0 ? t("The original will be replaced by the next version.") : t("This version will be permanently deleted.")}
+                testId="button-confirm-delete-version" />
         </>
     );
 }

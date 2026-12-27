@@ -54,6 +54,12 @@ function useSidebar() {
   return context
 }
 
+/** True when the menu, and the main action inside it, is out of sight. */
+function useMenuHidden() {
+  const { isMobile, state } = useSidebar()
+  return isMobile || state === "collapsed"
+}
+
 function SidebarProvider({
   defaultOpen = true,
   open: openProp,
@@ -727,5 +733,6 @@ export {
   SidebarRail,
   SidebarSeparator,
   SidebarTrigger,
+  useMenuHidden,
   useSidebar,
 }

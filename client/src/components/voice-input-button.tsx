@@ -1,10 +1,11 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { useAudioRecorder } from "@/hooks/use-audio-recorder";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Mic, Square, Loader2 } from "lucide-react";
+import { Mic, Square } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface VoiceInputButtonProps {
@@ -116,15 +117,15 @@ export function VoiceInputButton({
                         initial={{ opacity: 0, scale: 0.9 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.9 }}
-                        className="flex w-full max-w-full min-w-0 items-center gap-2 rounded-lg bg-background/95 backdrop-blur-sm p-1.5 shadow-lg border border-red-500/20 sm:w-auto sm:gap-3"
+                        className="flex w-full max-w-full min-w-0 items-center gap-2 rounded-xl border bg-card p-1.5 sm:w-auto sm:gap-3"
                     >
                         {/* Waveform + progress bar */}
                         <div className="flex min-w-0 flex-1 flex-col gap-1 sm:w-[180px] sm:flex-none">
-                            <div className="flex h-8 min-w-0 items-center gap-0.5 rounded-lg border border-red-500/30 bg-red-500/10 px-2 py-2 sm:px-3">
+                            <div className="flex h-8 min-w-0 items-center gap-0.5 rounded-lg border border-destructive/30 bg-destructive/10 px-2 py-2 sm:px-3">
                                 {waveformData.map((value, index) => (
                                     <motion.div
                                         key={index}
-                                        className="w-1 bg-red-500 rounded-full"
+                                        className="w-1 bg-destructive rounded-full"
                                         initial={{ height: 4 }}
                                         animate={{ height: Math.max(4, value * 28) }}
                                         transition={{ duration: 0.05 }}
@@ -132,9 +133,9 @@ export function VoiceInputButton({
                                 ))}
                             </div>
                             {/* Progress bar */}
-                            <div className="h-1 w-full bg-red-500/20 rounded-full overflow-hidden">
+                            <div className="h-1 w-full bg-destructive/20 rounded-full overflow-hidden">
                                 <motion.div
-                                    className={`h-full rounded-full ${progress > 0.85 ? "bg-red-600" : "bg-red-500"}`}
+                                    className={`h-full rounded-full ${progress > 0.85 ? "bg-destructive" : "bg-destructive"}`}
                                     initial={{ width: "0%" }}
                                     animate={{ width: `${Math.min(progress * 100, 100)}%` }}
                                     transition={{ duration: 0.3 }}
@@ -143,7 +144,7 @@ export function VoiceInputButton({
                         </div>
 
                         {/* Remaining time */}
-                        <span className={`shrink-0 text-xs font-mono sm:text-sm ${remaining <= 10 ? "text-red-600 animate-pulse" : "text-red-500"}`}>
+                        <span className={`shrink-0 text-xs font-mono sm:text-sm ${remaining <= 10 ? "text-destructive animate-pulse" : "text-destructive"}`}>
                             {formatDuration(remaining)}
                         </span>
 
@@ -165,7 +166,7 @@ export function VoiceInputButton({
                         initial={{ opacity: 0, scale: 0.9 }}
                         animate={{ opacity: 1, scale: 1 }}
                         exit={{ opacity: 0, scale: 0.9 }}
-                        className="flex items-center gap-2 rounded-lg bg-background/95 backdrop-blur-sm p-1.5 shadow-lg border border-border"
+                        className="flex items-center gap-2 rounded-xl border bg-card p-1.5"
                     >
                         <Button
                             type="button"
@@ -174,7 +175,7 @@ export function VoiceInputButton({
                             disabled
                             className="gap-2"
                         >
-                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <Spinner />
                             {t("Transcribing...")}
                         </Button>
                     </motion.div>
@@ -191,7 +192,7 @@ export function VoiceInputButton({
                             size="sm"
                             onClick={handleMicClick}
                             disabled={disabled}
-                            className="gap-2 bg-background border-border"
+                            className="gap-2"
                         >
                             <Mic className="w-4 h-4" />
                             {t("Voice")}

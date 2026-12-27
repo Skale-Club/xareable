@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { useAdminMode } from "@/lib/admin-mode";
@@ -21,17 +20,18 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
-import { XMark } from "@/components/x-mark";
+import { IconAction } from "@/components/ui/icon-action";
+import { EntityAvatar } from "@/components/ui/entity-avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Plus, Image, Settings, LogOut, Sparkles, Users, Home, CreditCard, Star, Banknote, Link2, LayoutDashboard, Trash2, ThumbsUp, Bot, Building2, ChevronsUpDown, Check, Shield } from "lucide-react";
 import { roleCan } from "@shared/workspace-permissions";
+import { roleLabels } from "@/lib/workspace";
 
 const workspaceSetupNavItem = { title: "Workspaces", url: "/workspaces", icon: Building2 };
 const companyDirectoryNavItem = { title: "Workspaces", url: "/admin/workspaces", icon: Building2, page: "workspaces" };
@@ -102,7 +102,7 @@ export function AppSidebar() {
   const account = user?.email || (user?.phone && `+${user.phone}`);
   const isAdmin = profile?.is_admin;
   const isAffiliate = profile?.is_affiliate;
-  const showSwitcher = Boolean(isAdmin || isPlatformAdmin) || workspaces.some((workspace) => workspace.kind === "company");
+  const showSwitcher = isPlatformAdmin || workspaces.some((workspace) => workspace.kind === "company");
   const closeMobileMenu = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -132,31 +132,37 @@ export function AppSidebar() {
       );
 
   const workspaceName = company?.name || brand?.company_name || activeWorkspace?.name;
-  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const logoUrl = isAdminMode ? null : company?.logo_url ?? brand?.logo_url;
   const sidebarIdentity = (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
-      {logoUrl && logoUrl !== failedLogoUrl ? (
-        <img
-          src={logoUrl}
-          onError={() => setFailedLogoUrl(logoUrl)}
-          alt={workspaceName ?? appName}
-          referrerPolicy="no-referrer"
-          className="h-8 w-8 flex-shrink-0 rounded-md object-cover"
-          data-testid="sidebar-brand-logo"
-        />
-      ) : (
-        <span className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md bg-white">
-          <XMark className="h-5 w-5" />
-        </span>
-      )}
+      <EntityAvatar name={isAdminMode ? t("Admin Panel") : workspaceName || appName} src={logoUrl} size="sm"
+        icon={isAdminMode ? Shield : undefined} testId="sidebar-brand-logo" />
       <span className="min-w-0">
         <span className="block truncate text-sm font-semibold">
           {isAdminMode ? t("Admin Panel") : workspaceName || appName}
         </span>
+        {showSwitcher && !isAdminMode && (
+          <span className="block truncate text-xs font-normal text-muted-foreground">
+            {t(company ? "Company workspace" : "Personal workspace")}
+          </span>
+        )}
       </span>
     </span>
   );
+  const workspaceItem = (item: { id: string | null; name: string; detail: string; src?: string | null; testId: string }) => {
+    const current = !isAdminMode && (item.id ? activeWorkspace?.id === item.id : !company);
+    return (
+      <DropdownMenuItem key={item.testId} onSelect={() => switchToWorkspace(item.id)} data-testid={item.testId}
+        className="gap-3 rounded-md p-2">
+        <EntityAvatar name={item.name} src={item.src} size="sm" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{item.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{item.detail}</span>
+        </span>
+        {current && <Check aria-label={t("Selected")} />}
+      </DropdownMenuItem>
+    );
+  };
 
   return (
     <Sidebar>
@@ -169,7 +175,7 @@ export function AppSidebar() {
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                className="w-full cursor-pointer justify-start rounded-lg bg-white/5 px-2.5 py-2 text-left text-white hover:bg-white/10 focus-visible:ring-white focus-visible:ring-offset-0 data-[state=open]:bg-white/10"
+                className="w-full cursor-pointer justify-start rounded-xl bg-white/5 px-2.5 py-2 text-left text-white hover:bg-white/10 focus-visible:ring-white focus-visible:ring-offset-0 data-[state=open]:bg-white/10"
                 aria-label={workspaceName ? `${t("Switch company")}: ${workspaceName}` : t("Switch company")}
                 data-testid="button-workspace-switcher"
               >
@@ -177,80 +183,43 @@ export function AppSidebar() {
                 <ChevronsUpDown className="h-4 w-4 opacity-80" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64" data-testid="menu-workspace-switcher">
-              <DropdownMenuLabel>{t("Workspaces")}</DropdownMenuLabel>
+            <DropdownMenuContent align="start" className="w-[17.5rem] rounded-xl p-1.5" data-testid="menu-workspace-switcher">
               {!schemaReady ? (
                 <DropdownMenuItem disabled>
                   {t("Companies are not set up yet (platform migration pending).")}
                 </DropdownMenuItem>
               ) : (
                 <>
-                  {!workspaces.some((workspace) => workspace.kind === "personal") && (
-                    <DropdownMenuItem onSelect={() => switchToWorkspace(null)} data-testid="switch-workspace-personal">
-                      <Home className="mr-2 h-4 w-4" />
-                      <span className="flex-1">{t("Personal workspace")}</span>
-                      {!company && <Check className="ml-2 h-4 w-4" />}
-                    </DropdownMenuItem>
-                  )}
-                  {workspaces.map((workspace) => (
-                    <DropdownMenuItem
-                      key={workspace.id}
-                      onSelect={() => switchToWorkspace(workspace.id)}
-                      data-testid={`switch-workspace-${workspace.slug}`}
-                    >
-                      {workspace.kind === "personal" ? <Home className="mr-2 h-4 w-4" /> : <Building2 className="mr-2 h-4 w-4" />}
-                      <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
-                      <span className="ml-2 text-xs capitalize text-muted-foreground">{t(workspace.role)}</span>
-                      {activeWorkspace?.id === workspace.id && <Check className="ml-2 h-4 w-4" />}
-                    </DropdownMenuItem>
-                  ))}
+                  {!workspaces.some((workspace) => workspace.kind === "personal") && workspaceItem({
+                    id: null, name: personalBrand?.company_name || t("Personal workspace"), detail: t("Personal workspace"),
+                    src: personalBrand?.logo_url, testId: "switch-workspace-personal",
+                  })}
+                  {workspaces.map((workspace) => workspaceItem(workspace.kind === "personal" ? {
+                    id: workspace.id, name: personalBrand?.company_name || workspace.name, detail: t("Personal workspace"),
+                    src: personalBrand?.logo_url, testId: `switch-workspace-${workspace.slug}`,
+                  } : {
+                    id: workspace.id, name: workspace.name, detail: t(roleLabels[workspace.role]), src: workspace.logo_url,
+                    testId: `switch-workspace-${workspace.slug}`,
+                  }))}
                 </>
               )}
               {isPlatformAdmin && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => {
+                  <DropdownMenuItem className="gap-3 rounded-md p-2 font-medium" onSelect={() => {
                     closeMobileMenu();
                     setAdminMode(true);
                     setLocation("/admin/workspaces");
                   }} data-testid="switch-all-workspaces">
+                    <span className="flex h-8 w-8 items-center justify-center" aria-hidden="true"><Building2 /></span>
                     {t("Add or manage companies")}
-                  </DropdownMenuItem>
-                </>
-              )}
-              {isAdmin && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuLabel>{t("Mode")}</DropdownMenuLabel>
-                  <DropdownMenuItem
-                    onClick={() => {
-                      closeMobileMenu();
-                      setAdminMode(false);
-                      setLocation("/dashboard");
-                    }}
-                    data-testid="switch-mode-regular"
-                  >
-                    <span className="flex-1">{t("Regular mode")}</span>
-                    {!isAdminMode && <Check className="h-4 w-4" />}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => {
-                      closeMobileMenu();
-                      setAdminMode(true);
-                      setLocation("/admin/dashboard");
-                    }}
-                    data-testid="switch-mode-super-admin"
-                  >
-                    <Shield className="mr-2 h-4 w-4" />
-                    <span className="flex-1">{t("Super admin mode")}</span>
-                    {isAdminMode && <Check className="h-4 w-4" />}
                   </DropdownMenuItem>
                 </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Link href="/dashboard" onClick={closeMobileMenu} className="flex min-w-0 rounded-lg bg-white/5 px-2.5 py-2 text-white" data-testid="link-home">
+          <Link href="/dashboard" onClick={closeMobileMenu} className="flex min-w-0 rounded-xl bg-white/5 px-2.5 py-2 text-white" data-testid="link-home">
             {sidebarIdentity}
           </Link>
         )}
@@ -325,20 +294,9 @@ export function AppSidebar() {
           </Button>
         )}
         <div className="flex items-center gap-2">
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs font-semibold uppercase text-white" aria-hidden="true">
-            {account?.replace(/^\+/, "").charAt(0)}
-          </span>
+          <EntityAvatar name={account ?? ""} size="sm" round />
           <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{account}</p>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={signOut}
-            aria-label={t("Sign out")}
-            className="h-8 w-8 shrink-0"
-            data-testid="button-signout"
-          >
-            <LogOut className="w-4 h-4" />
-          </Button>
+          <IconAction icon={LogOut} label={t("Sign out")} onClick={signOut} data-testid="button-signout" />
         </div>
       </SidebarFooter>
     </Sidebar>

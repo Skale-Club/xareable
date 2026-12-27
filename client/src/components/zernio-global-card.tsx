@@ -9,6 +9,7 @@
  * through this platform key instead. See docs/zernio-social-publishing.md.
  */
 
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -17,8 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { GradientIcon } from "@/components/ui/gradient-icon";
-import { Share2, Loader2, Check } from "lucide-react";
+import { Share2, Check } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -111,7 +111,7 @@ export function ZernioGlobalCard() {
     <Card className="shadow-none border-border">
       <CardHeader className="pb-4">
         <CardTitle className="flex items-center gap-2">
-          <GradientIcon icon={Share2} className="w-5 h-5" />
+          <Share2 aria-hidden="true" className="w-5 h-5 shrink-0 text-muted-foreground" />
           {t("Zernio (Global)")}
         </CardTitle>
         <CardDescription>
@@ -158,7 +158,7 @@ export function ZernioGlobalCard() {
               disabled={!keyInput.trim() || savingKey}
               data-testid="button-save-admin-zernio-key"
             >
-              {savingKey ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Check className="w-4 h-4 mr-2" />}
+              {savingKey ? <Spinner /> : <Check className="w-4 h-4 mr-2" />}
               {t("Save key")}
             </Button>
             {data?.key_masked && (
@@ -168,7 +168,7 @@ export function ZernioGlobalCard() {
                 disabled={removingKey}
                 data-testid="button-remove-admin-zernio-key"
               >
-                {removingKey ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                {removingKey ? <Spinner /> : null}
                 {t("Remove")}
               </Button>
             )}

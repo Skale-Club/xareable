@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useQuery } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/admin/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Loader2, ImageIcon, Search, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
+import { ImageIcon, Search, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { useState, useCallback } from "react";
 
 interface GenerationRecord {
@@ -193,7 +194,7 @@ export function GenerationsTab() {
                         <div className="min-w-0">
                             {isTimelineLoading ? (
                                 <div className="py-1">
-                                    <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />
+                                    <Spinner className="text-muted-foreground" />
                                 </div>
                             ) : isTimelineError ? (
                                 <span className="text-[11px] text-destructive truncate">
@@ -208,7 +209,7 @@ export function GenerationsTab() {
                                             {timelineBars.map((gen, index) => (
                                                 <div
                                                     key={`timeline-${gen.id}-${index}`}
-                                                    className={`w-1 h-2.5 rounded-sm ${gen.status === "failed" ? "bg-red-500/90" : "bg-green-500/90"}`}
+                                                    className={`w-1 h-2.5 rounded-sm ${gen.status === "failed" ? "bg-destructive/90" : "bg-success/90"}`}
                                                     title={`${gen.status === "failed" ? t("Failed") : t("Success")} | ${new Date(gen.created_at).toLocaleString(locale)} | ${gen.user_email}${gen.error_message ? ` | ${gen.error_message}` : ""}`}
                                                 />
                                             ))}
@@ -216,11 +217,11 @@ export function GenerationsTab() {
                                     </div>
                                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] leading-none text-muted-foreground">
                                         <span className="inline-flex items-center gap-1.5">
-                                            <span className="w-2 h-2 rounded-sm bg-green-500/90" />
+                                            <span className="w-2 h-2 rounded-sm bg-success/90" />
                                             {t("Success")}: {successfulInTimeline}
                                         </span>
                                         <span className="inline-flex items-center gap-1.5">
-                                            <span className="w-2 h-2 rounded-sm bg-red-500/90" />
+                                            <span className="w-2 h-2 rounded-sm bg-destructive/90" />
                                             {t("Failed")}: {failedInTimeline}
                                         </span>
                                         <span>
@@ -280,7 +281,7 @@ export function GenerationsTab() {
                 <CardContent>
                     {isLoading ? (
                         <div className="flex items-center justify-center py-12">
-                            <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+                            <Spinner className="w-8 h-8 text-muted-foreground" />
                         </div>
                     ) : isError ? (
                         <div className="text-center py-12 text-sm text-destructive border rounded-lg border-dashed border-destructive/40">
@@ -309,7 +310,7 @@ export function GenerationsTab() {
                                     {records.map((gen) => (
                                         <TableRow
                                             key={`${gen.status}-${gen.id}`}
-                                            className={gen.status === 'failed' ? "bg-red-500/10 hover:bg-red-500/20" : "bg-green-500/10 hover:bg-green-500/20"}
+                                            className={gen.status === 'failed' ? "bg-destructive/10 hover:bg-destructive/20" : "bg-success/10 hover:bg-success/20"}
                                         >
                                             <TableCell className="font-mono text-xs">
                                                 <Tooltip>
@@ -327,7 +328,7 @@ export function GenerationsTab() {
                                                 {gen.status === 'failed' ? (
                                                     <Badge variant="destructive" className="text-[10px]">{t("Failed")}</Badge>
                                                 ) : (
-                                                    <Badge className="bg-green-600 hover:bg-green-700 text-[10px]">{t("Success")}</Badge>
+                                                    <Badge className="bg-success hover:bg-success text-[10px]">{t("Success")}</Badge>
                                                 )}
                                             </TableCell>
                                             <TableCell className="max-w-[150px]">

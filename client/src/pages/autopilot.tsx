@@ -24,6 +24,7 @@
  * part was never affected by the bug.
  */
 
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
@@ -72,7 +73,6 @@ import {
   X,
   RotateCcw,
   AlertTriangle,
-  Loader2,
   Clock,
   ExternalLink,
   ChevronDown,
@@ -595,7 +595,7 @@ function TrackFormDialog({
             <div className="space-y-2">
               {accountsLoading ? (
                 <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <Spinner />
                   {t("Loading accounts...")}
                 </div>
               ) : !accountsConfigured || accounts.length === 0 ? (
@@ -695,7 +695,7 @@ function TrackFormDialog({
           <Button type="button" onClick={handleSubmit} disabled={submitting} data-testid="button-submit-track-form">
             {submitting ? (
               <>
-                <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                <Spinner />
                 {track ? t("Saving…") : t("Creating…")}
               </>
             ) : track ? (
@@ -752,7 +752,7 @@ function TrackCard({ track, onEdit, onDelete, onToggleActive, onReactivate }: Tr
           </div>
         </div>
         {track.account_ids.length === 0 && (
-          <p className="text-xs text-amber-600 dark:text-amber-500 flex items-center gap-1.5">
+          <p className="text-xs text-warning flex items-center gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
             {t("Publishing will fail until you select at least one account.")}
           </p>
@@ -879,7 +879,7 @@ function HistoryRow({ item, onRetry, busy }: HistoryRowProps) {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 flex-wrap">
           <Badge variant={meta.variant} className="inline-flex items-center gap-1">
-            {meta.spinning && <Loader2 className="w-3 h-3 animate-spin" />}
+            {meta.spinning && <Spinner />}
             {meta.label}
           </Badge>
           {item.track?.name && <span className="text-xs text-muted-foreground truncate">{item.track.name}</span>}

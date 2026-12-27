@@ -2,12 +2,13 @@
  * IntegrationBillingSection - Billing plans table with per-plan save buttons
  */
 
+import { Spinner } from "@/components/ui/spinner";
 import { UseMutationResult } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, CreditCard, AlertCircle } from "lucide-react";
+import { CreditCard, AlertCircle } from "lucide-react";
 import { type BillingPlan } from "@shared/schema";
 
 const INTEGRATION_ERROR_STYLE: React.CSSProperties = {
@@ -56,7 +57,7 @@ export function IntegrationBillingSection({
             <CardContent className="space-y-3">
                 {isBillingPlansLoading ? (
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <Spinner />
                         {t("Loading plans...")}
                     </div>
                 ) : billingPlansError ? (
@@ -99,7 +100,7 @@ export function IntegrationBillingSection({
                                         >
                                             {isSavingThisPlan ? (
                                                 <>
-                                                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                                    <Spinner />
                                                     {t("Saving...")}
                                                 </>
                                             ) : (

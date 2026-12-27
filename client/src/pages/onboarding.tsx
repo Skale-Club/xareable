@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useState, useCallback, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
@@ -10,7 +11,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
-  Loader2,
   ArrowRight,
   ArrowLeft,
   Building2,
@@ -250,7 +250,7 @@ export default function OnboardingPage() {
             <div key={s.label} className="flex items-center gap-2">
               <div
                 className={`w-9 h-9 rounded-full flex items-center justify-center text-xs font-semibold transition-all ${i <= step
-                  ? "bg-white text-violet-800"
+                  ? "bg-white text-primary"
                   : "bg-white/20 text-white"
                   }`}
                 data-testid={`step-indicator-${i}`}
@@ -283,8 +283,8 @@ export default function OnboardingPage() {
                 {step === 0 && (
                   <div className="space-y-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Building2 className="w-5 h-5 text-violet-400" />
+                      <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
+                        <Building2 className="w-5 h-5 text-primary" />
                       </div>
                       <div>
                         <h2 className="section-title">{t("Company Name")}</h2>
@@ -309,8 +309,8 @@ export default function OnboardingPage() {
                 {step === 1 && (
                   <div className="space-y-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Target className="w-5 h-5 text-violet-400" />
+                      <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
+                        <Target className="w-5 h-5 text-primary" />
                       </div>
                       <div>
                         <h2 className="section-title">{t("Industry / Niche")}</h2>
@@ -335,8 +335,8 @@ export default function OnboardingPage() {
                 {step === 2 && (
                   <div className="space-y-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Palette className="w-5 h-5 text-violet-400" />
+                      <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
+                        <Palette className="w-5 h-5 text-primary" />
                       </div>
                       <div>
                         <h2 className="section-title">{t("Brand Colors")}</h2>
@@ -413,7 +413,7 @@ export default function OnboardingPage() {
                     <div className="flex items-center gap-2 mt-4 p-3 rounded-md bg-muted/50">
                       <div className="flex gap-1">
                         {colors.map((color, index) => (
-                          <div key={index} className="w-6 h-6 rounded" style={{ backgroundColor: color }} />
+                          <div key={index} className="w-6 h-6 rounded-sm" style={{ backgroundColor: color }} />
                         ))}
                       </div>
                       <span className="text-xs text-muted-foreground">{t("Color preview")}</span>
@@ -424,8 +424,8 @@ export default function OnboardingPage() {
                 {step === 3 && (
                   <div className="space-y-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Smile className="w-5 h-5 text-violet-400" />
+                      <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
+                        <Smile className="w-5 h-5 text-primary" />
                       </div>
                       <div>
                         <h2 className="section-title">{t("Brand Style")}</h2>
@@ -439,8 +439,8 @@ export default function OnboardingPage() {
                         <div
                           key={id}
                           className={`flex flex-col gap-1.5 p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 ${brandStyle === id
-                              ? "border-violet-400 bg-violet-400/5 shadow-sm"
-                              : "border-border/50 bg-card hover:border-pink-400/30 hover:bg-muted/30"
+                              ? "border-primary bg-primary/5 shadow-sm"
+                              : "border-border/50 bg-card hover:border-primary/30 hover:bg-muted/30"
                             }`}
                           onClick={() => setBrandStyle(id)}
                           data-testid={`style-${id}`}
@@ -456,8 +456,8 @@ export default function OnboardingPage() {
                 {step === 4 && (
                   <div className="space-y-5">
                     <div className="flex items-center gap-3 mb-2">
-                      <div className="w-10 h-10 rounded-lg bg-violet-400/15 flex items-center justify-center">
-                        <Upload className="w-5 h-5 text-violet-400" />
+                      <div className="w-10 h-10 rounded-lg bg-primary/15 flex items-center justify-center">
+                        <Upload className="w-5 h-5 text-primary" />
                       </div>
                       <div>
                         <h2 className="section-title">{t("Upload Logo")}</h2>
@@ -491,7 +491,7 @@ export default function OnboardingPage() {
                       </div>
                     ) : (
                       <label
-                        className={`flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-md cursor-pointer hover-elevate transition-colors ${isLogoDragActive ? "border-violet-400 bg-violet-400/10" : "border-border"}`}
+                        className={`flex flex-col items-center justify-center w-full h-40 border-2 border-dashed rounded-md cursor-pointer hover-elevate transition-colors ${isLogoDragActive ? "border-primary bg-primary/10" : "border-border"}`}
                         data-testid="upload-logo-zone"
                         onDrop={handleLogoDrop}
                         onDragOver={handleLogoDragOver}
@@ -559,7 +559,7 @@ export default function OnboardingPage() {
                   data-testid="button-finish"
                 >
                   {saving ? (
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    <Spinner />
                   ) : (
                     <Check className="w-4 h-4 mr-2" />
                   )}

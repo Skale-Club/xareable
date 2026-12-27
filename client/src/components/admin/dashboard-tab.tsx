@@ -1,3 +1,4 @@
+import { Spinner } from "@/components/ui/spinner";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -26,7 +27,6 @@ import {
     BarChart3,
     CreditCard,
     DollarSign,
-    Loader2,
     CalendarRange,
     RefreshCw,
     Sparkles,
@@ -164,13 +164,13 @@ export function DashboardTab() {
                 label: "Text Input",
                 value: analytics?.textInputTokens ?? 0,
                 cost: analytics?.textInputCostUsdMicros ?? 0,
-                color: "bg-violet-400",
+                color: "bg-primary",
             },
             {
                 label: "Text Output",
                 value: analytics?.textOutputTokens ?? 0,
                 cost: analytics?.textOutputCostUsdMicros ?? 0,
-                color: "bg-pink-400",
+                color: "bg-primary",
             },
             {
                 label: "Image Input",
@@ -182,7 +182,7 @@ export function DashboardTab() {
                 label: "Image Output",
                 value: analytics?.imageOutputTokens ?? 0,
                 cost: analytics?.imageOutputCostUsdMicros ?? 0,
-                color: "bg-orange-400",
+                color: "bg-warning",
             },
         ]
         : [];
@@ -363,7 +363,7 @@ export function DashboardTab() {
                             value={formatCost(stats.totalChargedAmountMicros)}
                             icon={BadgeDollarSign}
                             sub={`${formatCost(stats.grossProfitMicros)} ${t("gross profit")}`}
-                            className="border-emerald-400/30 bg-emerald-500/5"
+                            className="border-success/30 bg-success/5"
                         />
                     </div>
 
@@ -392,7 +392,7 @@ export function DashboardTab() {
                                             {formatCost(analytics?.averageRevenuePerEventMicros ?? 0)} {t("revenue per event")}
                                         </p>
                                     </div>
-                                    <TrendingUp className="h-5 w-5 text-emerald-400" />
+                                    <TrendingUp className="h-5 w-5 text-success" />
                                 </div>
                             </CardContent>
                         </Card>
@@ -406,7 +406,7 @@ export function DashboardTab() {
                                             {analytics?.usageEvents ?? 0} {t("events in window")}
                                         </p>
                                     </div>
-                                    <Activity className="h-5 w-5 text-violet-400" />
+                                    <Activity className="h-5 w-5 text-primary" />
                                 </div>
                             </CardContent>
                         </Card>
@@ -420,7 +420,7 @@ export function DashboardTab() {
                                             {analytics?.posts ?? 0} {t("posts in window")}
                                         </p>
                                     </div>
-                                    <BarChart3 className="h-5 w-5 text-pink-400" />
+                                    <BarChart3 className="h-5 w-5 text-primary" />
                                 </div>
                             </CardContent>
                         </Card>
@@ -542,7 +542,7 @@ export function DashboardTab() {
                                         <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">{t("Trialing")}</p>
                                         <p className="mt-1 text-xl font-semibold">{stats.trialingUsers}</p>
                                     </div>
-                                    <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-3">
+                                    <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-3">
                                         <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">{t("Low Balance")}</p>
                                         <p className="mt-1 text-xl font-semibold">{stats.quotaExhausted}</p>
                                     </div>
@@ -577,7 +577,7 @@ export function DashboardTab() {
                                     );
                                 })}
                                 {(analytics?.unattributedCostUsdMicros ?? 0) > 0 && (
-                                    <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-xs text-muted-foreground">
+                                    <div className="rounded-lg border border-warning/20 bg-warning/5 p-3 text-xs text-muted-foreground">
                                         {t("Unattributed cost")}: {formatCost(analytics?.unattributedCostUsdMicros ?? 0)}
                                     </div>
                                 )}
@@ -636,7 +636,7 @@ export function DashboardTab() {
                             {t("Latest generation attempts across the platform with the selected filters.")}
                         </CardDescription>
                     </div>
-                    {recentLoading || isFetchingRecent ? <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" /> : null}
+                    {recentLoading || isFetchingRecent ? <Spinner className="text-muted-foreground" /> : null}
                 </CardHeader>
                 <CardContent>
                     {recentError ? (
@@ -657,7 +657,7 @@ export function DashboardTab() {
                                         <div className="flex flex-wrap items-center gap-2">
                                             <Badge
                                                 variant="secondary"
-                                                className={item.status === "failed" ? "bg-red-500/10 text-red-300" : "bg-emerald-500/10 text-emerald-300"}
+                                                className={item.status === "failed" ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success"}
                                             >
                                                 {t(item.status === "failed" ? "Failed" : "Success")}
                                             </Badge>

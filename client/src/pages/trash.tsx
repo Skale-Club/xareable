@@ -1,43 +1,19 @@
+import { PostKindBadge } from "@/components/post-kind-badge";
+import { Alert } from "@/components/ui/alert";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { IconAction } from "@/components/ui/icon-action";
+import { PostTile, postGridClass } from "@/components/ui/post-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Page, PageHeader } from "@/components/ui/page";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Trash2, RotateCcw, ImageIcon, VideoIcon, LayoutPanelTop, Sparkles } from "lucide-react";
+import { Trash2, RotateCcw } from "lucide-react";
 import { PageLoader } from "@/components/page-loader";
-import { trashListResponseSchema, type TrashedPost, type TrashListResponse } from "@shared/schema";
-
-function ContentTypeBadge({ contentType, slideCount }: { contentType: TrashedPost["content_type"]; slideCount: number | null }) {
-  const base = "absolute top-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white flex items-center gap-1 text-xs";
-  switch (contentType) {
-    case "image":
-      return <div className={base}><ImageIcon className="w-3.5 h-3.5" aria-hidden="true" /></div>;
-    case "video":
-      return <div className={base}><VideoIcon className="w-3.5 h-3.5" aria-hidden="true" /></div>;
-    case "carousel":
-      return (
-        <div className={base}>
-          <LayoutPanelTop className="w-3.5 h-3.5" aria-hidden="true" />
-          {slideCount ? <span>{slideCount}</span> : null}
-        </div>
-      );
-    case "enhancement":
-      return <div className={base}><Sparkles className="w-3.5 h-3.5" aria-hidden="true" /></div>;
-  }
-}
+import { type TrashedPost, type TrashListResponse } from "@shared/schema";
 
 export default function TrashPage() {
   const { user } = useAuth();
@@ -95,101 +71,31 @@ export default function TrashPage() {
 
   if (isLoading) return <PageLoader />;
 
-  if (error) {
-    return (
-      <div className="flex-1 overflow-auto p-4 sm:p-8">
-        <h1 className="page-title mb-4">{t("Trash")}</h1>
-        <p className="text-destructive">{t("Failed to load trash.")}</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="flex-1 overflow-auto p-4 sm:p-8" data-testid="trash-page">
-      <header className="mb-6">
-        <h1 className="page-title">{t("Trash")}</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          {t("Posts here will be permanently deleted after 30 days. Restore them to keep them.")}
-        </p>
-      </header>
-
-      {posts.length === 0 ? (
-        <div className="text-center py-16 text-muted-foreground">
-          <Trash2 className="w-10 h-10 mx-auto mb-3 opacity-40" />
-          <p>{t("Trash is empty.")}</p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-6 gap-4" data-testid="trash-grid">
-          {posts.map((post) => (
-            <Card key={post.id} className="overflow-hidden relative" data-testid={`trash-card-${post.id}`}>
-              <div className="relative aspect-square bg-muted">
-                <ContentTypeBadge contentType={post.content_type} slideCount={post.slide_count} />
-                <div
-                  className="absolute top-2 right-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white text-xs"
-                  data-testid={`days-remaining-${post.id}`}
-                >
-                  {t("{n} days left").replace("{n}", String(post.days_remaining))}
-                </div>
-                {post.image_url ? (
-                  <img
-                    src={post.image_url}
-                    alt={post.caption || "Trashed post"}
-                    className="w-full h-full object-cover opacity-70"
-                  />
-                ) : null}
-              </div>
-              <CardContent className="p-3 space-y-2">
-                {post.caption ? (
-                  <p className="text-xs text-muted-foreground line-clamp-2">{post.caption}</p>
-                ) : null}
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="flex-1"
-                    disabled={busyId === post.id}
-                    onClick={() => handleRestore(post.id)}
-                    data-testid={`restore-${post.id}`}
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                    {t("Restore")}
-                  </Button>
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-                    aria-label={t("Delete Forever")}
-                    title={t("Delete Forever")}
-                    disabled={busyId === post.id}
-                    onClick={() => setPendingDeleteId(post.id)}
-                    data-testid={`delete-forever-${post.id}`}
-                  >
-                    <Trash2 aria-hidden="true" />
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      )}
-
-      <AlertDialog open={pendingDeleteId !== null} onOpenChange={(open) => !open && setPendingDeleteId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete this post forever?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("This action cannot be undone. The image and all its versions will be permanently removed.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDelete}>{t("Delete Forever")}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+    <Page testId="trash-page">
+      <PageHeader title={t("Trash")}
+        description={t("Posts here will be permanently deleted after 30 days. Restore them to keep them.")} />
+      {error ? <Alert variant="destructive">{t("Failed to load trash.")}</Alert>
+        : posts.length === 0 ? <EmptyState icon={Trash2} title={t("Trash is empty.")} />
+        : (
+          <div className={postGridClass} data-testid="trash-grid">
+            {posts.map((post) => (
+              <PostTile key={post.id} testId={`trash-card-${post.id}`} faded imageUrl={post.image_url} caption={post.caption}
+                meta={<span data-testid={`days-remaining-${post.id}`}>{t("{n} days left").replace("{n}", String(post.days_remaining))}</span>}
+                kind={<PostKindBadge type={post.content_type} slideCount={post.slide_count} />}
+                actions={<>
+                  <IconAction icon={RotateCcw} label={t("Restore")} disabled={busyId === post.id}
+                    onClick={() => handleRestore(post.id)} data-testid={`restore-${post.id}`} />
+                  <IconAction icon={Trash2} label={t("Delete Forever")} disabled={busyId === post.id}
+                    onClick={() => setPendingDeleteId(post.id)} data-testid={`delete-forever-${post.id}`} />
+                </>} />
+            ))}
+          </div>
+        )}
+      <ConfirmDialog open={pendingDeleteId !== null} onClose={() => setPendingDeleteId(null)} onConfirm={() => void handleConfirmDelete()}
+        title={t("Delete this post forever?")}
+        description={t("This action cannot be undone. The image and all its versions will be permanently removed.")}
+        confirmLabel={t("Delete Forever")} destructive />
+    </Page>
   );
 }
-
-// Suppress unused-import warnings if types are tree-shaken
-void trashListResponseSchema;
