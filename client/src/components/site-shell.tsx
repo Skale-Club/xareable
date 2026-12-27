@@ -63,7 +63,7 @@ export function SiteShell({ children, testId }: { children: ReactNode; testId?: 
       <footer className="border-t">
         <div className={cn(column, "flex flex-col items-center gap-x-6 gap-y-5 py-10 text-sm text-muted-foreground sm:flex-row")}>
           <Logo className="h-6" />
-          <p className="sm:mr-auto">&copy; {new Date().getFullYear()} {appName || t("This Service")}</p>
+          <p className="sm:mr-auto">&copy; {new Date().getFullYear()} {appName || t("This Service")}. {t("All rights reserved.")}</p>
           <div className="flex gap-6"><LegalLink kind="privacy" /><LegalLink kind="terms" /></div>
         </div>
       </footer>

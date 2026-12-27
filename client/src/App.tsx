@@ -370,11 +370,10 @@ function AppContent() {
                       setAdminMode(true);
                       setLocation("/admin/dashboard");
                     }}
-                    className="gap-2"
                     data-testid="btn-admin-panel"
                   >
-                    <Shield className="w-4 h-4" />
-                    <span>{t("Admin Panel")}</span>
+                    <Shield aria-hidden="true" />
+                    <span className="max-sm:sr-only">{t("Admin Panel")}</span>
                   </Button>
                 )}
               </div>

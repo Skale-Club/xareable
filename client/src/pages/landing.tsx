@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { Check, Image as ImageIcon, Layers, Palette, Type, Wand2, Zap } from "lucide-react";
+import { Check, Image as ImageIcon, Layers, Palette, Star, Type, Wand2, Zap } from "lucide-react";
 import { motion, MotionConfig } from "framer-motion";
 import { NeuralNetworkBackground } from "@/components/neural-network-background";
 import { PageLoader } from "@/components/page-loader";
@@ -46,16 +46,12 @@ function FadeUp({ order = 0, className, children }: { order?: number; className?
   );
 }
 
-/** The X with the picture chosen in the admin floating over it. */
+/** The picture chosen in the admin, floating. The X takes its place while there is none. */
 function Picture({ src, alt, className }: { src?: string | null; alt: string; className?: string }) {
+  if (!src) return <XMark className={cn("x-mark-bloom mx-auto aspect-square w-full rotate-12 p-[6%]", className)} />;
   return (
-    <div className={cn("relative mx-auto flex aspect-square w-full items-center justify-center", className)}>
-      <div className="absolute inset-[4%] flex rotate-12 items-center justify-center"><XMark className="x-mark-bloom h-full" /></div>
-      {src && (
-        <motion.img src={src} alt={alt} className="relative max-h-full max-w-full object-contain"
-          animate={{ y: [0, -16, 0] }} transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }} />
-      )}
-    </div>
+    <motion.img src={src} alt={alt} className={cn("mx-auto h-auto w-full object-contain drop-shadow-2xl", className)}
+      animate={{ y: [0, -16, 0] }} transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }} />
   );
 }
 
@@ -128,7 +124,7 @@ export default function LandingPage() {
                 </ul>
               </FadeUp>
             </div>
-            <Picture src={content?.hero_image_url} alt={t("Platform Preview")} className="max-w-72 sm:max-w-sm md:max-w-none" />
+            <Picture src={content?.hero_image_url} alt={t("Platform Preview")} className="max-w-80 md:max-w-[28rem]" />
           </div>
         </section>
 
@@ -149,8 +145,8 @@ export default function LandingPage() {
           description={text(content?.how_it_works_subtitle, "Three simple steps from idea to publish-ready social media content.")}>
           <ol className="space-y-group">
             {STEPS.map((step, index) => (
-              <li key={step.title} className="grid grid-cols-[3.5rem_1fr] gap-x-4 sm:grid-cols-[6rem_1fr]">
-                <span aria-hidden="true" className="font-display text-6xl font-black leading-none text-muted-foreground/50 sm:text-7xl">{index + 1}</span>
+              <li key={step.title} className="grid grid-cols-[4.5rem_1fr] gap-x-4 sm:grid-cols-[7rem_1fr]">
+                <span aria-hidden="true" className="font-display text-6xl font-black leading-none text-muted-foreground/50 sm:text-7xl">{`0${index + 1}`}</span>
                 <div>
                   <h3 className="font-display text-2xl font-bold leading-tight">{t(step.title)}</h3>
                   <p className="mt-2 leading-relaxed text-muted-foreground">{t(step.description)}</p>
@@ -165,6 +161,9 @@ export default function LandingPage() {
           <div className="space-y-group">
             {TESTIMONIALS.map(testimonial => (
               <figure key={testimonial.name}>
+                <div className="mb-3 flex gap-1" role="img" aria-label="5/5">
+                  {[1, 2, 3, 4, 5].map(star => <Star key={star} aria-hidden="true" className="size-4 fill-warning text-warning" />)}
+                </div>
                 <blockquote className="font-display text-2xl font-semibold leading-snug">“{t(testimonial.text)}”</blockquote>
                 <figcaption className="mt-4 flex items-center gap-3 text-sm">
                   <EntityAvatar name={testimonial.name} round />
@@ -175,8 +174,8 @@ export default function LandingPage() {
           </div>
         </SiteSection>
 
-        <section className="mx-auto max-w-6xl px-6 pb-16 md:pb-24">
-          <div className="grid items-center gap-x-8 gap-y-field rounded-3xl border border-card-border bg-card p-8 md:grid-cols-[3fr_1fr] md:p-14">
+        <section className="mx-auto max-w-6xl px-6 pb-32 pt-8 md:pb-40 md:pt-16">
+          <div className="grid items-center gap-x-8 gap-y-field rounded-3xl border border-card-border bg-card p-8 md:grid-cols-[2fr_1fr] md:p-14">
             <div>
               <h2 className="font-display text-4xl font-extrabold leading-none tracking-tight md:text-5xl">
                 {text(content?.cta_title, "Ready to Automate Your Content?")}
@@ -186,7 +185,7 @@ export default function LandingPage() {
               </p>
               <StartButton size="lg" testId="cta-bottom" />
             </div>
-            <Picture src={content?.cta_image_url} alt={t("CTA Preview")} className="max-w-52 md:max-w-none" />
+            <Picture src={content?.cta_image_url} alt={t("CTA Preview")} className={cn("max-w-52 md:max-w-xs", content?.cta_image_url && "-mb-20 md:-my-24")} />
           </div>
         </section>
       </SiteShell>

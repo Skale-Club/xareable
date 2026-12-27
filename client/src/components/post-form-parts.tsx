@@ -18,7 +18,7 @@ export function StepHeader({ title, description, step, total }: { title: string;
     <DialogHeader>
       <div className="flex items-center justify-between gap-3 pr-9">
         <DialogTitle>{title}</DialogTitle>
-        <span className="text-xs tabular-nums text-muted-foreground">{t("Step")} {step + 1} {t("of")} {total}</span>
+        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t("Step")} {step + 1} {t("of")} {total}</span>
       </div>
       <DialogDescription className="sr-only">{description}</DialogDescription>
       <Progress value={((step + 1) / total) * 100} className="!mt-4 h-1" />

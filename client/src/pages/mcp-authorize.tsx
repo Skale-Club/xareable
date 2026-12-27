@@ -43,7 +43,7 @@ export default function McpAuthorizePage() {
 
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
-      <Card className="w-full max-w-md space-y-5 p-6 sm:p-8">
+      <Card className="w-full max-w-md space-y-field p-6 sm:p-8">
           <XMark className="size-9" />
           <h1 className="section-title text-xl">{t("Connect to Xareable")}</h1>
           {!valid || consent.isError ? (
