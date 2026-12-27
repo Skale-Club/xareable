@@ -16,7 +16,7 @@ export function IconTile({ icon: Icon, size = "md", active = false, brand = fals
       aria-hidden="true"
       className={cn(
         "flex shrink-0 items-center justify-center rounded-lg",
-        brand ? "bg-brand-soft text-foreground" : active ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground",
+        brand ? "bg-brand-soft text-brand-pink" : active ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground",
         sizes[size],
         className,
       )}

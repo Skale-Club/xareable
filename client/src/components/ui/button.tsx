@@ -14,7 +14,7 @@ const buttonVariants = cva(
           "bg-foreground text-background hover:bg-foreground/90 transition-colors",
         // The brand gradient marks the one action the app exists for: creating a post.
         brand:
-          "text-white [background:linear-gradient(100deg,#6a3de8,#b524a8_50%,#e2383f)] hover:brightness-110 transition-[filter]",
+          "bg-brand text-white hover:brightness-110 transition-[filter]",
         destructive:
           "bg-destructive text-destructive-foreground border border-destructive-border",
         outline:

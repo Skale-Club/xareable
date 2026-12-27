@@ -1,5 +1,5 @@
-import { useEffect, type ReactNode } from "react";
-import { ArrowRight, Check, Image as ImageIcon, Layers, Palette, Sparkles, Star, Type, Wand2, Zap } from "lucide-react";
+import { useEffect, type MouseEvent, type ReactNode } from "react";
+import { ArrowRight, CheckCircle2, Image as ImageIcon, Layers, Palette, Sparkles, Star, Type, Wand2, Zap } from "lucide-react";
 import { motion, MotionConfig } from "framer-motion";
 import { NeuralNetworkBackground } from "@/components/neural-network-background";
 import { PageLoader } from "@/components/page-loader";
@@ -62,6 +62,16 @@ function Picture({ src, alt, className }: { src?: string | null; alt: string; cl
   );
 }
 
+/** The colored words change with the pointer. */
+function followPointer({ currentTarget, clientX, clientY }: MouseEvent<HTMLElement>) {
+  const area = currentTarget.getBoundingClientRect();
+  const x = (clientX - area.left) / area.width;
+  const y = (clientY - area.top) / area.height;
+  currentTarget.style.setProperty("--brand-x", `${x * 100}%`);
+  currentTarget.style.setProperty("--brand-y", `${y * 100}%`);
+  currentTarget.style.setProperty("--brand-angle", `${x * 90}deg`);
+}
+
 export default function LandingPage() {
   const appName = useAppName();
   const { t, tDynamic } = useTranslation();
@@ -102,15 +112,15 @@ export default function LandingPage() {
           image={settings?.og_image_url || settings?.logo_url || "/pwa/icon-512.png"}
           favicon={content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png"} jsonLd={structuredData} />
 
-        <section className="relative isolate">
+        <section className="relative isolate" onMouseMove={followPointer}>
           {content?.background_variant === "alternative" && (
             <div className="absolute inset-0 -z-10 overflow-hidden"><NeuralNetworkBackground className="absolute inset-0" /></div>
           )}
           <div className="mx-auto grid max-w-6xl items-center gap-x-8 gap-y-group px-6 pb-16 pt-12 md:grid-cols-[3fr_2fr] md:pb-28 md:pt-20">
             <div>
-              <p className="bg-brand-light mb-6 inline-flex rounded-full p-px text-sm font-semibold">
-                <span className="flex items-center gap-2 rounded-full bg-background/90 px-4 py-1.5">
-                  <Sparkles aria-hidden="true" className="size-4" />{text(content?.hero_badge_text, "AI-Powered Social Media Content")}
+              <p className="bg-brand mb-6 inline-flex rounded-full p-px text-sm font-semibold">
+                <span className="flex items-center gap-2 rounded-full bg-background/80 px-4 py-1.5">
+                  <Sparkles aria-hidden="true" className="size-4 text-brand-pink" />{text(content?.hero_badge_text, "AI-Powered Social Media Content")}
                 </span>
               </p>
               <FadeUp>
@@ -130,7 +140,7 @@ export default function LandingPage() {
               <FadeUp order={3}>
                 <ul className="mt-group flex flex-wrap gap-x-6 gap-y-3 text-sm text-muted-foreground">
                   {PROMISES.map(promise => (
-                    <li key={promise} className="flex items-center gap-2"><Check aria-hidden="true" className="size-4 text-primary" />{t(promise)}</li>
+                    <li key={promise} className="flex items-center gap-2"><CheckCircle2 aria-hidden="true" className="size-4 text-brand-pink" />{t(promise)}</li>
                   ))}
                 </ul>
               </FadeUp>
@@ -159,7 +169,7 @@ export default function LandingPage() {
           <ol className="grid gap-x-12 gap-y-group md:grid-cols-3">
             {STEPS.map((step, index) => (
               <li key={step.title} className="relative">
-                <span aria-hidden="true" className="text-brand inline-block font-display text-7xl font-black leading-none">{`0${index + 1}`}</span>
+                <span aria-hidden="true" className="text-brand-pastel block font-display text-7xl font-black leading-none">{`0${index + 1}`}</span>
                 <h3 className="section-title mt-4">{t(step.title)}</h3>
                 <p className="mt-2 leading-relaxed text-muted-foreground">{t(step.description)}</p>
                 {index < STEPS.length - 1 && <ArrowRight aria-hidden="true" className="absolute -right-9 top-6 hidden size-5 text-muted-foreground/60 md:block" />}
@@ -179,7 +189,7 @@ export default function LandingPage() {
                   </div>
                   <blockquote className="mb-6 text-lg leading-relaxed">“{t(testimonial.text)}”</blockquote>
                   <figcaption className="mt-auto flex items-center gap-3 text-sm">
-                    <EntityAvatar name={testimonial.name} round className="bg-brand-light text-background" />
+                    <EntityAvatar name={testimonial.name} round className="bg-brand-pastel text-on-brand-pastel" />
                     <span><span className="block font-semibold">{testimonial.name}</span><span className="text-muted-foreground">{t(testimonial.role)}</span></span>
                   </figcaption>
                 </figure>
@@ -190,12 +200,12 @@ export default function LandingPage() {
 
         <section className="border-t">
           <div className="mx-auto max-w-6xl px-6 pb-32 pt-16 md:py-40">
-            <div className="grid items-center gap-x-8 gap-y-field rounded-3xl bg-foreground p-8 text-background md:grid-cols-[2fr_1fr] md:p-14">
+            <div className="grid items-center gap-x-8 gap-y-field surface-light rounded-3xl p-8 md:grid-cols-[2fr_1fr] md:p-14">
               <div>
                 <h2 className="font-display text-4xl font-extrabold leading-tight tracking-tight">
                   {text(content?.cta_title, "Ready to Automate Your Content?")}
                 </h2>
-                <p className="mb-field mt-4 max-w-xl text-lg text-background/75">
+                <p className="mb-field mt-4 max-w-xl text-lg opacity-80">
                   {text(content?.cta_subtitle, "Join thousands of marketers who create branded social media content in seconds, not hours.")}
                 </p>
                 <StartButton size="lg" testId="cta-bottom" />
