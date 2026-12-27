@@ -6,7 +6,7 @@ export function AspectRatioShape({ ratio, className }: { ratio: string; classNam
   const [width, height] = ratio.split(":").map(Number);
   return (
     <span aria-hidden="true" className={cn("flex h-7 w-7 items-center justify-center", className)}>
-      <span className="rounded-[3px] border-2 border-current" style={{
+      <span className="rounded border-2 border-current" style={{
         aspectRatio: `${width} / ${height}`, ...(width >= height ? { width: "100%" } : { height: "100%" }),
       }} />
     </span>

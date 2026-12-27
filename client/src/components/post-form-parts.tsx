@@ -113,12 +113,9 @@ export function LogoPicker({ useLogo, onUseLogo, position, onPosition, ratio, te
           <div role="group" aria-label={t("Select logo position")} style={{ aspectRatio: `${width || 1} / ${height || 1}` }}
             className="grid max-h-56 min-h-32 max-w-full grid-cols-3 grid-rows-3 gap-1.5 rounded-xl border bg-muted/40 p-2">
             {LOGO_POSITIONS.map(value => (
-              <button key={value} type="button" title={t(logoPositionLabels[value])} aria-label={t(logoPositionLabels[value])}
-                aria-pressed={position === value} onClick={() => onPosition(value)} data-testid={testIdPrefix + value}
-                className={cn(
-                  "min-w-12 rounded-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
-                  position === value ? "bg-primary" : "bg-muted hover:bg-muted-foreground/40",
-                )} />
+              <Choice key={value} selected={position === value} title={t(logoPositionLabels[value])} aria-label={t(logoPositionLabels[value])}
+                onClick={() => onPosition(value)} data-testid={testIdPrefix + value}
+                className={cn("min-w-12 rounded-sm p-0", position === value && "bg-primary")} />
             ))}
           </div>
           <p aria-live="polite" className="text-sm font-medium">{t(logoPositionLabels[position] ?? position)}</p>

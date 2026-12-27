@@ -8,6 +8,7 @@
     "build": "tsx script/build.ts",
     "start": "cross-env NODE_ENV=production node --enable-source-maps dist/index.cjs",
     "check": "tsc",
+    "check:ui": "node scripts/check-ui.mjs",
     "test": "npm run test:workspaces && npm run test:workspace-permissions && npm run test:workspace-posts && npm run test:workspace-zernio && npm run test:workspace-generation && npm run test:workspace-mcp && npm run test:local-dev-stack && npm run test:google-identity && npm run test:phone-input",
     "test:local-dev-stack": "tsx scripts/test-local-dev-stack.ts",
     "test:google-identity": "tsx scripts/test-google-identity.ts",

@@ -1,4 +1,5 @@
 import { Plus, X } from "lucide-react";
+import { Choice } from "@/components/ui/choice";
 import { ColorPicker } from "@/components/ui/color-picker";
 import { IconAction } from "@/components/ui/icon-action";
 import { useTranslation } from "@/hooks/useTranslation";
@@ -34,10 +35,10 @@ export function BrandColorsEditor({ colors, onChange, min = 2, max = 4, labels, 
         </div>
       ))}
       {!disabled && colors.length < max && (
-        <button type="button" onClick={() => onChange([...colors, "#9CA3AF"])} data-testid="add-color-button"
-          className="flex min-h-32 flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed text-sm text-muted-foreground outline-none transition-colors hover:border-muted-foreground/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <Choice selected={false} onClick={() => onChange([...colors, "#9CA3AF"])} data-testid="add-color-button"
+          className="flex min-h-32 flex-col items-center justify-center gap-1.5 border-dashed text-sm text-muted-foreground hover:text-foreground">
           <Plus aria-hidden="true" className="size-5" />{t("Add color")}
-        </button>
+        </Choice>
       )}
     </div>
   );
