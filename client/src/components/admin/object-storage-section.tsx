@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { KeyField } from "@/components/ui/key-field";
@@ -35,6 +36,7 @@ const fields: { key: string; label: string; secret?: boolean; placeholder: strin
 export function ObjectStorageSection() {
   const { t } = useTranslation();
   const [inputs, setInputs] = useState<Record<string, string>>({});
+  useUnsavedChanges(Object.values(inputs).some(Boolean));
   const { data, isLoading } = useQuery<StorageStatus>({
     queryKey: ["admin", "storage-settings"],
     queryFn: () => apiRequest("GET", "/api/admin/storage-settings").then(response => response.json()),

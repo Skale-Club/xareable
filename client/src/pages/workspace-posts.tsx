@@ -6,6 +6,7 @@ import { LoadingState } from "@/components/ui/spinner";
 import { Pager } from "@/components/ui/pager";
 import { IconAction } from "@/components/ui/icon-action";
 import { Badge } from "@/components/ui/badge";
+import { Alert } from "@/components/ui/alert";
 import { PostTile, postGridClass } from "@/components/ui/post-tile";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Page, PageHeader } from "@/components/ui/page";
@@ -23,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useAuth } from "@/lib/auth";
 import { usePostCreator } from "@/lib/post-creator";
 import { queryClient } from "@/lib/queryClient";
@@ -32,10 +34,11 @@ import { roleCan } from "@shared/workspace-permissions";
 import {
   workspacePostDraftSchema, workspacePostSchema, workspacePostsPageSchema, WORKSPACE_POST_PAGE_SIZE,
   workspacePostFormatSchema, workspacePostHasMedia, workspacePublicationStatusSchema, WORKSPACE_CAROUSEL_MAX_SLIDES,
-  type WorkspacePost, type WorkspacePostFormat,
+  type WorkspacePost, type WorkspacePostFormat, type WorkspacePublicationStatus,
 } from "@shared/workspace-posts";
 
-type DraftEditor = { id: string; instanceId: string; isNew: boolean; caption: string; format: WorkspacePostFormat; imageUrls: string[]; videoUrl: string; error: string };
+type DraftFields = { caption: string; format: WorkspacePostFormat; imageUrls: string[]; videoUrl: string };
+type DraftEditor = DraftFields & { id: string; instanceId: string; isNew: boolean; initial: DraftFields; error: string };
 const acceptedImages = "image/png,image/jpeg,image/webp";
 const acceptedVideos = "video/mp4,video/quicktime";
 const formatLabels: Record<WorkspacePostFormat, string> = { feed: "Feed", story: "Story", reel: "Reel" };
@@ -48,6 +51,11 @@ function draftBody(input: DraftEditor) {
     format: input.format,
     video_url: input.videoUrl.trim() || null,
   };
+}
+
+function hasChanges({ initial, caption, format, imageUrls, videoUrl }: DraftEditor) {
+  return caption !== initial.caption || format !== initial.format || videoUrl !== initial.videoUrl ||
+    imageUrls.length !== initial.imageUrls.length || imageUrls.some((url, index) => url !== initial.imageUrls[index]);
 }
 
 export default function WorkspacePostsPage({ workspace, trash = false }: { workspace: WorkspaceSummary; trash?: boolean }) {
@@ -69,6 +77,16 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   const queryKey = [url, user?.id] as const;
   const generation = useWorkspaceGeneration(workspace.id, accessToken, user?.id ?? "");
   const sources = generation.data?.sources ?? [];
+  function publicationGuidance(status?: WorkspacePublicationStatus | null) {
+    if (status === "partial") return t("Some accounts received this post. Check each account and publish only to those that missed it.");
+    if (status === "failed") return t("Check your social connections and confirm the post is missing before creating a new draft.");
+    if (status === "unknown") return t("Check each social account before trying again to avoid duplicate posts.");
+  }
+  function reportPublication(status: WorkspacePublicationStatus) {
+    void queryClient.invalidateQueries({ queryKey });
+    toast({ title: t(publicationLabels[status]), description: publicationGuidance(status),
+      variant: status === "failed" ? "destructive" : "default" });
+  }
 
   const posts = useQuery({
     queryKey: [...queryKey, trash, page],
@@ -159,32 +177,35 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
       );
       return workspacePublicationStatusSchema.parse(response.status);
     },
-    onSuccess: status => {
-      void queryClient.invalidateQueries({ queryKey });
-      toast({ title: t(publicationLabels[status]) });
-    },
+    onSuccess: reportPublication,
     onError: (error: Error) => toast({ title: t(error.message), variant: "destructive" }),
   });
 
   const openDraft = useCallback((post?: WorkspacePost) => {
-    setEditor({
-      id: post?.id ?? crypto.randomUUID(),
-      instanceId: crypto.randomUUID(),
-      isNew: !post,
+    const initial = {
       caption: post?.caption ?? "",
       format: post?.format ?? "feed",
       imageUrls: post ? workspacePostImages(post) : [],
       videoUrl: post?.video_url ?? "",
+    };
+    setEditor({
+      id: post?.id ?? crypto.randomUUID(),
+      instanceId: crypto.randomUUID(),
+      isNew: !post,
+      initial,
+      ...initial,
       error: "",
     });
   }, []);
 
   useEffect(() => {
-    if (!draftRequested || trash || !canWrite) return;
-    if (sources.length) setGenerating(true);
-    else openDraft();
+    if (!draftRequested || trash || !canWrite || generation.isPending) return;
+    if (!editor && !generating && !publishPost && !preview) {
+      if (sources.length) setGenerating(true);
+      else openDraft();
+    }
     closeCreator();
-  }, [draftRequested, trash, canWrite, sources.length, openDraft, closeCreator]);
+  }, [draftRequested, trash, canWrite, generation.isPending, sources.length, openDraft, closeCreator, editor, generating, publishPost, preview]);
 
   function submitDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -227,6 +248,11 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   const totalPages = Math.ceil((posts.data?.totalCount ?? 0) / WORKSPACE_POST_PAGE_SIZE);
   const editingCarousel = Boolean(editor && editor.imageUrls.length > 1);
   const draftBusy = save.isPending || upload.isPending || uploadVideo.isPending;
+  const confirmDiscard = useUnsavedChanges(draftBusy || Boolean(editor && hasChanges(editor)));
+  function closeDraft() {
+    if (!pendingUpload.current && !draftBusy && confirmDiscard()) setEditor(null);
+  }
+  const guidance = publicationGuidance(preview?.publication_status);
 
   const refreshable = (post: WorkspacePost) => canPublish && !trash && (post.publication_status === "submitted" || post.publication_status === "sending" ||
     (post.publication_status === "unknown" && (post.image_urls || post.format !== "feed")));
@@ -289,7 +315,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
         )}
       <Pager page={page} totalPages={totalPages} onPage={setPage} disabled={posts.isPending || changeTrash.isPending} />
 
-      {generating && sources.length > 0 && (
+      {generating && (
         <WorkspaceGenerateDialog workspaceId={workspace.id} workspaceName={workspace.name} token={accessToken}
           sources={sources} hasLogo={Boolean(workspace.logo_url)}
           onClose={() => {
@@ -306,19 +332,18 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
 
       {publishPost && (
         <WorkspacePublishDialog workspaceName={workspace.name} postId={publishPost.id} baseUrl={url} token={accessToken}
-          format={publishPost.format} imageUrls={workspacePostImages(publishPost)} videoUrl={publishPost.video_url}
+          format={publishPost.format} imageUrls={workspacePostImages(publishPost)} videoUrl={publishPost.video_url} caption={publishPost.caption}
           onClose={() => {
             void queryClient.invalidateQueries({ queryKey });
             setPublishPost(null);
           }}
           onPublish={status => {
-            void queryClient.invalidateQueries({ queryKey });
-            toast({ title: t(publicationLabels[status]) });
+            reportPublication(status);
             setPublishPost(null);
           }} />
       )}
 
-      <Dialog open={Boolean(editor)} onOpenChange={(open) => { if (!open && !draftBusy) setEditor(null); }}>
+      <Dialog open={Boolean(editor)} onOpenChange={open => { if (!open) closeDraft(); }}>
         {editor && (
           <DialogContent className="max-w-3xl" showCloseButton={!draftBusy}>
             <DialogHeader>
@@ -398,7 +423,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
               </div>
               {editor.error && <p role="alert" className="whitespace-pre-line text-sm text-destructive">{editor.error}</p>}
               <DialogFooter>
-                <Button variant="outline" type="button" disabled={draftBusy} onClick={() => setEditor(null)}>{t("Cancel")}</Button>
+                <Button variant="outline" type="button" disabled={draftBusy} onClick={closeDraft}>{t("Cancel")}</Button>
                 <Button type="submit" disabled={!canWrite || !editor.caption.trim() || draftBusy}>{t("Save draft")}</Button>
               </DialogFooter>
             </form>
@@ -411,6 +436,9 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
             <DialogTitle>{t(preview?.publication_status ? "View post" : "View draft")}</DialogTitle>
             <DialogDescription>{workspace.name}</DialogDescription>
           </DialogHeader>
+          {guidance && preview?.publication_status && <Alert variant="warning">
+            <strong>{t(publicationLabels[preview.publication_status])}</strong> · {guidance}
+          </Alert>}
           {preview && (
             <WorkspacePostMediaPreview key={preview.id} imageUrls={workspacePostImages(preview)} videoUrl={preview.video_url} />
           )}

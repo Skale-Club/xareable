@@ -3,6 +3,7 @@ import { useAuth } from "@/lib/auth";
 import { useAdminMode } from "@/lib/admin-mode";
 import { usePostCreator } from "@/lib/post-creator";
 import { useTranslation } from "@/hooks/useTranslation";
+import { confirmNavigation } from "@/hooks/use-unsaved-changes";
 import { useAppLogo, useAppName } from "@/lib/app-settings";
 import { useWorkspace } from "@/lib/workspace";
 import { useWorkspaceGeneration } from "@/components/workspace-generation";
@@ -107,10 +108,11 @@ export function AppSidebar() {
     if (isMobile) setOpenMobile(false);
   };
   const switchToWorkspace = (workspaceId: string | null) => {
+    if (!confirmNavigation()) return;
     if (!selectWorkspace(workspaceId)) return;
     closeMobileMenu();
     setAdminMode(false);
-    setLocation("/dashboard");
+    setLocation("/dashboard", { state: { workspaceSwitch: true } });
   };
   const visibleUserNavItems = company ? [...workspaceContentNavItems, settingsNavItem, socialNavItem]
     : !brand ? [workspaceSetupNavItem]
@@ -208,7 +210,6 @@ export function AppSidebar() {
                   <DropdownMenuSeparator />
                   <DropdownMenuItem className="gap-3 rounded-md p-2 font-medium" onSelect={() => {
                     closeMobileMenu();
-                    setAdminMode(true);
                     setLocation("/admin/workspaces");
                   }} data-testid="switch-all-workspaces">
                     <span className="flex h-8 w-8 items-center justify-center" aria-hidden="true"><Building2 /></span>

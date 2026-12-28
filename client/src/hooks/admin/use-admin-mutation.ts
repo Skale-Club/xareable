@@ -23,8 +23,12 @@ export function useAdminMutation<Input = void, Result = unknown>({ request, refr
       return (text ? JSON.parse(text) : undefined) as Result;
     },
     onSuccess: async (result, input) => {
-      await Promise.all(refresh.map(queryKey => queryClient.invalidateQueries({ queryKey })));
+      const results = await Promise.allSettled(refresh.map(queryKey => queryClient.invalidateQueries({ queryKey }, { throwOnError: true })));
       onSuccess?.(result, input);
+      if (results.some(result => result.status === "rejected")) {
+        toast({ title: t("Saved. Refresh to see the latest data."), variant: "destructive" });
+        return;
+      }
       toast(typeof success === "string" ? { title: t(success) } : success(result, input));
     },
     onError: error => { toast({ title: t(failure), description: error.message, variant: "destructive" }); },

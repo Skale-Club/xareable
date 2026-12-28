@@ -1,6 +1,11 @@
 import { createContext, useContext, useState, useEffect, useCallback, useRef, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "./supabase";
+import { queryClient } from "./queryClient";
+import { APP_BASE } from "./app-path";
+import { useToast } from "@/hooks/use-toast";
+import { useTranslation } from "@/hooks/useTranslation";
+import { confirmNavigation } from "@/hooks/use-unsaved-changes";
 import type { Profile, Brand, ClaimAffiliateReferralResponse } from "@shared/schema";
 import {
   captureAffiliateRefFromCurrentUrl,
@@ -14,6 +19,8 @@ interface AuthState {
   profile: Profile | null;
   brand: Brand | null;
   loading: boolean;
+  accountFailed: boolean;
+  retryAccount: () => void;
   refreshProfile: () => Promise<void>;
   refreshBrand: () => Promise<void>;
   signOut: () => Promise<void>;
@@ -27,6 +34,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [brand, setBrand] = useState<Brand | null>(null);
   const [loading, setLoading] = useState(true);
+  const [accountFailed, setAccountFailed] = useState(false);
+  const generation = useRef(0);
+  const owner = useRef<string | null>(null);
+  const { toast } = useToast();
+  const { t } = useTranslation();
+  const signingOut = useRef(false);
 
   const tryClaimAffiliateReferral = useCallback(
     async (accessToken: string, userId: string, currentProfile: Profile | null): Promise<Profile | null> => {
@@ -101,6 +114,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const fetchUserData = useCallback(async (userId: string, session: Session | null = null) => {
+    const request = ++generation.current;
+    setAccountFailed(false);
     const sb = supabase();
     const normalizedEmail = session?.user?.email?.trim().toLowerCase() || null;
     try {
@@ -109,6 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         sb.from("brands").select("*").eq("user_id", userId).maybeSingle(),
       ]);
 
+      if (request !== generation.current) return;
+      if (profileRes.error || brandRes.error) throw new Error("Account unavailable");
       let profileData = profileRes.data || null;
 
       if (profileRes.data) {
@@ -117,7 +134,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             ? (profileRes.data as any).email.trim().toLowerCase()
             : null;
 
-        if (profileEmail !== normalizedEmail) {
+        if (normalizedEmail && profileEmail !== normalizedEmail) {
           const { error: profileEmailError } = await sb
             .from("profiles")
             .update({ email: normalizedEmail })
@@ -129,9 +146,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         if (session?.access_token) {
-          profileData = await tryClaimAffiliateReferral(session.access_token, userId, profileRes.data);
+          profileData = await tryClaimAffiliateReferral(session.access_token, userId, profileData);
         }
-        setProfile(profileData);
       } else {
         const insertProfilePayload: Record<string, unknown> = { id: userId };
         if (normalizedEmail) {
@@ -143,6 +159,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           .insert(insertProfilePayload)
           .select()
           .single();
+        if (!newProfile) throw new Error("Profile unavailable");
         profileData = newProfile;
 
         if (session?.access_token) {
@@ -150,94 +167,99 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           await notifyTelegramOnSignup(session.access_token);
         }
 
-        setProfile(profileData);
       }
+      if (request !== generation.current) return;
+      setProfile(profileData);
       setBrand(brandRes.data);
-    } catch (err) {
-      console.error("Error fetching user data:", err);
+    } catch {
+      if (request === generation.current) setAccountFailed(true);
     } finally {
-      setLoading(false);
+      if (request === generation.current) setLoading(false);
     }
   }, [notifyTelegramOnSignup, tryClaimAffiliateReferral]);
 
-  // Track whether getSession() already processed a session so that the
-  // onAuthStateChange INITIAL_SESSION event (which fires right after) does not
-  // trigger a redundant second fetchUserData call — the primary cause of the
-  // double DB round-trip and resulting route-guard flicker on hard refresh.
-  const initialSessionHandledRef = useRef(false);
+  const applySession = useCallback((next: Session | null, force = false) => {
+    const id = next?.user.id ?? null;
+    setSession(next);
+    if (id === owner.current && id && !force) return;
+    generation.current++;
+    if (id !== owner.current) {
+      if (owner.current) queryClient.clear();
+      setProfile(null);
+      setBrand(null);
+      setLoading(!!id);
+      owner.current = id;
+    }
+    setUser(next?.user ?? null);
+    if (next) void fetchUserData(next.user.id, next);
+    else { setAccountFailed(false); setLoading(false); }
+  }, [fetchUserData]);
+
+  const retryAccount = useCallback(() => {
+    const request = ++generation.current;
+    setLoading(true);
+    setAccountFailed(false);
+    void supabase().auth.getSession().then(({ data, error }) => {
+      if (request !== generation.current) return;
+      if (error) throw error;
+      applySession(data.session, true);
+    }).catch(() => {
+      if (request === generation.current) { setAccountFailed(true); setLoading(false); }
+    });
+  }, [applySession]);
 
   useEffect(() => {
     captureAffiliateRefFromCurrentUrl();
-    const sb = supabase();
-
-    sb.auth.getSession().then(({ data: { session } }) => {
-      setSession(session);
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        initialSessionHandledRef.current = true;
-        fetchUserData(session.user.id, session);
-      } else {
-        setLoading(false);
-      }
+    retryAccount();
+    const { data: { subscription } } = supabase().auth.onAuthStateChange((event, next) => {
+      applySession(next, event === "USER_UPDATED");
     });
+    return () => { generation.current++; subscription.unsubscribe(); };
+  }, [applySession, retryAccount]);
 
-    const {
-      data: { subscription },
-    } = sb.auth.onAuthStateChange((event, session) => {
-      // Skip INITIAL_SESSION if getSession() already handled it above.
-      // This prevents a double fetchUserData on app boot with an existing session.
-      if (event === "INITIAL_SESSION" && initialSessionHandledRef.current) {
-        return;
-      }
-
-      setSession(session);
-      // Only the token changed. Reloading the account would restart every screen that depends on it.
-      if (event === "TOKEN_REFRESHED") return;
-      setUser(session?.user ?? null);
-      if (session?.user) {
-        fetchUserData(session.user.id, session);
-      } else {
-        setProfile(null);
-        setBrand(null);
-        setLoading(false);
-      }
-    });
-
-    return () => subscription.unsubscribe();
-  }, [fetchUserData]);
+  useEffect(() => {
+    if (!accountFailed) return;
+    window.addEventListener("online", retryAccount);
+    return () => window.removeEventListener("online", retryAccount);
+  }, [accountFailed, retryAccount]);
 
   const refreshProfile = useCallback(async () => {
     if (!user) return;
     const sb = supabase();
-    const { data } = await sb.from("profiles").select("*").eq("id", user.id).maybeSingle();
-    setProfile(data);
-  }, [user]);
+    const { data, error } = await sb.from("profiles").select("*").eq("id", user.id).single();
+    if (owner.current !== user.id) return;
+    if (!error) setProfile(data);
+    else toast({ title: t("Could not refresh account details."), variant: "destructive" });
+  }, [user, toast, t]);
 
   const refreshBrand = useCallback(async () => {
     if (!user) return;
     const sb = supabase();
-    const { data } = await sb.from("brands").select("*").eq("user_id", user.id).maybeSingle();
-    setBrand(data);
-  }, [user]);
+    const { data, error } = await sb.from("brands").select("*").eq("user_id", user.id).single();
+    if (owner.current !== user.id) return;
+    if (!error) setBrand(data);
+    else if (!brand) setAccountFailed(true);
+    else toast({ title: t("Could not refresh account details."), variant: "destructive" });
+  }, [user, toast, t, brand]);
 
   const signOut = useCallback(async () => {
+    if (signingOut.current || !confirmNavigation()) return;
+    signingOut.current = true;
     const sb = supabase();
     try {
-      await sb.auth.signOut();
-    } finally {
-      setSession(null);
-      setUser(null);
-      setProfile(null);
-      setBrand(null);
-      if (typeof window !== "undefined") {
-        window.location.assign("/");
-      }
+      const { error } = await sb.auth.signOut();
+      if (error) throw error;
+      applySession(null);
+      window.location.replace(`${APP_BASE}/`);
+    } catch {
+      signingOut.current = false;
+      toast({ title: t("Sign out failed. Try again."), variant: "destructive" });
     }
-  }, []);
+  }, [applySession, toast, t]);
 
   return (
     <AuthContext.Provider
-      value={{ session, user, profile, brand, loading, refreshProfile, refreshBrand, signOut }}
+      value={{ session, user, profile, brand, loading, accountFailed, retryAccount, refreshProfile, refreshBrand, signOut }}
     >
       {children}
     </AuthContext.Provider>

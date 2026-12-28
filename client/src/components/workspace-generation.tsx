@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { queryClient } from "@/lib/queryClient";
 import { AspectRatioPicker } from "@/components/aspect-ratio-picker";
 import { OptionSelect } from "@/components/ui/option-select";
@@ -121,15 +122,22 @@ export function WorkspaceGenerateDialog({ workspaceId, workspaceName, token, sou
   onClose: () => void; onGenerated: () => void;
 }) {
   const { t } = useTranslation();
-  const [draft, setDraft] = useState<WorkspaceGenerationRequest>(() => ({
+  const [initial] = useState<WorkspaceGenerationRequest>(() => ({
     request_id: crypto.randomUUID(), prompt: "", source: sources[0], aspect_ratio: "1:1", use_logo: hasLogo,
   }));
+  const [draft, setDraft] = useState(initial);
+  const unavailable = !sources.includes(draft.source);
   const save = useMutation({
     mutationFn: async (input: WorkspaceGenerationRequest) => workspacePostSchema.parse(await workspaceRequest(
       token, "POST", workspaceGenerationUrl(workspaceId) + "/posts", { body: input },
     )),
     onSuccess: onGenerated,
   });
+  const confirmDiscard = useUnsavedChanges(save.isPending || draft.prompt !== initial.prompt || draft.source !== initial.source ||
+    draft.aspect_ratio !== initial.aspect_ratio || draft.use_logo !== initial.use_logo);
+  function close() {
+    if (!save.isPending && confirmDiscard()) onClose();
+  }
   function update(fields: Partial<WorkspaceGenerationRequest>) {
     setDraft(current => ({ ...current, ...fields, request_id: crypto.randomUUID() }));
   }
@@ -139,8 +147,8 @@ export function WorkspaceGenerateDialog({ workspaceId, workspaceName, token, sou
     if (valid.success && sources.includes(valid.data.source) && !save.isPending) save.mutate(valid.data);
   }
   return (
-    <Dialog open onOpenChange={open => { if (!open && !save.isPending) onClose(); }}>
-      <DialogContent>
+    <Dialog open onOpenChange={open => { if (!open) close(); }}>
+      <DialogContent showCloseButton={!save.isPending}>
         <DialogHeader>
           <DialogTitle>{t("Generate post")}</DialogTitle>
           <DialogDescription>{workspaceName}</DialogDescription>
@@ -150,10 +158,13 @@ export function WorkspaceGenerateDialog({ workspaceId, workspaceName, token, sou
             <Textarea id="workspace-generation-prompt" className="min-h-32" required minLength={2} maxLength={6000} value={draft.prompt}
               disabled={save.isPending} onChange={event => update({ prompt: event.target.value })} />
           </FormField>
-          {sources.length > 1 && (
+          {(sources.length > 1 || unavailable) && (
             <FormField label={t("Generation source")} htmlFor="workspace-generation-source">
-              <OptionSelect id="workspace-generation-source" value={draft.source} disabled={save.isPending}
-                onChange={source => update({ source })} options={sources.map(source => ({ value: source, label: t(generationLabels[source]) }))} />
+              <OptionSelect id="workspace-generation-source" value={draft.source} disabled={save.isPending || !sources.length}
+                onChange={source => update({ source })} options={[
+                  ...(unavailable ? [{ value: draft.source, label: t("Unavailable"), disabled: true }] : []),
+                  ...sources.map(source => ({ value: source, label: t(generationLabels[source]) })),
+                ]} />
             </FormField>
           )}
           <FormField label={t("Aspect ratio")}>
@@ -170,8 +181,8 @@ export function WorkspaceGenerateDialog({ workspaceId, workspaceName, token, sou
           {save.isPending && <LoadingState className="py-0" label={t("Generating image and caption…")} />}
           {save.isError && <p role="alert" className="text-sm text-destructive">{t(save.error.message)}</p>}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>{t("Cancel")}</Button>
-            <Button type="submit" variant="brand" disabled={draft.prompt.trim().length < 2 || save.isPending}>{t("Generate post")}</Button>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={close}>{t("Cancel")}</Button>
+            <Button type="submit" variant="brand" disabled={draft.prompt.trim().length < 2 || save.isPending || unavailable}>{t("Generate post")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

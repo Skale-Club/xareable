@@ -1,5 +1,6 @@
 import { PostKindBadge } from "@/components/post-kind-badge";
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { IconAction } from "@/components/ui/icon-action";
 import { PostTile, postGridClass } from "@/components/ui/post-tile";
@@ -22,8 +23,10 @@ export default function TrashPage() {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const { data, isLoading, error } = useQuery<TrashListResponse>({
+  const { data, isLoading, error, refetch } = useQuery<TrashListResponse>({
     queryKey: ["/api/trash"],
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     enabled: !!user,
   });
 
@@ -75,7 +78,8 @@ export default function TrashPage() {
     <Page testId="trash-page">
       <PageHeader title={t("Trash")}
         description={t("Posts here will be permanently deleted after 30 days. Restore them to keep them.")} />
-      {error ? <Alert variant="destructive">{t("Failed to load trash.")}</Alert>
+      {error ? <Alert variant="destructive">{t("Failed to load trash.")}
+        <Button variant="ghost" onClick={() => void refetch()}>{t("Retry")}</Button></Alert>
         : posts.length === 0 ? <EmptyState icon={Trash2} title={t("Trash is empty.")} />
         : (
           <div className={postGridClass} data-testid="trash-grid">
@@ -84,9 +88,9 @@ export default function TrashPage() {
                 meta={<span data-testid={`days-remaining-${post.id}`}>{t("{n} days left").replace("{n}", String(post.days_remaining))}</span>}
                 kind={<PostKindBadge type={post.content_type} slideCount={post.slide_count} />}
                 actions={<>
-                  <IconAction icon={RotateCcw} label={t("Restore")} disabled={busyId === post.id}
+                  <IconAction icon={RotateCcw} label={t("Restore")} disabled={!!busyId}
                     onClick={() => handleRestore(post.id)} data-testid={`restore-${post.id}`} />
-                  <IconAction icon={Trash2} label={t("Delete Forever")} disabled={busyId === post.id}
+                  <IconAction icon={Trash2} label={t("Delete Forever")} disabled={!!busyId}
                     onClick={() => setPendingDeleteId(post.id)} data-testid={`delete-forever-${post.id}`} />
                 </>} />
             ))}

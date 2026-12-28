@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useQuery } from "@tanstack/react-query";
 import { KeyField } from "@/components/ui/key-field";
 import { useEdits } from "@/hooks/use-edits";
@@ -12,6 +13,7 @@ const endpoint = "/api/admin/ga4";
 export function Ga4Section() {
   const { t } = useTranslation();
   const [secret, setSecret] = useState("");
+  useUnsavedChanges(!!secret);
   const { data } = useQuery<AdminGA4Status>({ queryKey: [endpoint] });
   const form = useEdits<AdminGA4Status>(data);
   const measurementId = form.value.measurement_id?.trim();

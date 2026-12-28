@@ -41,7 +41,7 @@ export function UpgradePlanModal({ open, onOpenChange }: UpgradePlanModalProps) 
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next => { if (!subscribeMutation.isPending) onOpenChange(next); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("Upgrade to Core")}</DialogTitle>

@@ -9,7 +9,9 @@ import { SaveButton } from "@/components/ui/save-button";
 import { SettingsPanel, SettingsSection } from "@/components/ui/settings-panel";
 import { DetailList } from "@/components/ui/detail-list";
 import { Spinner, LoadingState } from "@/components/ui/spinner";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { APP_BASE } from "@/lib/app-path";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -43,37 +45,37 @@ export default function AffiliateDashboardPage() {
   const { user, profile, refreshProfile } = useAuth();
   const { toast } = useToast();
   const { t, language } = useTranslation();
-  const [referralCodeInput, setReferralCodeInput] = useState("");
-  const [affiliateApiKey, setAffiliateApiKey] = useState("");
+  const [editedCode, setReferralCodeInput] = useState<string>();
+  const [editedKey, setAffiliateApiKey] = useState<string>();
   const [savingApiKey, setSavingApiKey] = useState(false);
-  const { data, isLoading } = useQuery<AffiliateDashboardResponse>({
+  const { data, isLoading, isError, refetch } = useQuery<AffiliateDashboardResponse>({
     queryKey: ["/api/affiliate/dashboard"],
+    staleTime: 0, refetchOnWindowFocus: true,
     enabled: !!user,
   });
-  const { data: commissionsData, isLoading: commissionsLoading } = useQuery<AffiliateCommissionHistoryResponse>({
+  const { data: commissionsData, isLoading: commissionsLoading, isError: commissionsFailed, refetch: retryCommissions } = useQuery<AffiliateCommissionHistoryResponse>({
     queryKey: ["/api/affiliate/commissions"],
+    staleTime: 0, refetchOnWindowFocus: true,
     enabled: !!user && profile?.is_affiliate === true,
   });
-  const { data: referredAccountsData, isLoading: referredAccountsLoading } = useQuery<AffiliateReferredAccountsResponse>({
+  const { data: referredAccountsData, isLoading: referredAccountsLoading, isError: accountsFailed, refetch: retryAccounts } = useQuery<AffiliateReferredAccountsResponse>({
     queryKey: ["/api/affiliate/referred-users"],
+    staleTime: 0, refetchOnWindowFocus: true,
     enabled: !!user && profile?.is_affiliate === true,
   });
 
-  useEffect(() => {
-    setReferralCodeInput(data?.referral_code || "");
-  }, [data?.referral_code]);
-
-  useEffect(() => {
-    setAffiliateApiKey(profile?.api_key || "");
-  }, [profile?.api_key]);
+  const referralCodeInput = editedCode ?? data?.referral_code ?? "";
+  const affiliateApiKey = editedKey ?? profile?.api_key ?? "";
+  useUnsavedChanges(referralCodeInput !== (data?.referral_code ?? "") || affiliateApiKey !== (profile?.api_key ?? ""));
 
   const updateReferralCodeMutation = useMutation({
     mutationFn: async (referral_code: string) => {
       const res = await apiRequest("PATCH", "/api/affiliate/referral-code", { referral_code });
       return res.json() as Promise<{ referral_code: string }>;
     },
-    onSuccess: ({ referral_code }) => {
-      setReferralCodeInput(referral_code);
+    onSuccess: ({ referral_code }, submitted) => {
+      queryClient.setQueryData<AffiliateDashboardResponse>(["/api/affiliate/dashboard"], prev => prev && { ...prev, referral_code });
+      setReferralCodeInput(current => current?.trim().toLowerCase() === submitted ? undefined : current);
       toast({ title: t("Referral code updated") });
       void queryClient.invalidateQueries({ queryKey: ["/api/affiliate/dashboard"] });
     },
@@ -83,7 +85,7 @@ export default function AffiliateDashboardPage() {
   });
 
   async function handleSaveApiKey() {
-    if (!user) return;
+    if (!user || savingApiKey) return;
     const key = affiliateApiKey.trim();
     if (!key) {
       toast({ title: t("API Key cannot be empty"), variant: "destructive" });
@@ -101,6 +103,7 @@ export default function AffiliateDashboardPage() {
     }
 
     await refreshProfile();
+    setAffiliateApiKey(current => current?.trim() === key ? undefined : current);
     toast({ title: t("Gemini API Key saved successfully") });
   }
 
@@ -133,6 +136,8 @@ export default function AffiliateDashboardPage() {
     return <PageLoader />;
   }
 
+  if (isError) return <Page><EmptyState icon={Users} title={t("Could not load affiliate data.")}
+    action={<Button onClick={() => void refetch()}>{t("Retry")}</Button>} /></Page>;
   if (!profile?.is_affiliate || !data?.is_affiliate) {
     return (
       <Page>
@@ -141,7 +146,7 @@ export default function AffiliateDashboardPage() {
     );
   }
 
-  const appOrigin = typeof window !== "undefined" ? window.location.origin : "";
+  const appOrigin = typeof window !== "undefined" ? window.location.origin + APP_BASE : "";
   const normalizedReferralCode = referralCodeInput.trim().toLowerCase();
   const savedReferralCode = (data?.referral_code || "").trim().toLowerCase();
   const referralCodeDirty = normalizedReferralCode !== savedReferralCode;
@@ -168,7 +173,7 @@ export default function AffiliateDashboardPage() {
 
       <SettingsPanel>
         <SettingsSection id="affiliate-link" title={t("Referral Link")} description={t("Share this link and customize your referral code.")}
-          onSubmit={() => { if (referralCodeValid && referralCodeDirty) updateReferralCodeMutation.mutate(normalizedReferralCode); }}>
+          onSubmit={() => { if (!updateReferralCodeMutation.isPending && referralCodeValid && referralCodeDirty) updateReferralCodeMutation.mutate(normalizedReferralCode); }}>
           <CopyField label={t("Referral Link")} value={referralLink} testId="affiliate-link" />
           <FormField label={t("Referral code")} htmlFor="referral-code-input" hint={t("Use 5-64 characters: letters, numbers, hyphen, or underscore.")}
             error={!referralCodeValid && normalizedReferralCode.length > 0 && t("Invalid referral code format.")}>
@@ -211,6 +216,7 @@ export default function AffiliateDashboardPage() {
 
       <Section title={t("Linked Accounts")} description={t("Accounts currently attributed to your referral link.")} id="affiliate-accounts">
         {referredAccountsLoading ? <LoadingState label={t("Loading linked accounts...")} />
+          : accountsFailed ? <Button variant="outline" onClick={() => void retryAccounts()}>{t("Retry")} · {t("Linked Accounts")}</Button>
           : linkedAccounts.length === 0 ? <EmptyState compact icon={Users} title={t("No linked accounts yet.")} /> : (
             <Card className="overflow-hidden">
               <Table>
@@ -231,6 +237,7 @@ export default function AffiliateDashboardPage() {
 
       <Section title={t("Commission History")} id="affiliate-commissions">
         {commissionsLoading ? <LoadingState />
+          : commissionsFailed ? <Button variant="outline" onClick={() => void retryCommissions()}>{t("Retry")} · {t("Commissions")}</Button>
           : commissionTransactions.length === 0 ? <EmptyState compact icon={DollarSign} title={t("No commission transactions yet.")} /> : (
             <Card className="overflow-hidden">
               <Table>

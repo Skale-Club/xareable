@@ -81,6 +81,7 @@ export interface EditTarget {
 export function resolveEditTarget(
     post: { image_url: string | null; base_image_url?: string | null; typography_meta?: TypographyMeta | null },
     latestVersion: { image_url?: string | null; base_image_url?: string | null; typography_meta?: TypographyMeta | null } | undefined,
+    explicitlySelected = false,
 ): EditTarget | null {
     if (latestVersion?.base_image_url) {
         return {
@@ -89,7 +90,7 @@ export function resolveEditTarget(
             priorTypographyMeta: latestVersion.typography_meta ?? post.typography_meta ?? null,
         };
     }
-    if (post.base_image_url) {
+    if ((!explicitlySelected || !latestVersion) && post.base_image_url) {
         return {
             url: post.base_image_url,
             isBaseImage: true,
@@ -235,7 +236,7 @@ router.post("/api/edit-post", async (req, res) => {
                     parseResult.error.errors.map((e) => e.message).join(", "),
             });
         }
-        const { post_id, edit_prompt, content_language, source, edit_context, idempotency_key } =
+        const { post_id, edit_prompt, content_language, source, edit_context, idempotency_key, version_id } =
             parseResult.data;
         const effectiveEditContext = source === "quick_remake"
             ? {
@@ -279,6 +280,7 @@ router.post("/api/edit-post", async (req, res) => {
             return res.status(404).json({ message: "Post not found or access denied" });
         }
 
+        if (post.content_type === "carousel") return res.status(400).json({ message: "Select a slide to edit." });
         const isVideoPost = post.content_type === "video";
 
         return await withGenerationProvider(user.id, async () => {
@@ -362,7 +364,7 @@ router.post("/api/edit-post", async (req, res) => {
                 .eq("post_id", post_id)
                 .maybeSingle();
             if (existingVersion) {
-                return res.status(200).json({ idempotent: true, version: existingVersion });
+                return res.status(200).json({ idempotent: true, version: existingVersion, caption: post.caption });
             }
 
             const creditStatus = !ownApiKey
@@ -424,20 +426,21 @@ router.post("/api/edit-post", async (req, res) => {
             };
 
             // Get the latest version number (or use base image)
-            const { data: versions } = await supabase
+            const { data: versions, error: versionsError } = await supabase
                 .from("post_versions")
-                .select("version_number, image_url, base_image_url, typography_meta")
+                .select("id, version_number, image_url, base_image_url, typography_meta")
                 .eq("post_id", post_id)
-                .order("version_number", { ascending: false })
-                .limit(1);
+                .order("version_number", { ascending: false });
 
-            const latestVersion = versions?.[0];
-            const nextVersionNumber = (latestVersion?.version_number || 0) + 1;
+            if (versionsError) return res.status(503).json({ message: "Could not load versions." });
+            const latestVersion = version_id === undefined ? versions?.[0] : versions?.find(v => v.id === version_id);
+            if (version_id && !latestVersion) return res.status(409).json({ message: "This version is unavailable. Reopen the post." });
+            const nextVersionNumber = (versions?.[0]?.version_number || 0) + 1;
 
             // Phase 23 (TYPO-07): resolve what actually gets edited — the
             // pre-typography base image for new posts, or the LEGACY (base_image_url
             // IS NULL) flattened image for posts created before this migration.
-            const editTarget = resolveEditTarget(post, latestVersion);
+            const editTarget = resolveEditTarget(post, latestVersion, version_id !== undefined);
             if (!editTarget) {
                 return res.status(400).json({ message: "No media found to edit" });
             }
@@ -771,7 +774,9 @@ Modify the image according to the request while maintaining the brand's visual i
                 // ── Phase: Save version ──
                 sse.sendProgress("saving", "Saving new version...", 90);
 
-                const { data: newVersion, error: versionError } = await supabase
+                // The retention trigger writes a service-role-only cleanup record.
+                // Ownership was verified above and asset URLs are server-generated.
+                const { data: newVersion, error: versionError } = await idemSb
                     .from("post_versions")
                     .insert({
                         post_id: post_id,

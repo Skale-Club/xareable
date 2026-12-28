@@ -50,41 +50,46 @@ function readSession(): Promise<Session | null> {
     if (started !== generation) return readSession();
     store(session);
     return session;
-  }).finally(() => { reading = undefined; });
+  }).finally(() => { if (started === generation) reading = undefined; });
   return reading;
 }
 
 /** Reads the session again and tells the app what changed. */
-export async function refreshSession(): Promise<Session | null> {
+export async function refreshSession(requireConfirmation = false): Promise<Session | null> {
   const before = current;
   generation += 1;
+  const started = generation;
   current = undefined;
   reading = undefined;
   try {
     const session = await readSession();
+    if (started !== generation) return current ?? null;
     if (session?.user.id !== before?.user.id) emit(session ? "SIGNED_IN" : "SIGNED_OUT", session);
     else if (session && (session.user.email !== before?.user.email || session.user.phone !== before?.user.phone)) emit("USER_UPDATED", session);
     else if (session) emit("TOKEN_REFRESHED", session);
     return session;
   } catch {
+    if (started !== generation) return current ?? null;
     // The server did not answer. That is no proof of a sign-out, so keep the person in and retry.
     current = before;
     window.clearTimeout(timer);
     timer = window.setTimeout(() => void refreshSession(), 15_000);
+    if (requireConfirmation) throw { code: "auth/network-request-failed" };
     return before ?? null;
   }
 }
 
 /** Call after the server opened or replaced the session. */
 export async function sessionChanged() {
-  await refreshSession();
+  if (!await refreshSession(true)) throw { code: "auth/network-request-failed" };
   channel?.postMessage("changed");
 }
 
 async function signOut() {
-  const response = await fetch("/api/auth/session", { method: "DELETE" });
+  const response = await fetch("/api/auth/session", { method: "DELETE", signal: AbortSignal.timeout(15_000) });
   if (!response.ok) return { error: { message: "Sign out failed" } };
   generation += 1;
+  reading = undefined;
   store(null);
   emit("SIGNED_OUT", null);
   channel?.postMessage("changed");
@@ -111,6 +116,7 @@ export function createIdentityClient(url: string, key: string): SupabaseClient {
     signInWithPassword: retired, signInWithOAuth: retired, signUp: retired, resetPasswordForEmail: retired, updateUser: retired,
   };
   // A computer that slept missed its timer.
+  window.addEventListener("online", () => void refreshSession());
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && current && !isFresh(current)) void refreshSession();
   });

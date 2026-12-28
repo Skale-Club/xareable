@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useQuery } from "@tanstack/react-query";
 import { KeyField } from "@/components/ui/key-field";
 import { SaveButton } from "@/components/ui/save-button";
@@ -22,6 +23,7 @@ export function PlatformApiKeysSection() {
   const { t } = useTranslation();
   const [gemini, setGemini] = useState("");
   const [openai, setOpenai] = useState("");
+  useUnsavedChanges(Boolean(gemini || openai));
   const { data, isLoading } = useQuery<ApiKeysStatus>({
     queryKey: ["admin", "api-keys"],
     queryFn: () => apiRequest("GET", "/api/admin/api-keys").then(response => response.json()),

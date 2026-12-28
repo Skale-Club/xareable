@@ -19,6 +19,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { generationLabels, useWorkspaceGeneration } from "@/components/workspace-generation";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { connectedIds, reviewFailure, scheduledTime } from "@/lib/autopilot-review";
+import { ApprovalDialog } from "@/components/workspace-approval-dialog";
+import { workspacePostImages } from "@/components/workspace-post-media";
 import { FormSection, PostingTimesField, TrackCard, trackGridClass } from "@/components/autopilot-parts";
 import { AccountPicker } from "@/components/account-picker";
 import { AspectRatioPicker } from "@/components/aspect-ratio-picker";
@@ -49,19 +53,22 @@ const postTones: Record<keyof typeof postStates, BadgeProps["variant"]> = {
 
 type Accounts = z.infer<typeof workspacePublishTargetsSchema>;
 
-function TrackEditor({ workspace, token, url, sources, accounts, track, onClose, onSave }: {
+function TrackEditor({ workspace, token, url, sources, accounts, accountsBusy, accountsError, retryAccounts, track, onClose, onSave }: {
   workspace: WorkspaceSummary; token: string; url: string; sources: WorkspaceGenerationSettings["sources"];
+  accountsBusy: boolean; accountsError: boolean; retryAccounts: () => void;
   accounts: Accounts; track: WorkspaceAutopilotTrack | null; onClose: () => void; onSave: () => void;
 }) {
   const { t, language } = useTranslation();
   const id = useId();
-  const [value, setValue] = useState<WorkspaceAutopilotTrackInput>(() => track
+  const [initial] = useState<WorkspaceAutopilotTrackInput>(() => track
     ? workspaceAutopilotTrackSchema.omit({ id: true, next_slot_at: true, consecutive_failures: true, paused_reason: true }).parse(track)
     : {
         name: "", cadence: "daily", timezone: workspace.timezone, posting_times: ["09:00"], weekly_day: null,
         approval_mode: "manual", account_ids: [], is_active: false,
         generation: { prompt: "", source: sources[0], use_logo: Boolean(workspace.logo_url), aspect_ratio: "1:1" },
       });
+  const [value, setValue] = useState(initial);
+  const accountIds = accountsBusy || accountsError ? value.account_ids : connectedIds(value.account_ids, accounts);
   const [formError, setFormError] = useState("");
   const save = useMutation({
     mutationFn: (body: WorkspaceAutopilotTrackInput) => workspaceRequest(
@@ -69,14 +76,18 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
     ),
     onSuccess: onSave,
   });
+  const confirmDiscard = useUnsavedChanges(save.isPending || JSON.stringify(value) !== JSON.stringify(initial));
+  function close() {
+    if (!save.isPending && confirmDiscard()) onClose();
+  }
   function updateGeneration(update: Partial<WorkspaceAutopilotTrackInput["generation"]>) {
     setValue(current => ({ ...current, generation: { ...current.generation, ...update } }));
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    const parsed = workspaceAutopilotTrackInput.safeParse(value);
-    if (!parsed.success || !sources.includes(value.generation.source) ||
-        !value.account_ids.every(accountId => accounts.some(account => account.id === accountId))) {
+    if (save.isPending || accountsBusy || accountsError) return;
+    const parsed = workspaceAutopilotTrackInput.safeParse({ ...value, account_ids: accountIds });
+    if (!parsed.success || !sources.includes(value.generation.source)) {
       setFormError(t("Enter a valid track schedule and select connected accounts."));
       return;
     }
@@ -84,8 +95,8 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
     save.mutate(parsed.data);
   }
   return (
-    <Dialog open onOpenChange={open => { if (!open && !save.isPending) onClose(); }}>
-      <DialogContent className="max-w-2xl">
+    <Dialog open onOpenChange={open => { if (!open) close(); }}>
+      <DialogContent className="max-w-2xl" showCloseButton={!save.isPending}>
         <DialogHeader>
           <DialogTitle>{t(track ? "Edit track" : "New track")}</DialogTitle>
           <DialogDescription>{workspace.name}</DialogDescription>
@@ -148,11 +159,18 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
             </FormSection>
 
             <FormSection title={t("Social accounts")}>
-              <AccountPicker accounts={accounts} selected={value.account_ids} onToggle={(accountId, checked) => setValue(current => ({
+              {accountsError ? <Alert variant="destructive">{t("Could not load accounts.")}
+                <Button type="button" variant="outline" size="sm" onClick={retryAccounts}>{t("Retry")}</Button>
+              </Alert> : !accountsBusy && accountIds.length !== value.account_ids.length &&
+                <Alert variant="warning">{t("Disconnected accounts will be removed from this track when you save.")}</Alert>}
+              <AccountPicker accounts={accounts} selected={accountIds} disabled={accountsBusy || accountsError} onToggle={(accountId, checked) => setValue(current => ({
                 ...current, account_ids: checked
-                  ? [...current.account_ids.filter(item => accounts.some(option => option.id === item)), accountId]
+                  ? [...current.account_ids, accountId]
                   : current.account_ids.filter(item => item !== accountId),
               }))} />
+              {!accountsBusy && !accountsError && !accounts.length && (
+                <Button asChild variant="outline"><Link href="/settings?tab=social">{t("Connect social accounts")}</Link></Button>
+              )}
             </FormSection>
 
             <FormSection title={t("Approval and activation")}>
@@ -166,8 +184,8 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
           </fieldset>
           {(formError || save.isError) && <p role="alert" className="text-sm text-destructive">{formError || t(save.error?.message ?? "")}</p>}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>{t("Cancel")}</Button>
-            <Button type="submit" disabled={save.isPending}>{t("Save track")}</Button>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={close}>{t("Cancel")}</Button>
+            <Button type="submit" disabled={save.isPending || accountsBusy || accountsError}>{t("Save track")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -185,6 +203,7 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
   const queryKey = [url, userId];
   const [editor, setEditor] = useState<WorkspaceAutopilotTrack | null>();
   const [deleting, setDeleting] = useState<WorkspaceAutopilotTrack>();
+  const [reviewId, setReviewId] = useState<string>();
   const canManage = roleCan(workspace.role, "edit_settings");
   const canReview = roleCan(workspace.role, "publish");
   const generation = useWorkspaceGeneration(workspace.id, token, userId);
@@ -195,6 +214,8 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
       token, "GET", `/api/workspaces/${workspace.id}/posts/publish-targets`, { signal },
     )),
     enabled: Boolean(token && canManage),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   const status = useQuery({
     queryKey,
@@ -207,20 +228,44 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
     void queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspace.id}/posts`] });
   };
   const action = useMutation({
+    retry: false,
     mutationFn: ({ path, method, body }: { path: string; method: string; body?: unknown }) =>
       workspaceRequest(token, method, url + path, { body }),
-    onSuccess: () => { refresh(); setDeleting(undefined); },
+    onSuccess: () => { refresh(); setDeleting(undefined); setReviewId(undefined); },
   });
-  const canEditTrack = canManage && Boolean(sources.length && accounts.data?.length);
+  const review = status.data?.items.find(item => item.id === reviewId);
+  const tracks = new Map(status.data?.tracks.map(track => [track.id, track]));
+  const failure = reviewFailure(action.data);
+  function openReview(id: string) {
+    if (action.isPending) return;
+    action.reset();
+    setReviewId(id);
+  }
+  function submitReview(id: string, approve: boolean) {
+    if (!canReview || action.isPending) return;
+    action.mutate({ path: `/items/${id}/review`, method: "POST", body: { approve } });
+  }
+  const canEditTrack = canManage && Boolean(sources.length && accounts.data);
+  const canCreateTrack = canEditTrack && Boolean(accounts.data?.length);
+  function openEditor(track: WorkspaceAutopilotTrack | null) {
+    void accounts.refetch();
+    setEditor(track);
+  }
   return (
     <Page testId="workspace-autopilot-page">
-      <PageHeader title={t("Autopilot")} eyebrow={menuHidden && workspace.name} actions={canEditTrack && (
-        <Button onClick={() => setEditor(null)}><Plus aria-hidden="true" />{t("New track")}</Button>
+      <PageHeader title={t("Autopilot")} eyebrow={menuHidden && workspace.name} actions={canCreateTrack && (
+        <Button onClick={() => openEditor(null)}><Plus aria-hidden="true" />{t("New track")}</Button>
       )} />
       {canManage && (generation.isError || accounts.isError) && (
-        <Alert variant="destructive">{t(generation.error?.message ?? accounts.error?.message ?? "")}</Alert>
+        <Alert variant="destructive">{t(generation.error?.message ?? accounts.error?.message ?? "")}
+          <Button variant="outline" size="sm" disabled={generation.isFetching || accounts.isFetching} onClick={() => {
+            if (generation.isError) void generation.refetch();
+            if (accounts.isError) void accounts.refetch();
+          }}>{t("Retry")}</Button>
+        </Alert>
       )}
       {action.isError && <Alert variant="destructive">{t(action.error.message)}</Alert>}
+      {failure && <Alert variant="destructive">{t(postStates[failure.status])} · {failure.message || t("Check each social account before trying again to avoid duplicate posts.")}</Alert>}
       {status.isPending && <LoadingState />}
       {status.isError && (
         <EmptyState icon={CircleAlert} title={<span role="alert">{t(status.error.message)}</span>}
@@ -229,7 +274,7 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
       {status.data && <>
         <Section title={t("Tracks")} id="workspace-tracks-heading">
           {status.data.tracks.length === 0 ? (
-            <EmptyState compact icon={Bot} title={t("No tracks yet.")} action={canManage && !canEditTrack && (
+            <EmptyState compact icon={Bot} title={t("No tracks yet.")} action={canManage && !canCreateTrack && (
               <div className="flex flex-wrap justify-center gap-2">
                 {generation.isSuccess && sources.length === 0 &&
                   <Button asChild variant="outline"><Link href="/settings?tab=generation">{t("Configure a generation source")}</Link></Button>}
@@ -245,10 +290,10 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
                   schedule={`${t(track.cadence === "daily" ? "Daily" : "Weekly")} · ${track.posting_times.join(", ")} · ${track.timezone}`}
                   mode={t(track.approval_mode === "manual" ? "Approve before publishing" : "Publish automatically")}
                   next={track.is_active && track.next_slot_at && <>{t("Next post")}: <time dateTime={track.next_slot_at}>
-                    {new Date(track.next_slot_at).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}</time></>}
+                    {scheduledTime(track.next_slot_at, language, track.timezone)}</time></>}
                   problem={track.paused_reason && <p className="text-destructive">{t(track.paused_reason)}</p>}
                   actions={canManage && <>
-                    {canEditTrack && <Button size="sm" variant="secondary" onClick={() => setEditor(track)}>{t("Edit track")}</Button>}
+                    {canEditTrack && <Button size="sm" variant="secondary" onClick={() => openEditor(track)}>{t("Edit track")}</Button>}
                     {track.is_active && <Button size="sm" variant="ghost" disabled={action.isPending}
                       onClick={() => action.mutate({ path: `/tracks/${track.id}/pause`, method: "POST" })}>{t("Pause")}</Button>}
                     <IconAction className="ml-auto" icon={Trash2} label={t("Delete track")} onClick={() => setDeleting(track)} />
@@ -262,16 +307,18 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
             <div className={postGridClass}>
               {status.data.items.map(item => (
                 <PostTile key={item.id} imageUrl={item.post?.image_url} caption={item.post?.caption}
-                  meta={<time dateTime={item.scheduled_for}>{new Date(item.scheduled_for).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}</time>}
+                  videoUrl={item.post?.video_url} stacked={Boolean(item.post?.image_urls)}
+                  openLabel={t("View post")} onOpen={item.post ? () => openReview(item.id) : undefined}
+                  meta={<time className="block whitespace-normal break-words" dateTime={item.scheduled_for}>{scheduledTime(item.scheduled_for, language, tracks.get(item.track_id)?.timezone)}</time>}
                   footer={<>
                     <Badge variant={postTones[item.status]}>{t(postStates[item.status])}</Badge>
                     {item.error_message && <p className="w-full text-xs text-destructive">{t(item.error_message)}</p>}
                     {canReview && (item.status === "awaiting_approval" || item.status === "approved") && (
-                      <div className="flex w-full gap-2">
+                      <div className="flex w-full flex-wrap gap-2">
                         {item.status === "awaiting_approval" && item.post && <Button size="sm" className="flex-1" disabled={action.isPending}
-                          onClick={() => action.mutate({ path: `/items/${item.id}/review`, method: "POST", body: { approve: true } })}>{t("Approve")}</Button>}
+                          onClick={() => openReview(item.id)}>{t("Review post")}</Button>}
                         <Button size="sm" variant="outline" className="flex-1" disabled={action.isPending}
-                          onClick={() => action.mutate({ path: `/items/${item.id}/review`, method: "POST", body: { approve: false } })}>{t("Reject")}</Button>
+                          onClick={() => submitReview(item.id, false)}>{t("Reject")}</Button>
                       </div>
                     )}
                   </>} />
@@ -280,7 +327,14 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
           )}
         </Section>
       </>}
+      {review?.post && <ApprovalDialog itemId={review.id} title={tracks.get(review.track_id)?.name || workspace.name}
+        schedule={scheduledTime(review.scheduled_for, language, tracks.get(review.track_id)?.timezone)}
+        imageUrls={workspacePostImages(review.post)} videoUrl={review.post.video_url} caption={review.post.caption}
+        busy={action.isPending} error={action.error?.message} onClose={() => setReviewId(undefined)}
+        onApprove={canReview && review.status === "awaiting_approval" ? () => submitReview(review.id, true) : undefined}
+        onReject={canReview && (review.status === "awaiting_approval" || review.status === "approved") ? () => submitReview(review.id, false) : undefined} />}
       {editor !== undefined && accounts.data && <TrackEditor workspace={workspace} url={url} token={token} track={editor}
+        accountsBusy={accounts.isFetching} accountsError={accounts.isError} retryAccounts={() => void accounts.refetch()}
         sources={sources} accounts={accounts.data} onClose={() => setEditor(undefined)}
         onSave={() => { refresh(); setEditor(undefined); }} />}
       <ConfirmDialog open={Boolean(deleting)} onClose={() => setDeleting(undefined)} pending={action.isPending} destructive

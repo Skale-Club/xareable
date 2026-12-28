@@ -7,7 +7,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { SaveButton } from "@/components/ui/save-button";
 import { SettingsPanel, SettingsSection, SettingsActions } from "@/components/ui/settings-panel";
 import { Spinner, LoadingState } from "@/components/ui/spinner";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/lib/auth";
@@ -63,11 +64,13 @@ export default function SettingsPage() {
   const [colors, setColors] = useState<string[]>([
     brand?.color_1 || "#000000",
     brand?.color_2 || "#6B7280",
+    ...[brand?.color_3, brand?.color_4].filter((color): color is string => !!color),
   ]);
   const [savingColors, setSavingColors] = useState(false);
 
   const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const logoPreview = useMemo(() => logoFile && URL.createObjectURL(logoFile), [logoFile]);
+  useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
   const [savingLogo, setSavingLogo] = useState(false);
 
   const [companyName, setCompanyName] = useState(brand?.company_name || "");
@@ -146,7 +149,7 @@ export default function SettingsPage() {
     queryKey: ["/api/style-catalog"],
   });
   const styles = styleCatalog?.styles || DEFAULT_STYLE_CATALOG.styles;
-  const { data: refPhotos } = useQuery<BrandReferencePhotosResponse>({
+  const { data: refPhotos, isError: failedPhotos, refetch: retryPhotos, isLoading: loadingPhotos } = useQuery<BrandReferencePhotosResponse>({
     queryKey: ["/api/brand/reference-photos"],
     enabled: !!brand,
   });
@@ -164,27 +167,14 @@ export default function SettingsPage() {
   );
   const hasPasswordProvider = authProviders.includes("email");
 
-  useEffect(() => {
-    if (brand) {
-      const brandColors = [brand.color_1, brand.color_2];
-      if (brand.color_3) brandColors.push(brand.color_3);
-      if (brand.color_4) brandColors.push(brand.color_4);
-      setColors(brandColors);
-      setCompanyName(brand.company_name);
-      setCompanyType(brand.company_type);
-      setBrandStyle(brand.mood);
-      setStyleDescription(brand.style_description ?? "");
-    }
-  }, [brand]);
-
-  const handleLogoFile = useCallback((file: File | null | undefined) => {
-    if (file) {
-      setLogoFile(file);
-      const reader = new FileReader();
-      reader.onload = () => setLogoPreview(reader.result as string);
-      reader.readAsDataURL(file);
-    }
-  }, []);
+  // This page is keyed by the signed-in account. Refreshes after one save
+  // must leave edits made in other sections alone.
+  const savedColors = [brand?.color_1, brand?.color_2, brand?.color_3, brand?.color_4].filter(Boolean);
+  useUnsavedChanges(Boolean(logoFile || uploadingPhoto || newPassword || confirmPassword || zernioKeyInput ||
+    geminiApiKey.trim() !== (profile?.api_key ?? "") || openrouterApiKey.trim() !== (profile?.openrouter_api_key ?? "") ||
+    (brand && (companyName.trim() !== brand.company_name || companyType.trim() !== brand.company_type ||
+      brandStyle !== brand.mood || styleDescription.trim() !== (brand.style_description ?? "") ||
+      colors.join() !== savedColors.join()))));
 
   async function handleSaveLogo() {
     if (!brand || !logoFile || !user) return;
@@ -212,7 +202,6 @@ export default function SettingsPage() {
     } else {
       await refreshBrand();
       setLogoFile(null);
-      setLogoPreview(null);
       toast({ title: t("Logo updated successfully") });
     }
   }
@@ -311,21 +300,18 @@ export default function SettingsPage() {
   }
 
   async function handleDeleteAccount() {
-    const sb = supabase();
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) return;
+    if (deletingAccount) return;
     setDeletingAccount(true);
-    const res = await fetch("/api/account", {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      toast({ title: t("Failed to delete account"), description: body.message, variant: "destructive" });
+    try {
+      await apiRequest("DELETE", "/api/account");
+      setShowDeleteDialog(false);
+      const { error } = await supabase().auth.signOut();
+      if (error) toast({ title: t("Sign out failed. Try again."), variant: "destructive" });
+    } catch {
+      toast({ title: t("Failed to delete account"), variant: "destructive" });
+    } finally {
       setDeletingAccount(false);
-      return;
     }
-    await sb.auth.signOut();
   }
 
   // Phase 19 (SET-02): upload reference photo
@@ -341,37 +327,47 @@ export default function SettingsPage() {
     }
     setUploadingPhoto(true);
 
-    let publicUrl: string;
     try {
-      publicUrl = await uploadViaPresign({ kind: "brand-reference", file });
+      const publicUrl = await uploadViaPresign({ kind: "brand-reference", file });
+      await apiRequest("POST", "/api/brand/reference-photos", { photo_url: publicUrl });
+      await retryPhotos();
     } catch (uploadError) {
       toast({
         title: t("Upload failed"),
         description: uploadError instanceof Error ? uploadError.message : String(uploadError),
         variant: "destructive",
       });
+    } finally {
       setUploadingPhoto(false);
-      return;
     }
-
-    await apiRequest("POST", "/api/brand/reference-photos", { photo_url: publicUrl });
-    queryClient.invalidateQueries({ queryKey: ["/api/brand/reference-photos"] });
-    setUploadingPhoto(false);
   }
 
   async function handleDeletePhoto(photoId: string) {
-    await apiRequest("DELETE", `/api/brand/reference-photos/${photoId}`);
-    queryClient.invalidateQueries({ queryKey: ["/api/brand/reference-photos"] });
+    if (uploadingPhoto || !window.confirm(t("Remove this reference photo?"))) return;
+    setUploadingPhoto(true);
+    try {
+      await apiRequest("DELETE", `/api/brand/reference-photos/${photoId}`);
+      await retryPhotos();
+    } catch {
+      toast({ title: t("Could not remove the photo."), variant: "destructive" });
+    } finally {
+      setUploadingPhoto(false);
+    }
   }
 
   async function handleSaveStyleDescription() {
     setSavingStyleDesc(true);
-    await apiRequest("PATCH", "/api/brand/style-description", {
-      style_description: styleDescription.trim() || null,
-    });
-    await refreshBrand();
-    setSavingStyleDesc(false);
-    toast({ title: t("Style description saved") });
+    try {
+      await apiRequest("PATCH", "/api/brand/style-description", {
+        style_description: styleDescription.trim() || null,
+      });
+      await refreshBrand();
+      toast({ title: t("Style description saved") });
+    } catch {
+      toast({ title: t("Could not save the style description."), variant: "destructive" });
+    } finally {
+      setSavingStyleDesc(false);
+    }
   }
 
   async function handleSaveGeminiApiKey() {
@@ -592,8 +588,8 @@ export default function SettingsPage() {
         <SettingsPanel>
           <SettingsSection id="brand-logo" title={t("Logo")} description={t("Your logo used in AI-generated posts")}>
             <MediaDropzone className="max-w-md" label={t("Upload logo")} hint={t("PNG, JPG, WEBP or GIF up to 5MB")} accept={IMAGE_ACCEPT}
-              previewUrl={logoPreview || brand.logo_url} pending={savingLogo} onFiles={([file]) => handleLogoFile(file)}
-              onRemove={logoPreview ? () => { setLogoFile(null); setLogoPreview(null); } : undefined}
+              previewUrl={logoPreview || brand.logo_url} pending={savingLogo} onFiles={([file]) => setLogoFile(file)}
+              onRemove={logoPreview ? () => setLogoFile(null) : undefined}
               testId="brand-logo-upload" inputTestId="input-logo-file-settings" />
             {logoFile && (
               <SaveButton type="button" onClick={handleSaveLogo} pending={savingLogo} data-testid="button-save-logo">{t("Save Logo")}</SaveButton>
@@ -606,6 +602,8 @@ export default function SettingsPage() {
         <SettingsPanel>
           <SettingsSection id="style-references" title={t("Style References")} badge={<Badge variant="secondary">{photos.length} / 10</Badge>}
             description={t("Up to 10 reference photos used to style your AI-generated content")}>
+            {loadingPhotos && <LoadingState />}
+            {failedPhotos && <Button variant="outline" onClick={() => void retryPhotos()}>{t("Retry")} · {t("Style References")}</Button>}
             <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 xl:grid-cols-5">
               {photos.map((photo) => (
                 <div key={photo.id} className="group relative aspect-square overflow-hidden rounded-xl border">
@@ -614,7 +612,7 @@ export default function SettingsPage() {
                     className="absolute right-1.5 top-1.5 text-white hover:text-white" data-testid="button-delete-reference-photo" />
                 </div>
               ))}
-              {photos.length < 10 && (
+              {!loadingPhotos && !failedPhotos && photos.length < 10 && (
                 <MediaDropzone className="aspect-square h-auto" label={t("Add photo")} hint={t("Up to 5MB")} icon={ImagePlus} accept={IMAGE_ACCEPT}
                   pending={uploadingPhoto} onFiles={([file]) => handleUploadPhoto(file)} testId="label-upload-reference-photo" />
               )}

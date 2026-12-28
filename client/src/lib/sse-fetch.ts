@@ -1,121 +1,41 @@
-/**
- * SSE consumer for POST requests.
- * Browser EventSource only supports GET, so we use fetch() + ReadableStream.
- */
-
+import { consumeGeneration, GenerationFailure, type SSECallbacks } from "./generation-response";
 import { getAuthHeaders } from "./queryClient";
+import { supabase } from "./supabase";
 
-export interface SSEProgressEvent {
-    phase: string;
-    message: string;
-    progress: number;
+// Only read back the original request. A retry of a paid operation is never automatic.
+async function findSavedResult(url: string, key: string, postId?: string) {
+  const db = supabase();
+  if (url === "/api/edit-post" && postId) {
+    const { data } = await db.from("post_versions").select("id,version_number,image_url,thumbnail_url,posts!inner(caption)")
+      .eq("post_id", postId).eq("idempotency_key", key).maybeSingle();
+    if (!data) return;
+    const post = Array.isArray(data.posts) ? data.posts[0] : data.posts;
+    return { ...data, version_id: data.id, caption: post?.caption };
+  }
+  const { data: post } = await db.from("posts").select("*").eq("idempotency_key", key).maybeSingle();
+  if (!post) return;
+  if (post.content_type !== "carousel") return { post };
+  const { data: slides } = await db.from("post_slides").select("slide_number,image_url").eq("post_id", post.id).order("slide_number");
+  if (slides?.length) return { post, slides, status: post.status, caption: post.caption, saved_slide_count: slides.length };
 }
 
-export interface SSECallbacks {
-    onProgress?: (event: SSEProgressEvent) => void;
-    onComplete?: (data: any) => void;
-    onError?: (error: { message: string; error?: string; statusCode?: number; [key: string]: unknown }) => void;
-}
-
-/**
- * Send a POST request and consume the response as an SSE stream.
- *
- * If the server returns a non-SSE response (early JSON errors like auth/validation/credits),
- * the error is parsed from JSON and thrown.
- */
-export async function fetchSSE(
-    url: string,
-    body: unknown,
-    callbacks: SSECallbacks,
-    signal?: AbortSignal,
-): Promise<void> {
-    const authHeaders = await getAuthHeaders();
-
+export async function fetchSSE(url: string, body: { idempotency_key?: string; post_id?: string; [key: string]: unknown },
+  callbacks: SSECallbacks, signal?: AbortSignal) {
+  const headers = await getAuthHeaders();
+  try {
     const response = await fetch(url, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            ...authHeaders,
-        },
-        body: JSON.stringify(body),
-        credentials: "include",
-        signal,
+      method: "POST", headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body), credentials: "include", signal,
     });
-
-    // Non-SSE response → early JSON error (auth, validation, credits)
-    const contentType = response.headers.get("content-type") || "";
-    if (!contentType.includes("text/event-stream")) {
-        const text = await response.text();
-        let parsed: any;
-        try {
-            parsed = JSON.parse(text);
-        } catch {
-            parsed = { message: text };
-        }
-
-        const errorMessage = parsed?.message || parsed?.error || `${response.status}: ${text}`;
-        const errorObj = {
-            message: errorMessage,
-            error: parsed?.error,
-            statusCode: response.status,
-            ...parsed,
-        };
-        callbacks.onError?.(errorObj);
-        throw new Error(errorMessage);
+    await consumeGeneration(response, callbacks);
+  } catch (error) {
+    if (signal?.aborted || (error instanceof GenerationFailure && (error.status ?? 0) < 500)) throw error;
+    const recovered = body.idempotency_key && await findSavedResult(url, body.idempotency_key, body.post_id).catch(() => null);
+    if (recovered) {
+      callbacks.onComplete?.({ ...recovered, recovered: true });
+      return;
     }
-
-    // Read SSE stream
-    const reader = response.body!.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-
-    while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-
-        // Parse complete SSE messages (delimited by double newline)
-        const messages = buffer.split("\n\n");
-        buffer = messages.pop() || "";
-
-        for (const msg of messages) {
-            const trimmed = msg.trim();
-            if (!trimmed || trimmed.startsWith(":")) continue; // Skip heartbeats/comments
-
-            let eventType = "";
-            let eventData = "";
-
-            for (const line of trimmed.split("\n")) {
-                if (line.startsWith("event: ")) {
-                    eventType = line.slice(7).trim();
-                } else if (line.startsWith("data: ")) {
-                    eventData += line.slice(6);
-                }
-            }
-
-            if (!eventType || !eventData) continue;
-
-            try {
-                const parsed = JSON.parse(eventData);
-                switch (eventType) {
-                    case "progress":
-                        callbacks.onProgress?.(parsed);
-                        break;
-                    case "complete":
-                        callbacks.onComplete?.(parsed);
-                        return;
-                    case "error":
-                        callbacks.onError?.(parsed);
-                        throw new Error(parsed.message || "Generation failed");
-                }
-            } catch (e) {
-                if (e instanceof Error && e.message !== "Generation failed" && !e.message.startsWith("Generation")) {
-                    console.warn("SSE parse error:", e);
-                } else {
-                    throw e;
-                }
-            }
-        }
-    }
+    if (error instanceof GenerationFailure && error.status !== 504) throw error;
+    throw new Error("Connection interrupted. Check your gallery before retrying.");
+  }
 }

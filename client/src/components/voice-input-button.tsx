@@ -13,6 +13,7 @@ export function VoiceInputButton({ onTranscription, disabled = false }: { onTran
   const { toast } = useToast();
   const { t } = useTranslation();
   const [transcribing, setTranscribing] = useState(false);
+  const [starting, setStarting] = useState(false);
   const transcribed = useRef(false);
 
   const transcribe = useCallback(async () => {
@@ -21,10 +22,10 @@ export function VoiceInputButton({ onTranscription, disabled = false }: { onTran
     try {
       const response = await apiRequest("POST", "/api/transcribe", { audioData: audioBase64, mimeType: audioBlob.type });
       const data = await response.json();
-      if (data.text) {
+      if (data.text?.trim()) {
         onTranscription(data.text);
         toast({ title: t("Transcription complete"), description: t("Your voice has been converted to text.") });
-      }
+      } else throw new Error(t("No speech detected. Try again."));
     } catch (error) {
       toast({
         title: t("Transcription failed"),
@@ -46,10 +47,16 @@ export function VoiceInputButton({ onTranscription, disabled = false }: { onTran
   }, [audioBase64, isRecording, transcribe]);
 
   async function start() {
+    if (starting) return;
+    setStarting(true);
     try {
       await startRecording();
-    } catch {
-      toast({ title: t("Microphone access denied"), description: t("Please allow microphone access to use voice input."), variant: "destructive" });
+    } catch (error) {
+      const denied = error instanceof DOMException && error.name === "NotAllowedError";
+      toast({ title: denied ? t("Microphone access denied") : t("Microphone unavailable. Check your device and try again."),
+        description: denied ? t("Please allow microphone access to use voice input.") : undefined, variant: "destructive" });
+    } finally {
+      setStarting(false);
     }
   }
 
@@ -72,8 +79,8 @@ export function VoiceInputButton({ onTranscription, disabled = false }: { onTran
   }
 
   return (
-    <Button type="button" variant="outline" size="sm" disabled={disabled || transcribing} onClick={() => void start()}>
-      {transcribing ? <Spinner /> : <Mic aria-hidden="true" />}
+    <Button type="button" variant="outline" size="sm" disabled={disabled || transcribing || starting} onClick={() => void start()}>
+      {transcribing || starting ? <Spinner /> : <Mic aria-hidden="true" />}
       {t(transcribing ? "Transcribing..." : "Voice")}
     </Button>
   );

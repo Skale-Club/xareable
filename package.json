@@ -17,6 +17,7 @@
     "test": "npm run test:workspaces && npm run test:workspace-permissions && npm run test:workspace-posts && npm run test:workspace-zernio && npm run test:workspace-generation && npm run test:workspace-mcp && npm run test:local-dev-stack && npm run test:google-identity && npm run test:phone-input",
     "test:local-dev-stack": "tsx scripts/test-local-dev-stack.ts",
     "test:google-identity": "tsx scripts/test-google-identity.ts",
+    "test:experience": "node --import tsx --test --test-concurrency=1 scripts/test-experience.ts scripts/test-version-retention.ts client/src/lib/autopilot-review.test.ts client/src/lib/simulagol-edits.test.ts",
     "test:phone-input": "tsx scripts/test-phone-input.ts",
     "db:dev:setup": "tsx scripts/dev-db/setup.ts",
     "test:workspaces": "tsx scripts/test-workspace-slug.ts",

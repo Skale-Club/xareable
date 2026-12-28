@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useQuery } from "@tanstack/react-query";
 import { FormField, SettingRow } from "@/components/ui/form-field";
 import { KeyField } from "@/components/ui/key-field";
@@ -46,6 +47,7 @@ function customOptions(fields: readonly GHLCustomField[], group: string) {
 export function GhlSection() {
   const { t } = useTranslation();
   const [apiKey, setApiKey] = useState("");
+  useUnsavedChanges(!!apiKey);
   const { data } = useQuery<AdminGHLStatus>({ queryKey: [endpoint] });
   const fields = useQuery<{ customFields?: GHLCustomField[] }>({ queryKey: [fieldsEndpoint], enabled: Boolean(data?.configured) });
   const form = useEdits<AdminGHLStatus>(data);

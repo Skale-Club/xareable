@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ export function TelegramSection() {
   const { t } = useTranslation();
   const [token, setToken] = useState("");
   const [chatId, setChatId] = useState("");
+  useUnsavedChanges(Boolean(token || chatId));
   const { data } = useQuery<AdminTelegramStatus>({ queryKey: [endpoint] });
   const form = useEdits<AdminTelegramStatus>(data);
   const chatIds = form.value.chat_ids ?? [];

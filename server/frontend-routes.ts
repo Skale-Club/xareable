@@ -16,6 +16,7 @@ const EXACT_CLIENT_ROUTES = new Set([
   "/admin",
   "/affiliate",
   "/credits",
+  "/billing",
   "/onboarding",
 ]);
 

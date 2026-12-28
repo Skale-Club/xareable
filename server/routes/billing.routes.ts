@@ -34,6 +34,8 @@ import {
   getOverageMinimumInvoiceMicros,
 } from "../stripe.js";
 import { getMinimumRechargeMicros } from "../quota.js";
+import { stripe } from "../stripe.js";
+import { checkoutRequest, checkoutResponse, checkoutStatus } from "../../shared/checkout.js";
 
 const router = Router();
 const CREDIT_PACK_OPTIONS_MICROS = [10_000_000, 25_000_000, 50_000_000, 100_000_000, 250_000_000];
@@ -569,6 +571,45 @@ router.get("/api/billing/statement", async (req: Request, res: Response): Promis
   );
 
   res.json(billingStatementResponseSchema.parse({ items, totals }));
+});
+
+// Read-only lookup. Keep the session identifier out of request paths and access logs.
+router.post("/api/billing/checkout-status", async (req: Request, res: Response): Promise<void> => {
+  res.set("Cache-Control", "no-store");
+  const auth = await authenticateUser(req as AuthenticatedRequest);
+  if (!auth.success) {
+    res.status(auth.statusCode).json({ message: auth.message });
+    return;
+  }
+  const parsed = checkoutRequest.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ message: "Invalid checkout session" });
+    return;
+  }
+  const owner = auth.user.id;
+  try {
+    const session = await stripe.checkout.sessions.retrieve(parsed.data.sessionId);
+    const status = checkoutStatus(session, owner, false);
+    if (!status) {
+      res.status(404).json({ message: "Checkout unavailable" });
+      return;
+    }
+    if (status === "expired" || session.status !== "complete") {
+      res.json(checkoutResponse.parse({ status }));
+      return;
+    }
+    const db = createAdminSupabase();
+    const result = session.mode === "subscription"
+      ? await db.from("user_billing_profiles").select("user_id").eq("user_id", owner)
+          .eq("stripe_subscription_id", String(session.subscription)).in("subscription_status", ["active", "trialing"]).maybeSingle()
+      : await db.from("credit_transactions").select("user_id").eq("user_id", owner)
+          .eq("stripe_payment_intent_id", String(session.payment_intent)).eq("type", "purchase").maybeSingle();
+    if (result.error) throw result.error;
+    res.json(checkoutResponse.parse({ status: checkoutStatus(session, owner, !!result.data) }));
+  } catch (error) {
+    const missing = (error as { code?: string })?.code === "resource_missing";
+    res.status(missing ? 404 : 503).json({ message: "Checkout unavailable" });
+  }
 });
 
 router.post("/api/billing/credit-packs/purchase", async (req: Request, res: Response): Promise<void> => {

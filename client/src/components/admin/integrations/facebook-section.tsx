@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useQuery } from "@tanstack/react-query";
 import { KeyField } from "@/components/ui/key-field";
 import { useEdits } from "@/hooks/use-edits";
@@ -12,6 +13,7 @@ const endpoint = "/api/admin/facebook-dataset";
 export function FacebookSection() {
   const { t } = useTranslation();
   const [token, setToken] = useState("");
+  useUnsavedChanges(!!token);
   const { data } = useQuery<AdminFacebookDatasetStatus>({ queryKey: [endpoint] });
   const form = useEdits<AdminFacebookDatasetStatus>(data);
   const datasetId = form.value.dataset_id?.trim();

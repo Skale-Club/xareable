@@ -27,8 +27,9 @@ export function AddCreditsModal({ open, onOpenChange, initialAmount = 10 }: AddC
   const { toast } = useToast();
   const { t } = useTranslation();
   const [customAmount, setCustomAmount] = useState(String(initialAmount));
-  const { data } = useQuery<CreditsResponse>({
+  const { data, isError, refetch } = useQuery<CreditsResponse>({
     queryKey: ["/api/credits"],
+    staleTime: 0,
     enabled: open,
   });
 
@@ -47,19 +48,22 @@ export function AddCreditsModal({ open, onOpenChange, initialAmount = 10 }: AddC
   });
 
   const presets = [10, 25, 50, 100, 250];
-  const currentBalance = data?.credits?.balance_micros ?? 0;
+  const currentBalance = data?.credits?.balance_micros;
+  const amountMicros = Math.round(Number(customAmount.replace(",", ".")) * 1_000_000);
+  const valid = /^\d+(?:[.,]\d{1,2})?$/.test(customAmount) && Number.isSafeInteger(amountMicros) && amountMicros >= 10_000_000;
 
   useEffect(() => {
     setCustomAmount(String(initialAmount));
   }, [initialAmount, open]);
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={next => { if (!purchaseMutation.isPending) onOpenChange(next); }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("Add Credits")}</DialogTitle>
           <DialogDescription>
-            {t("Current balance")}: ${(currentBalance / 1_000_000).toFixed(2)}
+            {t("Current balance")}: {currentBalance == null ? "—" : `$${(currentBalance / 1_000_000).toFixed(2)}`}
+            {isError && <Button variant="ghost" onClick={() => void refetch()}>{t("Retry")}</Button>}
           </DialogDescription>
         </DialogHeader>
 
@@ -70,10 +74,10 @@ export function AddCreditsModal({ open, onOpenChange, initialAmount = 10 }: AddC
           ))}
         </div>
         <FormField label={t("Custom Amount")} htmlFor="custom-credit-amount">
-          <MoneyInput id="custom-credit-amount" min={10} step={1} value={customAmount} onChange={(event) => setCustomAmount(event.target.value)} />
+          <MoneyInput id="custom-credit-amount" disabled={purchaseMutation.isPending} min={10} value={customAmount} onChange={(event) => setCustomAmount(event.target.value)} />
         </FormField>
-        <Button className="w-full" disabled={purchaseMutation.isPending || Number(customAmount) < 10}
-          onClick={() => purchaseMutation.mutate(Math.round(Number(customAmount || 0) * 1_000_000))}>
+        <Button className="w-full" disabled={purchaseMutation.isPending || !valid || isError || !data}
+          onClick={() => purchaseMutation.mutate(amountMicros)}>
           {purchaseMutation.isPending && <Spinner />}
           {t("Continue to Stripe")}
         </Button>

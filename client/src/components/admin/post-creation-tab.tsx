@@ -9,6 +9,7 @@ import { useTranslation } from "@/hooks/useTranslation";
 import { adminFetch } from "@/lib/admin";
 import type { StyleCatalog } from "@shared/schema";
 import { useState } from "react";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { LoadError } from "./load-error";
 import {
   AIModelsSection, BrandStylesSection, FormatsSection, PostMoodsSection, ReferenceBoardsSection, SceneriesSection, TextStylesSection,
@@ -20,6 +21,7 @@ export function PostCreationTab() {
   const { t } = useTranslation();
   const [draft, setDraft] = useState<StyleCatalog | null>(null);
   const { data, isLoading, error } = useQuery<StyleCatalog>({ queryKey: [endpoint], queryFn: () => adminFetch(endpoint) });
+  useUnsavedChanges(draft !== null && JSON.stringify(draft) !== JSON.stringify(data));
   const save = useAdminMutation<StyleCatalog>({
     request: catalog => ["PATCH", endpoint, catalog],
     refresh: [[endpoint], ["/api/style-catalog"]],

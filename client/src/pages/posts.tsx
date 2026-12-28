@@ -13,6 +13,8 @@ import { usePostCreator } from "@/lib/post-creator";
 import { usePostViewer } from "@/lib/post-viewer";
 import { supabase } from "@/lib/supabase";
 import { apiRequest } from "@/lib/queryClient";
+import { fetchSSE } from "@/lib/sse-fetch";
+import { buildCarouselSlideQuickRemakeRequest, buildQuickRemakeRequest } from "@/lib/quick-remake";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { Button } from "@/components/ui/button";
@@ -31,10 +33,22 @@ const MAX_BACKFILL_RETRIES = 2;
 type GalleryPost = PostGalleryItem & {
   preview_source_url?: string | null;
   preview_version_number?: number | null;
+  preview_version_id: string | null;
+  original_thumbnail_url: string | null;
 };
 
 export default function PostsPage() {
   const { user } = useAuth();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const refresh = () => setRefreshTick(prev => prev + 1);
+    window.addEventListener("online", refresh);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener("online", refresh);
+    };
+  }, []);
   const { openCreator, createdVersion } = usePostCreator();
   const { openViewer, viewingPost } = usePostViewer();
   const menuHidden = useMenuHidden();
@@ -42,6 +56,7 @@ export default function PostsPage() {
   const { language, t } = useTranslation();
   const [posts, setPosts] = useState<GalleryPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [remakingPostId, setRemakingPostId] = useState<string | null>(null);
   const [quickRemakeProgress, setQuickRemakeProgress] = useState(0);
   const [quickRemakeMessage, setQuickRemakeMessage] = useState("");
@@ -73,6 +88,7 @@ export default function PostsPage() {
     }
 
     let isMounted = true;
+    setLoadFailed(false);
     setLoading(true);
     const sb = supabase();
 
@@ -104,6 +120,7 @@ export default function PostsPage() {
             .from("posts")
             .select("id, created_at, image_url, thumbnail_url, content_type, caption, ai_prompt_used, expires_at")
             .eq("user_id", user.id)
+            .is("trashed_at", null)
             .order("created_at", { ascending: false })
             .range(from, to);
           postRows = fallback.data || [];
@@ -115,6 +132,7 @@ export default function PostsPage() {
             .from("posts")
             .select("id, created_at, image_url, thumbnail_url, content_type, caption, ai_prompt_used")
             .eq("user_id", user.id)
+            .is("trashed_at", null)
             .order("created_at", { ascending: false })
             .range(from, to);
           postRows = fallback.data || [];
@@ -126,6 +144,7 @@ export default function PostsPage() {
             .from("posts")
             .select("id, created_at, image_url, caption, ai_prompt_used")
             .eq("user_id", user.id)
+            .is("trashed_at", null)
             .order("created_at", { ascending: false })
             .range(from, to);
           postRows = fallback.data || [];
@@ -143,23 +162,25 @@ export default function PostsPage() {
         const postIds = postRows.map((post) => post.id);
         let versionsByPost: Record<
           string,
-          Array<{ image_url: string; thumbnail_url: string | null; version_number: number }>
+          Array<{ id: string; image_url: string; thumbnail_url: string | null; version_number: number }>
         > = {};
 
         if (postIds.length > 0) {
           const { data: versionRows, error: versionsError } = await sb
             .from("post_versions")
-            .select("post_id, image_url, thumbnail_url, version_number")
+            .select("id, post_id, image_url, thumbnail_url, version_number")
             .in("post_id", postIds);
 
-          if (!versionsError && versionRows) {
+          if (versionsError) throw versionsError;
+          if (versionRows) {
             versionsByPost = versionRows.reduce((
-              acc: Record<string, Array<{ image_url: string; thumbnail_url: string | null; version_number: number }>>,
+              acc: Record<string, Array<{ id: string; image_url: string; thumbnail_url: string | null; version_number: number }>>,
               row,
             ) => {
               if (!row.post_id) return acc;
               if (!acc[row.post_id]) acc[row.post_id] = [];
               acc[row.post_id].push({
+                id: row.id,
                 image_url: row.image_url,
                 thumbnail_url: row.thumbnail_url || null,
                 version_number: row.version_number,
@@ -177,7 +198,7 @@ export default function PostsPage() {
             }
 
             return latest;
-          }, null as { image_url: string; thumbnail_url: string | null; version_number: number } | null);
+          }, null as { id: string; image_url: string; thumbnail_url: string | null; version_number: number } | null);
 
           const isVideoPost = post.content_type === "video" || isVideoUrl(post.image_url);
 
@@ -186,7 +207,7 @@ export default function PostsPage() {
           // For images: prefer the latest version's full image, fall back to thumbnails, then original.
           let cardPreviewUrl: string | null;
           if (isVideoPost) {
-            cardPreviewUrl = latestVersion?.thumbnail_url || post.thumbnail_url || null;
+            cardPreviewUrl = (latestVersion ?? post).thumbnail_url || null;
           } else if (latestVersion) {
             cardPreviewUrl = latestVersion.thumbnail_url || latestVersion.image_url || post.thumbnail_url || post.image_url;
           } else {
@@ -202,11 +223,11 @@ export default function PostsPage() {
             created_at: post.created_at,
             image_url: cardPreviewUrl,
             original_image_url: post.image_url,
-            thumbnail_url: isVideoPost
-              ? (latestVersion?.thumbnail_url || null)
-              : (post.thumbnail_url || null),
-            preview_source_url: previewSourceUrl,
-            preview_version_number: isVideoPost ? (latestVersion?.version_number || null) : null,
+            original_thumbnail_url: post.thumbnail_url ?? null,
+            thumbnail_url: (latestVersion ?? post).thumbnail_url ?? null,
+            preview_source_url: latestVersion?.image_url ?? previewSourceUrl,
+            preview_version_number: latestVersion?.version_number ?? null,
+            preview_version_id: latestVersion?.id ?? null,
             content_type: isVideoPost ? "video" : (post.content_type ?? "image"),
             slide_count: typeof post.slide_count === "number" ? post.slide_count : null,
             status: typeof post.status === "string" ? post.status : "generated",
@@ -220,14 +241,18 @@ export default function PostsPage() {
 
         if (!isMounted) return;
 
+        const lastPage = Math.max(1, Math.ceil((count || 0) / POSTS_PER_PAGE));
+        if (currentPage > lastPage) {
+          setCurrentPage(lastPage);
+          return;
+        }
         setTotalCount(count || 0);
         setPosts(galleryPosts);
       } catch (error) {
         if (!isMounted) return;
 
         console.error("Failed to load posts:", error);
-        setPosts([]);
-        setTotalCount(0);
+        setLoadFailed(true);
         toast({
           title: t("Failed to load posts"),
           description: t("Please try refreshing the page."),
@@ -308,15 +333,14 @@ export default function PostsPage() {
 
         thumbnailBackfillInFlight.current.add(post.id);
         try {
-          const sourceUrl = post.content_type === "video"
-            ? post.preview_source_url
-            : post.original_image_url;
+          const sourceUrl = post.preview_source_url;
           if (!sourceUrl) continue;
 
           const previewBlob = post.content_type === "video"
             ? await extractVideoThumbnailWebp(sourceUrl)
             : await createImagePreviewWebp(sourceUrl);
 
+          if (cancelled) break;
           if (post.content_type === "video") {
             const localUrl = URL.createObjectURL(previewBlob);
             setLocalVideoThumbUrls((current) => {
@@ -327,11 +351,13 @@ export default function PostsPage() {
           }
 
           const base64 = await blobToBase64(previewBlob);
+          if (cancelled) break;
           const response = await apiRequest("POST", `/api/posts/${post.id}/thumbnail`, {
             file: base64,
             contentType: "image/webp",
-            ...(post.content_type === "video" && post.preview_version_number
-              ? { version_number: post.preview_version_number }
+            source_url: sourceUrl,
+            ...(post.preview_version_number
+              ? { version_number: post.preview_version_number, version_id: post.preview_version_id }
               : {}),
           });
           const payload = await response.json() as { thumbnail_url?: string };
@@ -383,6 +409,8 @@ export default function PostsPage() {
       await apiRequest("DELETE", `/api/posts/${postId}`);
       setPosts((prev) => prev.filter((p) => p.id !== postId));
       setTotalCount((prev) => Math.max(0, prev - 1));
+      if (posts.length === 1 && currentPage > 1) setCurrentPage(currentPage - 1);
+      else setRefreshTick(value => value + 1);
       setPendingDeletePostId(null);
     } catch (error) {
       console.error("Delete failed:", error);
@@ -406,32 +434,16 @@ export default function PostsPage() {
 
     const sb = supabase();
     const targetPost = posts.find((item) => item.id === postId);
+    if (!targetPost) return;
     const isVideoPost = targetPost?.content_type === "video";
     setRemakingPostId(postId);
     setQuickRemakeProgress(0);
-    setQuickRemakeMessage("Creating a new variation...");
-    const progressInterval = setInterval(() => {
-      setQuickRemakeProgress((value) => {
-        if (value < 30) {
-          setQuickRemakeMessage("Analyzing current design...");
-          return value + 2;
-        }
-        if (value < 65) {
-          setQuickRemakeMessage("Applying new creative variation...");
-          return value + 1.5;
-        }
-        if (value < 92) {
-          setQuickRemakeMessage(isVideoPost ? "Rendering your remade video..." : "Rendering your remade image...");
-          return value + 0.8;
-        }
-        return value;
-      });
-    }, 300);
+    setQuickRemakeMessage(t("Creating a new variation..."));
 
     try {
       const { data, error } = await sb
         .from("posts")
-        .select("ai_prompt_used")
+        .select("ai_prompt_used, generation_params")
         .eq("id", postId)
         .single();
 
@@ -444,73 +456,45 @@ export default function PostsPage() {
         throw new Error(t("This post has no saved generation prompt."));
       }
 
-      const remixPrompt = `Create a new variation of this image while preserving the same core message, brand consistency, and visual direction. Original generation intent: ${aiPromptUsed}`;
-
-      const response = await apiRequest("POST", "/api/edit-post", {
-        post_id: postId,
-        edit_prompt: remixPrompt,
-        content_language: language,
-        source: "quick_remake",
-        idempotency_key: crypto.randomUUID(),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json() as { error?: string; message?: string };
-        if (errorData.error === "quick_remake_limit_reached") {
-          toast({
-            title: t("Quick Remake limit reached"),
-            description: t("Upgrade to a paid plan for unlimited quick remakes."),
-            variant: "destructive",
-          });
-          return;
-        }
-        throw new Error(errorData.message || t("Quick remake failed"));
-      }
-
-      const payload = await response.json() as {
+      const carousel = targetPost.content_type === "carousel";
+      const params = { postId, aiPromptUsed, contentLanguage: data.generation_params?.content_language ?? language };
+      const slide = carousel ? await sb.from("post_slides").select("id").eq("post_id", postId)
+        .order("slide_number").limit(1).single() : null;
+      if (carousel && !slide?.data) throw new Error(t("Could not load slides"));
+      const payload: {
+        recovered?: boolean;
+        caption?: string;
         version_number?: number;
         image_url?: string;
         thumbnail_url?: string | null;
-      };
+      } = {};
+      await fetchSSE(carousel ? "/api/carousel/slide/edit" : "/api/edit-post",
+        carousel ? buildCarouselSlideQuickRemakeRequest({ ...params, slideId: slide!.data!.id })
+          : buildQuickRemakeRequest({ ...params, versionId: targetPost.preview_version_id, mediaType: isVideoPost ? "video" : "image", generationParams: data.generation_params }), {
+          onProgress: ({ progress, message }) => { setQuickRemakeProgress(progress); setQuickRemakeMessage(t(message)); },
+          onComplete: result => Object.assign(payload, result),
+        });
+      if (!payload.image_url) throw new Error(t("Check your gallery before retrying."));
 
-      if (
-        isVideoPost &&
-        postId &&
-        typeof payload.version_number === "number" &&
-        payload.version_number > 0 &&
-        payload.image_url &&
-        !payload.thumbnail_url
-      ) {
-        try {
-          const previewBlob = await extractVideoThumbnailWebp(payload.image_url);
-          const previewBase64 = await blobToBase64(previewBlob);
-          await apiRequest("POST", `/api/posts/${postId}/thumbnail`, {
-            file: previewBase64,
-            contentType: "image/webp",
-            version_number: payload.version_number,
-          });
-        } catch (previewError) {
-          console.warn("Video version thumbnail generation failed:", previewError);
-        }
-      }
-
+      if (!mounted.current) return;
+      if (payload.recovered) toast({ title: t("Saved. Check the caption and usage before trying again.") });
       setQuickRemakeProgress(100);
-      setQuickRemakeMessage("Done!");
+      setQuickRemakeMessage(t("Done!"));
       const selectedPost = posts.find((item) => item.id === postId);
       if (selectedPost) {
         openViewer({
           id: selectedPost.id,
           user_id: user?.id || "",
           image_url: selectedPost.original_image_url,
-          thumbnail_url: selectedPost.thumbnail_url || null,
+          thumbnail_url: selectedPost.original_thumbnail_url,
           content_type: selectedPost.content_type,
           slide_count: selectedPost.slide_count ?? null,
           idempotency_key: null,
-          caption: selectedPost.caption,
+          caption: payload.caption ?? selectedPost.caption,
           ai_prompt_used: aiPromptUsed,
           base_image_url: null,
           typography_meta: null,
-          generation_params: null,
+          generation_params: data.generation_params,
           status: selectedPost.status ?? "generated",
           created_at: selectedPost.created_at,
           expires_at: selectedPost.expires_at,
@@ -527,11 +511,10 @@ export default function PostsPage() {
           : t("Could not remake this post right now.");
       toast({
         title: t("Quick Remake failed"),
-        description: message,
+        description: t(message),
         variant: "destructive",
       });
     } finally {
-      clearInterval(progressInterval);
       setRemakingPostId(null);
     }
   }
@@ -567,12 +550,14 @@ export default function PostsPage() {
 
       {loading && <PageLoader fullscreen={false} />}
 
-      {!loading && totalCount === 0 && (
+      {loadFailed && <EmptyState compact icon={ImageIcon} title={t("Could not load posts.")}
+        action={<Button variant="outline" onClick={() => setRefreshTick(v => v + 1)}>{t("Retry")}</Button>} />}
+      {!loading && !loadFailed && totalCount === 0 && (
         <EmptyState icon={ImageIcon} title={t("Create your first post")} testId="posts-empty"
           description={t("Tell Xareable what you want to announce and it makes the image and the caption in your brand's style.")} />
       )}
 
-      {!loading && (
+      {!loading && !loadFailed && (
         <div className={postGridClass}>
           {posts.map((post, index) => (
             <PostTile
@@ -590,7 +575,7 @@ export default function PostsPage() {
                 id: post.id,
                 user_id: user?.id || "",
                 image_url: post.original_image_url,
-                thumbnail_url: post.thumbnail_url || null,
+                thumbnail_url: post.original_thumbnail_url,
                 content_type: post.content_type,
                 slide_count: post.slide_count ?? null,
                 idempotency_key: null,
@@ -626,11 +611,12 @@ export default function PostsPage() {
       {!loading && <Pager page={currentPage} totalPages={totalPages} onPage={setCurrentPage} total={`${totalCount} ${t("posts total")}`} />}
 
       <ConfirmDialog open={!!pendingDeletePostId} onClose={() => setPendingDeletePostId(null)} onConfirm={() => void handleConfirmDelete()}
-        title={t("Delete post?")} description={t("This action cannot be undone.")} confirmLabel={t("Delete")}
+        title={t("Delete post?")} description={t("Deleting here is permanent. Only expired posts move to Trash.")} confirmLabel={t("Delete Forever")}
         pending={isDeleting} destructive testId="button-confirm-delete-post" />
 
       <ConfirmDialog open={!!pendingQuickRemakePostId} onClose={() => setPendingQuickRemakePostId(null)} onConfirm={() => void handleConfirmQuickRemake()}
-        title={t("Quick remake this post?")} description={t("A new version will be generated and the current one will be kept.")}
+        title={t("Quick remake this post?")} description={posts.find(item => item.id === pendingQuickRemakePostId)?.content_type === "carousel"
+          ? t("This will remake the first slide only.") : t("A new version will be generated and the current one will be kept.")}
         confirmLabel={t("Quick Remake")} pending={!!remakingPostId} testId="button-confirm-quick-remake" />
 
       <Dialog open={!!remakingPostId}>

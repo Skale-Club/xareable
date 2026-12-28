@@ -19,7 +19,7 @@ import { supabase } from "@/lib/supabase";
 import type { PostVersion, PostSlide, GenerationParams } from "@shared/schema";
 import { PostEditDialog } from "@/components/post-edit-dialog";
 import { SocialPublishDialog } from "@/components/social-publish-dialog";
-import { blobToBase64, extractVideoThumbnailWebp, isVideoUrl } from "@/lib/media";
+import { isVideoUrl } from "@/lib/media";
 import { apiRequest } from "@/lib/queryClient";
 import { fetchSSE } from "@/lib/sse-fetch";
 import { buildQuickRemakeRequest, buildCarouselSlideQuickRemakeRequest } from "@/lib/quick-remake";
@@ -34,7 +34,10 @@ export function PostViewerDialog() {
     const [currentVersionIndex, setCurrentVersionIndex] = useState(0);
     const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
     const [isPublishDialogOpen, setIsPublishDialogOpen] = useState(false);
-    const [loadingVersions, setLoadingVersions] = useState(false);
+    const [loadingVersions, setLoadingVersions] = useState(true);
+    const [versionsFailed, setVersionsFailed] = useState(false);
+    const [loadingDetails, setLoadingDetails] = useState(true);
+    const [detailsFailed, setDetailsFailed] = useState(false);
     const [isQuickRemaking, setIsQuickRemaking] = useState(false);
     const [isCaptionRemaking, setIsCaptionRemaking] = useState(false);
     const [captionRemakeProgress, setCaptionRemakeProgress] = useState(0);
@@ -53,7 +56,11 @@ export function PostViewerDialog() {
     const [quickRemakeMessage, setQuickRemakeMessage] = useState("");
     const [pendingDeleteVersionIndex, setPendingDeleteVersionIndex] = useState<number | null>(null);
     const [isDeletingVersion, setIsDeletingVersion] = useState(false);
-    const captionLoadGuardRef = useRef(0);
+    const active = useRef(true);
+    useEffect(() => {
+        active.current = true;
+        return () => { active.current = false; };
+    }, []);
 
     const [carouselSlides, setCarouselSlides] = useState<PostSlide[]>([]);
     const [currentSlideIndex, setCurrentSlideIndex] = useState(0);  // 0-based; UI shows index + 1
@@ -95,35 +102,42 @@ export function PostViewerDialog() {
         }
     }, [viewingPost?.id]);
 
-    async function loadVersions() {
+    async function loadVersions(preferredNumber?: number) {
         if (!viewingPost) return;
 
         setLoadingVersions(true);
         const sb = supabase();
-        const { data } = await sb
+        const { data, error } = await sb
             .from("post_versions")
             .select("*")
             .eq("post_id", viewingPost.id)
             .order("version_number", { ascending: true });
 
-        setVersions(data || []);
-        // Start at latest version (or Original if no versions exist)
-        setCurrentVersionIndex(data && data.length > 0 ? data.length : 0);
+        const index = preferredNumber === undefined ? data?.length : (data?.findIndex(v => v.version_number === preferredNumber) ?? -1) + 1;
+        setVersionsFailed(!!error || (preferredNumber !== undefined && !index));
+        if (!error) {
+            setVersions(data || []);
+            setCurrentVersionIndex(index ?? 0);
+        }
         setLoadingVersions(false);
     }
 
     async function loadPostPrompt() {
         if (!viewingPost?.id) return;
         const postId = viewingPost.id;
-
+        setLoadingDetails(true);
         const sb = supabase();
-        const { data } = await sb
+        const { data, error } = await sb
             .from("posts")
-            .select("ai_prompt_used, generation_params, feedback")
+            .select("ai_prompt_used, generation_params, feedback, caption")
             .eq("id", postId)
             .single();
 
-        setAiPromptUsed(data?.ai_prompt_used || null);
+        setLoadingDetails(false);
+        setDetailsFailed(!!error || !data);
+        if (!data) return;
+        setLiveCaption(data.caption ?? null);
+        setAiPromptUsed(data.ai_prompt_used || null);
         setGenerationParams(data?.generation_params || null);
         setFeedback((data?.feedback as "up" | "down" | null) ?? null);
     }
@@ -140,7 +154,7 @@ export function PostViewerDialog() {
                 .select("id, post_id, slide_number, image_url, thumbnail_url, created_at")
                 .eq("post_id", postId)
                 .order("slide_number", { ascending: true });
-            if (error) throw error;
+            if (error || !data?.length) throw error ?? new Error("Missing slides");
             setCarouselSlides((data || []) as PostSlide[]);
             setCurrentSlideIndex(0);
         } catch (err) {
@@ -162,6 +176,16 @@ export function PostViewerDialog() {
     // currentVersionIndex: 0 = Original, 1 = v1 (versions[0]), 2 = v2 (versions[1]), etc.
     const isShowingOriginal = currentVersionIndex === 0;
     const selectedVersion = isShowingOriginal ? null : versions[currentVersionIndex - 1];
+    const contentLanguage = generationParams?.content_language ?? language;
+    const busy = loadingVersions || versionsFailed || loadingDetails || detailsFailed || isDeletingVersion ||
+        isCaptionRemaking || isQuickRemaking || (post.content_type === "carousel" && !carouselSlides.length);
+
+    function syncCaption(caption?: string) {
+        if (caption === undefined) return;
+        setLiveCaption(caption);
+        updateViewingPost({ caption });
+        window.dispatchEvent(new CustomEvent("post:caption-updated", { detail: { postId: post.id, caption } }));
+    }
 
     const currentOriginalMedia = isShowingOriginal ? post.image_url : (selectedVersion?.image_url || post.image_url);
     const isCurrentVideo = post.content_type === "video" || isVideoUrl(currentOriginalMedia);
@@ -182,7 +206,7 @@ export function PostViewerDialog() {
 
     const currentVersionLabel = isShowingOriginal
         ? t("Original")
-        : `v${currentVersionIndex}`;
+        : `v${selectedVersion?.version_number}`;
 
     const totalVersions = versions.length + 1; // +1 for original
     const locale = dateLocale(language);
@@ -221,7 +245,6 @@ export function PostViewerDialog() {
 
     async function handleRemakeCaption() {
         if (!post.id || isCaptionRemaking) return;
-        captionLoadGuardRef.current += 1;
         setIsCaptionRemaking(true);
         setCaptionRemakeProgress(8);
         const progressInterval = setInterval(() => {
@@ -229,17 +252,14 @@ export function PostViewerDialog() {
         }, 180);
         try {
             const response = await apiRequest("POST", `/api/posts/${post.id}/remake-caption`, {
-                content_language: language,
-                version_number: isShowingOriginal ? undefined : currentVersionIndex,
+                content_language: contentLanguage,
+                version_number: selectedVersion?.version_number,
+                version_id: selectedVersion?.id,
             });
             const payload = await response.json() as { caption?: string };
             if (payload.caption) {
                 setCaptionRemakeProgress(100);
-                setLiveCaption(payload.caption);
-                updateViewingPost({ caption: payload.caption });
-                window.dispatchEvent(new CustomEvent("post:caption-updated", {
-                    detail: { postId: post.id, caption: payload.caption },
-                }));
+                syncCaption(payload.caption);
                 toast({ title: t("Caption remade") });
             } else {
                 toast({
@@ -281,7 +301,7 @@ export function PostViewerDialog() {
             const body = buildCarouselSlideQuickRemakeRequest({
                 slideId: activeSlide.id,
                 postId: post.id,
-                contentLanguage: language,
+                contentLanguage,
                 aiPromptUsed,
             });
 
@@ -294,7 +314,8 @@ export function PostViewerDialog() {
                             setQuickRemakeProgress(p.progress ?? 0);
                             setQuickRemakeMessage(p.message ?? "");
                         },
-                        onComplete: async (data) => {
+                        onComplete: (data) => {
+                            if (!data.image_url) throw new Error("Check your gallery before retrying.");
                             // Splice updated slide into local state (no full reload — RESEARCH.md Pitfall 7)
                             setCarouselSlides((prev) =>
                                 prev.map((s, i) =>
@@ -307,13 +328,10 @@ export function PostViewerDialog() {
                             window.dispatchEvent(new CustomEvent("post:version-created", { detail: { post_id: post.id } }));
                             toast({ title: t("Slide remade"), description: t("Slide {n} updated.").replace("{n}", String(currentSlideIndex + 1)) });
                         },
-                        onError: (err) => {
-                            toast({ title: t("Quick remake failed"), description: err.message, variant: "destructive" });
-                        },
                     }
                 );
             } catch (err: any) {
-                toast({ title: t("Quick remake failed"), description: String(err?.message || err), variant: "destructive" });
+                toast({ title: t("Quick remake failed"), description: t(String(err?.message || err)), variant: "destructive" });
             } finally {
                 setIsQuickRemaking(false);
                 setQuickRemakeProgress(0);
@@ -333,7 +351,8 @@ export function PostViewerDialog() {
             await fetchSSE("/api/edit-post",
                 buildQuickRemakeRequest({
                     postId: post.id,
-                    contentLanguage: language,
+                    contentLanguage,
+                    versionId: selectedVersion?.id ?? null,
                     mediaType,
                     aiPromptUsed,
                     generationParams,
@@ -351,40 +370,17 @@ export function PostViewerDialog() {
                 }
             );
 
-            if (!resultData) throw new Error("Quick remake completed without result data");
+            if (!resultData?.image_url || !resultData.version_number) throw new Error("Check your gallery before retrying.");
 
-            if (
-                isCurrentVideo &&
-                post.id &&
-                typeof resultData.version_number === "number" &&
-                resultData.version_number > 0 &&
-                resultData.image_url &&
-                !resultData.thumbnail_url
-            ) {
-                try {
-                    const previewBlob = await extractVideoThumbnailWebp(resultData.image_url);
-                    const previewBase64 = await blobToBase64(previewBlob);
-                    await apiRequest("POST", `/api/posts/${post.id}/thumbnail`, {
-                        file: previewBase64,
-                        contentType: "image/webp",
-                        version_number: resultData.version_number,
-                    });
-                } catch (previewError) {
-                    console.warn("Video version thumbnail generation failed:", previewError);
-                }
-            }
-
-            await loadVersions();
-            if (typeof resultData.version_number === "number") {
-                setCurrentVersionIndex(resultData.version_number);
-            }
+            syncCaption(resultData.caption);
+            await loadVersions(resultData.version_number);
             window.dispatchEvent(new CustomEvent("post:version-created", { detail: { postId: post.id } }));
-            toast({ title: t("Quick remake complete") });
+            toast({ title: resultData.recovered ? t("Saved. Check the caption and usage before trying again.") : t("Quick remake complete") });
         } catch (error: any) {
             const message = String(error?.message || "");
             toast({
                 title: t("Quick remake failed"),
-                description: message || t("Could not regenerate this image."),
+                description: message ? t(message) : t("Could not regenerate this image."),
                 variant: "destructive",
             });
         } finally {
@@ -422,7 +418,9 @@ export function PostViewerDialog() {
         const versionNum = pendingDeleteVersionIndex;
         setIsDeletingVersion(true);
         try {
-            await apiRequest("DELETE", `/api/posts/${post.id}/versions/${versionNum}`);
+            await apiRequest("DELETE", `/api/posts/${post.id}/versions/${versionNum}`, {
+                version_id: selectedVersion?.id, source_url: currentOriginalMedia,
+            });
             setPendingDeleteVersionIndex(null);
 
             // Refetch the post from DB to get the latest state (handles original promotion too)
@@ -433,12 +431,11 @@ export function PostViewerDialog() {
                 .eq("id", post.id)
                 .single();
 
-            if (freshPost) {
-                // Re-open viewer with fresh data — this resets versions and index via the useEffect
-                closeViewer();
-                // Small delay to ensure the close triggers the cleanup useEffect
-                await new Promise((resolve) => setTimeout(resolve, 50));
-                openViewer(freshPost as any);
+            if (active.current) {
+                if (freshPost) {
+                    updateViewingPost(freshPost);
+                    await loadVersions();
+                } else closeViewer();
             }
 
             // Notify dashboard to refresh
@@ -447,7 +444,7 @@ export function PostViewerDialog() {
         } catch (error: any) {
             toast({
                 title: t("Delete failed"),
-                description: String(error?.message || t("Could not delete this version.")),
+                description: t(String(error?.message || "Could not delete this version.").replace(/^\d+: /, "")),
                 variant: "destructive",
             });
         } finally {
@@ -468,15 +465,18 @@ export function PostViewerDialog() {
         const url = isCarousel ? slide?.image_url || post.image_url : currentOriginalMedia;
         if (!url) return;
         try {
-            const blob = await (await fetch(url)).blob();
+            const response = await fetch(url);
+            if (!response.ok) throw new Error("Download failed");
+            const blob = await response.blob();
+            if (!blob.size || !/^(image|video)\//.test(blob.type)) throw new Error("Invalid media");
             const objectUrl = window.URL.createObjectURL(blob);
             const link = document.createElement("a");
             link.href = objectUrl;
-            link.download = url.split("/").pop() || (isCurrentVideo ? "video.mp4" : "image.png");
+            link.download = new URL(url, location.href).pathname.split("/").pop() || (isCurrentVideo ? "video.mp4" : "image.png");
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
-            window.URL.revokeObjectURL(objectUrl);
+            window.setTimeout(() => window.URL.revokeObjectURL(objectUrl), 30_000);
         } catch (error) {
             console.error("Download failed:", error);
             toast({ title: t("Download failed"), variant: "destructive" });
@@ -485,13 +485,19 @@ export function PostViewerDialog() {
 
     return (
         <>
-            <Dialog open={!!viewingPost} onOpenChange={(open) => !open && closeViewer()}>
+            <Dialog open={!!viewingPost} onOpenChange={(open) => { if (!open && !isQuickRemaking && !isCaptionRemaking && !isDeletingVersion) closeViewer(); }}>
                 <DialogContent
                     className="block max-w-5xl overflow-y-auto p-0 sm:p-0 md:grid md:h-[min(44rem,88dvh)] md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] md:gap-0 md:overflow-hidden"
                     aria-describedby={undefined}
                     data-testid="dialog-post-viewer"
                     onKeyDown={(e) => {
-                        if (!isCarousel || carouselSlides.length === 0) return;
+                        if (busy || isEditDialogOpen || isPublishDialogOpen || pendingDeleteVersionIndex !== null ||
+                            e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest("input, textarea, [contenteditable]")) return;
+                        if (!isCarousel) {
+                            if (e.key === "ArrowLeft") handlePreviousVersion();
+                            if (e.key === "ArrowRight") handleNextVersion();
+                            return;
+                        }
                         if (e.key === "ArrowLeft") {
                             e.preventDefault();
                             setCurrentSlideIndex((i) => Math.max(0, i - 1));
@@ -522,22 +528,22 @@ export function PostViewerDialog() {
                         </div>
                         {isCarousel && carouselSlides.length > 0 && (
                             <div className="flex items-center justify-center gap-2 p-3" data-testid="carousel-slide-nav">
-                                <IconAction icon={ChevronLeft} label={t("Previous slide")} disabled={currentSlideIndex === 0}
+                                <IconAction icon={ChevronLeft} label={t("Previous slide")} disabled={busy || currentSlideIndex === 0}
                                     onClick={() => setCurrentSlideIndex((i) => Math.max(0, i - 1))} data-testid="button-slide-prev" />
                                 <span className="min-w-16 text-center text-sm tabular-nums text-muted-foreground" data-testid="text-slide-counter">
                                     {currentSlideIndex + 1} / {carouselSlides.length}
                                 </span>
-                                <IconAction icon={ChevronRight} label={t("Next slide")} disabled={currentSlideIndex === carouselSlides.length - 1}
+                                <IconAction icon={ChevronRight} label={t("Next slide")} disabled={busy || currentSlideIndex === carouselSlides.length - 1}
                                     onClick={() => setCurrentSlideIndex((i) => Math.min(carouselSlides.length - 1, i + 1))} data-testid="button-slide-next" />
                             </div>
                         )}
                         {!isCarousel && totalVersions > 1 && (
                             <div className="flex items-center justify-center gap-2 p-3">
-                                <IconAction icon={ChevronLeft} label={t("Previous version")} onClick={handlePreviousVersion} disabled={currentVersionIndex === 0} />
+                                <IconAction icon={ChevronLeft} label={t("Previous version")} onClick={handlePreviousVersion} disabled={busy || currentVersionIndex === 0} />
                                 <span className="min-w-16 text-center text-sm tabular-nums text-muted-foreground">{currentVersionIndex + 1} / {totalVersions}</span>
-                                <IconAction icon={ChevronRight} label={t("Next version")} onClick={handleNextVersion} disabled={currentVersionIndex === versions.length} />
-                                <IconAction icon={Trash2} label={isShowingOriginal ? t("Delete original") : t("Delete this version")} disabled={isDeletingVersion}
-                                    onClick={() => setPendingDeleteVersionIndex(currentVersionIndex)} data-testid="button-delete-version" />
+                                <IconAction icon={ChevronRight} label={t("Next version")} onClick={handleNextVersion} disabled={busy || currentVersionIndex === versions.length} />
+                                <IconAction icon={Trash2} label={isShowingOriginal ? t("Delete original") : t("Delete this version")} disabled={busy}
+                                    onClick={() => setPendingDeleteVersionIndex(selectedVersion?.version_number ?? 0)} data-testid="button-delete-version" />
                             </div>
                         )}
                     </div>
@@ -545,6 +551,14 @@ export function PostViewerDialog() {
                     <div className="flex min-w-0 flex-col gap-5 p-5 sm:p-6 md:min-h-0">
                         <div className="pr-8">
                             <DialogTitle>{t("Post Details")}</DialogTitle>
+                            {(versionsFailed || detailsFailed || slidesFetchFailed) && <div role="alert">
+                                {t("Could not load the full post.")}
+                                <Button variant="outline" size="sm" onClick={() => {
+                                    if (versionsFailed) void loadVersions();
+                                    if (detailsFailed) void loadPostPrompt();
+                                    if (slidesFetchFailed) void loadCarouselSlides();
+                                }}>{t("Retry")}</Button>
+                            </div>}
                             <p className="mt-1.5 text-sm text-muted-foreground">{formatDate(post.created_at)}</p>
                         </div>
 
@@ -552,7 +566,7 @@ export function PostViewerDialog() {
                             <div className="mb-1 flex min-h-8 items-center justify-between">
                                 <h3 className="text-sm font-medium">{t("Caption")}</h3>
                                 <div className="flex items-center">
-                                    <IconAction icon={RefreshCw} label={t("Remake caption")} onClick={handleRemakeCaption} disabled={isCaptionRemaking}
+                                    <IconAction icon={RefreshCw} label={t("Remake caption")} onClick={handleRemakeCaption} disabled={busy}
                                         className={cn(isCaptionRemaking && "[&_svg]:animate-spin")} data-testid="button-remake-caption" />
                                     <IconAction icon={Copy} label={t("Copy the content")} onClick={handleCopyCaption} disabled={!caption} data-testid="button-copy-caption" />
                                 </div>
@@ -564,11 +578,15 @@ export function PostViewerDialog() {
                         </div>
 
                         <div className="space-y-2">
-                            <Button className="w-full" onClick={() => setIsPublishDialogOpen(true)} data-testid="button-open-social-publish">
+                            <Button className="w-full" disabled={busy} onClick={() => {
+                                if (isCarousel && (post.status === "draft" || (post.slide_count && post.slide_count > carouselSlides.length)) &&
+                                    !window.confirm(t("This carousel is incomplete. Publish only the available slides?"))) return;
+                                setIsPublishDialogOpen(true);
+                            }} data-testid="button-open-social-publish">
                                 <Share2 aria-hidden="true" />{t("Publish")}
                             </Button>
                             <div className="flex flex-wrap gap-2 [&>button]:flex-1 [&>button]:px-3">
-                                <Button variant="outline" onClick={() => void handleDownload()} data-testid="button-download-selected">
+                                <Button variant="outline" disabled={busy} onClick={() => void handleDownload()} data-testid="button-download-selected">
                                     <Download aria-hidden="true" />{t("Download")}
                                 </Button>
                                 <Button
@@ -582,13 +600,13 @@ export function PostViewerDialog() {
                                         }
                                         setIsEditDialogOpen(true);
                                     }}
-                                    disabled={isCarousel && carouselSlides.length === 0}
+                                    disabled={busy}
                                     data-testid="button-open-edit-dialog"
                                 >
                                     <Edit3 aria-hidden="true" />{t("Edit")}
                                 </Button>
                                 <Button variant="outline" onClick={handleQuickRemake} title={t("Quick Remake")}
-                                    disabled={!aiPromptUsed || isQuickRemaking || (isCarousel && carouselSlides.length === 0)}
+                                    disabled={!aiPromptUsed || busy}
                                     data-testid="button-quick-remake">
                                     {isQuickRemaking ? <Spinner /> : <RotateCcw aria-hidden="true" />}{t("Remake")}
                                 </Button>
@@ -631,6 +649,7 @@ export function PostViewerDialog() {
             <PostEditDialog
                 open={isEditDialogOpen}
                 postId={post.id}
+                versionId={selectedVersion?.id ?? null}
                 contentType={
                     post.content_type === "carousel"
                         ? "carousel-slide"
@@ -646,7 +665,7 @@ export function PostViewerDialog() {
                 }
                 generationParams={generationParams}
                 onOpenChange={setIsEditDialogOpen}
-                onGenerated={async ({ version_number, image_url, slide_id, thumbnail_url }) => {
+                onGenerated={async ({ version_number, image_url, slide_id, thumbnail_url, caption }) => {
                     if (post.content_type === "carousel" && slide_id) {
                         // Splice the edited slide locally — no full reload (RESEARCH.md Pitfall 7)
                         setCarouselSlides((prev) =>
@@ -657,21 +676,20 @@ export function PostViewerDialog() {
                             )
                         );
                         window.dispatchEvent(new CustomEvent("post:version-created", { detail: { post_id: post.id } }));
-                        toast({
-                            title: t("Slide updated"),
-                            description: t("Slide {n} edited.").replace("{n}", String(currentSlideIndex + 1)),
-                        });
                         return;
                     }
 
                     // Existing image/video path
-                    await loadVersions();
-                    setCurrentVersionIndex(version_number);
+                    syncCaption(caption);
+                    await loadVersions(version_number);
                     window.dispatchEvent(new CustomEvent("post:version-created", { detail: { postId: post.id } }));
                 }}
             />
 
             <SocialPublishDialog
+                versionId={isCarousel ? null : selectedVersion?.id ?? null}
+                expectedMedia={isCarousel ? carouselSlides.map(s => s.image_url) : currentOriginalMedia ? [currentOriginalMedia] : []}
+                onSettings={closeViewer}
                 open={isPublishDialogOpen}
                 onOpenChange={setIsPublishDialogOpen}
                 post={{

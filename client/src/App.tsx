@@ -25,6 +25,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { AuthDialogProvider, useAuthDialog, type AuthDialogTab } from "@/lib/auth-dialog";
 import { WorkspaceProvider, useWorkspace } from "@/lib/workspace";
 import { takeMcpGoogleReturn } from "@/lib/mcp-google-return";
+import { useBackGuard, useGuardedLocation } from "@/hooks/use-unsaved-changes";
 
 const LandingPage = lazy(() => import("@/pages/landing"));
 const PrivacyPage = lazy(() => import("@/pages/privacy"));
@@ -82,7 +83,7 @@ function LazyPostViewerDialogMount() {
 
   return (
     <Suspense fallback={null}>
-      <PostViewerDialog />
+      <PostViewerDialog key={viewingPost.id} />
     </Suspense>
   );
 }
@@ -307,7 +308,6 @@ function AppContent() {
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          setAdminMode(false);
                           setLocation("/dashboard");
                         }}
                         data-testid="btn-exit-admin"
@@ -336,7 +336,7 @@ function AppContent() {
   if (company && location === "/workspace-settings") {
     return <Redirect to="/settings" replace />;
   }
-  if (company && !["/dashboard", "/trash", "/autopilot", "/settings"].includes(location)) {
+  if (company && !["/dashboard", "/trash", "/autopilot", "/settings", "/simulagol"].includes(location)) {
     return <Redirect to="/dashboard" replace />;
   }
   if (brand && location === "/workspaces") {
@@ -367,7 +367,6 @@ function AppContent() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setAdminMode(true);
                       setLocation("/admin/dashboard");
                     }}
                     data-testid="btn-admin-panel"
@@ -380,7 +379,9 @@ function AppContent() {
             </header>
             <main className="flex flex-1 flex-col overflow-hidden rounded-t-2xl border-t border-card-border bg-background md:rounded-2xl md:border">
               <Suspense fallback={<ContentSuspenseFallback />}>
-                {company && location === "/settings" ? (
+                {company && location === "/simulagol" ? (
+                  <SimulaGolEditorialPage key={company.id} />
+                ) : company && location === "/settings" ? (
                   <WorkspaceSettingsPage key={company.id} workspace={company} />
                 ) : company && location === "/autopilot" ? (
                   <WorkspaceAutopilotPage key={company.id} workspace={company} />
@@ -519,13 +520,20 @@ function LoginRoute() {
 
 function AppRouter() {
   const [location, navigate] = useLocation();
-  const { session, loading } = useAuth();
+  const { session, loading, accountFailed, retryAccount } = useAuth();
+  const { t } = useTranslation();
 
   useEffect(() => {
     if (location !== "/" || loading || !session) return;
     const next = takeMcpGoogleReturn();
     if (next) navigate(next, { replace: true });
   }, [location, navigate, session, loading]);
+  if (accountFailed && !["/terms", "/privacy"].includes(location)) return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6">
+      <p role="alert">{t("Could not refresh account details.")}</p>
+      <Button onClick={retryAccount}>{t("Retry")}</Button>
+    </div>
+  );
 
   return (
     <Suspense fallback={<FullScreenSuspenseFallback />}>
@@ -586,8 +594,9 @@ function AppRouter() {
 }
 
 function App() {
+  useBackGuard();
   return (
-    <Router base={APP_BASE}>
+    <Router base={APP_BASE} hook={useGuardedLocation}>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <LanguageProvider>

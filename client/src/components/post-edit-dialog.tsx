@@ -12,11 +12,10 @@ import { TypographySelector } from "@/components/ui/typography-selector";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { usePostCreator } from "@/lib/post-creator";
-import { apiRequest } from "@/lib/queryClient";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { fetchSSE } from "@/lib/sse-fetch";
 import { DEFAULT_STYLE_CATALOG, type GenerationParams, type StyleCatalog, type SupportedLanguage } from "@shared/schema";
 import { FormatPicker, IconChoice, LogoPicker, StepHeader, StepIntro, TextChoice, VoiceTextField } from "@/components/post-form-parts";
-import { blobToBase64, createImagePreviewWebp, extractVideoThumbnailWebp } from "@/lib/media";
 import { ChevronLeft, ChevronRight, Sparkles, Palette, LayoutGrid, ScanEye, Brush, ImagePlus } from "lucide-react";
 
 interface EditPostDialogProps {
@@ -25,6 +24,7 @@ interface EditPostDialogProps {
   contentType?: "image" | "video" | "carousel-slide";
   /** Required when contentType === "carousel-slide" */
   slideId?: string | null;
+  versionId?: string | null;
   /** 0-based slide index; used only for the slide-1 drift warning */
   slideIndex?: number;
   /**
@@ -35,6 +35,7 @@ interface EditPostDialogProps {
   onOpenChange: (open: boolean) => void;
   onGenerated: (result: {
     version_number: number;
+    caption?: string;
     image_url: string;
     slide_id?: string;
     thumbnail_url?: string | null;
@@ -69,6 +70,7 @@ export function PostEditDialog({
   postId,
   contentType = "image",
   slideId = null,
+  versionId,
   slideIndex,
   generationParams,
   onOpenChange,
@@ -84,7 +86,7 @@ export function PostEditDialog({
   const TOTAL_STEPS = STEP_TITLES.length;
   const { toast } = useToast();
   const { t } = useTranslation();
-  const { contentLanguage, setContentLanguage } = usePostCreator();
+  const { contentLanguage } = usePostCreator();
 
   const [step, setStep] = useState(0);
   const [viewMode, setViewMode] = useState<"form" | "generating">("form");
@@ -116,7 +118,7 @@ export function PostEditDialog({
 
   useEffect(() => {
     if (open) {
-      setEditLanguage(contentLanguage);
+      setEditLanguage(generationParams?.content_language ?? contentLanguage);
       // Phase 23 (POL-05): the dialog opens showing what the post was ACTUALLY
       // generated with, instead of generic defaults.
       setAspectRatio(generationParams?.aspect_ratio ?? "1:1");
@@ -261,12 +263,29 @@ export function PostEditDialog({
     textEditMode,
   ]);
 
+  const discardEdit = useUnsavedChanges(open && Boolean(goalText || focusDetails || focusAreas.length || replacementText || extraNotes ||
+    step > 0 || viewMode === "generating"));
+
   function handleNextStep() {
+    if (textEditMode === "replace" && !replacementText.trim() && STEP_TITLES[step] === "Text on Image") {
+      document.getElementById("edit-replacement")?.focus();
+      toast({ title: t("Type the exact text to render on the image"), variant: "destructive" });
+      return;
+    }
     setStep((current) => Math.min(current + 1, TOTAL_STEPS - 1));
   }
 
   async function handleGenerateEdit() {
-    if (!postId) return;
+    if (!postId || viewMode === "generating") return;
+    const hasGoal = goalText.trim() || focusAreas.length || focusDetails.trim() || extraNotes.trim();
+    const changedImage = !isVideo && !isCarouselSlide && (textEditMode !== "keep" || selectedTextStyleIds.length ||
+      aspectRatio !== (generationParams?.aspect_ratio ?? "1:1") || useLogo !== (generationParams?.use_logo ?? false) ||
+      (useLogo && logoPosition !== (generationParams?.logo_position ?? "bottom-right")));
+    if (!hasGoal && !changedImage && editLanguage === (generationParams?.content_language ?? contentLanguage)) {
+      setStep(0);
+      toast({ title: t("Choose what to change before generating an edit."), variant: "destructive" });
+      return;
+    }
     if (isCarouselSlide && !slideId) return;
 
     setViewMode("generating");
@@ -305,6 +324,7 @@ export function PostEditDialog({
             content_language: editLanguage,
             source: "manual" as const,
             edit_context: compiledEditContext,
+            version_id: versionId,
             idempotency_key: idempotencyKey,
           };
 
@@ -320,22 +340,8 @@ export function PostEditDialog({
         },
       });
 
-      if (!resultData) throw new Error("Edit completed without result data");
-
-      if (!isCarouselSlide && postId && resultData.image_url && !resultData.thumbnail_url) {
-        try {
-          const previewBlob = isVideo
-            ? await extractVideoThumbnailWebp(resultData.image_url)
-            : await createImagePreviewWebp(resultData.image_url);
-          const previewBase64 = await blobToBase64(previewBlob);
-          await apiRequest("POST", `/api/posts/${postId}/thumbnail`, {
-            file: previewBase64,
-            contentType: "image/webp",
-            version_number: resultData.version_number,
-          });
-        } catch (previewError) {
-          console.warn("Edited image preview generation failed:", previewError);
-        }
+      if (!resultData?.image_url || (!isCarouselSlide && !resultData.version_number)) {
+        throw new Error("Check your gallery before retrying.");
       }
 
       const completePayload = isCarouselSlide
@@ -350,15 +356,15 @@ export function PostEditDialog({
             image_url: resultData.image_url,
           };
 
-      await onGenerated(completePayload);
+      await onGenerated({ ...completePayload, caption: resultData.caption });
 
       toast({
-        title: isCarouselSlide
+        title: resultData.recovered ? t("Saved. Check the caption and usage before trying again.") : isCarouselSlide
           ? t("Slide edited successfully")
           : isVideo
             ? t("Video edited successfully")
             : t("Image edited successfully"),
-        description: `${t("Created version")} v${resultData.version_number}`,
+        description: isCarouselSlide ? undefined : `${t("Created version")} v${resultData.version_number}`,
       });
 
       onOpenChange(false);
@@ -367,7 +373,7 @@ export function PostEditDialog({
       setViewMode("form");
       toast({
         title: t("Edit failed"),
-        description: err.message || (isCarouselSlide ? t("Could not edit slide") : isVideo ? t("Could not edit video") : t("Could not edit image")),
+        description: err.message ? t(err.message) : (isCarouselSlide ? t("Could not edit slide") : isVideo ? t("Could not edit video") : t("Could not edit image")),
         variant: "destructive",
       });
     }
@@ -470,7 +476,7 @@ export function PostEditDialog({
       open={open}
       onOpenChange={(nextOpen) => {
         if (viewMode === "generating") return;
-        onOpenChange(nextOpen);
+        if (nextOpen || discardEdit()) onOpenChange(nextOpen);
       }}
     >
       <DialogContent

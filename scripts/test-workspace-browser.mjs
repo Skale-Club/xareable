@@ -1,32 +1,17 @@
 import assert from "node:assert/strict";
-import { createReadStream, existsSync } from "node:fs";
-import { createServer } from "node:http";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { chromium } = require(process.env.XAREABLE_PLAYWRIGHT_MODULE || "playwright");
+const { chromium } = require(process.env.XAREABLE_PLAYWRIGHT_MODULE || "playwright-core");
 const dist = resolve(fileURLToPath(new URL("../dist/public/", import.meta.url)));
 const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml" };
 const app = resolve(dist, "_app.html");
 assert.ok(existsSync(app), "Build Xareable before running the browser smoke test.");
-const server = createServer((req, res) => {
-  const file = resolve(dist, "." + new URL(req.url, "http://localhost").pathname);
-  if (!file.startsWith(dist + sep) || !extname(file)) {
-    res.setHeader("Content-Type", types[".html"]);
-    createReadStream(app).pipe(res);
-    return;
-  }
-  if (!existsSync(file)) {
-    res.writeHead(404).end();
-    return;
-  }
-  res.setHeader("Content-Type", types[extname(file)] || "application/octet-stream");
-  createReadStream(file).pipe(res);
-});
-await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-const origin = "http://127.0.0.1:" + server.address().port;
+// Playwright serves the production assets in memory. No HTTP server or live app is needed.
+const origin = "https://workspace-browser.invalid";
 
 const user = {
   id: "024e6d3c-7a43-4a46-b5d7-67dc053a4ba7", email: "workspace-browser@example.invalid",
@@ -60,6 +45,17 @@ const generatedPostId = "d147c450-5076-4899-bca5-f389af76ac4e";
 const trackId = "1114ebf6-a699-4fac-b7fe-1919a53d79b5";
 const itemId = "bb3610ea-e09b-4e2a-bd84-da1a60055661";
 const personalPostId = "07e7fc3f-5c0b-4362-8fc3-2972d24b944b";
+const personalPost = { id: personalPostId, created_at: new Date().toISOString(), content_type: "image",
+  caption: "Existing Studio post", image_url: logoUrl, thumbnail_url: logoUrl, ai_prompt_used: "Summer sale",
+  generation_params: { content_language: "pt", aspect_ratio: "1:1" } };
+const versions = [{ id: trackId, post_id: personalPostId, version_number: 8, image_url: logoUrl, thumbnail_url: logoUrl }];
+const edits = [];
+const publications = [];
+let isAdmin = true;
+let checkoutChecks = 0;
+let failProfile = false;
+let identityPilot = false;
+let identityExchanges = 0;
 let settings = { name: "SimulaGol", language: "pt", timezone: company.timezone, website_url: "",
   company_type: "", brand_colors: [], style_description: "" };
 
@@ -98,19 +94,23 @@ try {
       }
       if (url.pathname === "/auth/v1/user") return json(user);
       if (url.pathname === "/rest/v1/profiles") {
-        return json([{ id: user.id, email: user.email, is_admin: true, is_affiliate: false }]);
+        if (failProfile) return route.fulfill({ status: 403, json: { message: "Fixture error" },
+          headers: { "Access-Control-Allow-Origin": origin } });
+        return json([{ id: user.id, email: user.email, is_admin: isAdmin, is_affiliate: false }]);
       }
       if (url.pathname === "/rest/v1/brands") {
         return json([{ id: personal.id, user_id: user.id, company_name: personal.name, company_type: "Studio", mood: "clean", logo_url: logoUrl }]);
       }
       if (url.pathname === "/rest/v1/posts") {
+        if (url.searchParams.has("id")) return json(personalPost);
         assert.equal(url.searchParams.get("user_id"), "eq." + user.id);
         if (req.method() === "HEAD") {
           return route.fulfill({ status: 200, headers: { "Content-Range": "0-0/1", "Access-Control-Allow-Origin": origin,
             "Access-Control-Expose-Headers": "content-range" } });
         }
-        return json([{ id: personalPostId, created_at: "2026-01-01T00:00:00Z", content_type: "image", caption: "Existing Studio post" }]);
+        return json([personalPost]);
       }
+      if (url.pathname === "/rest/v1/post_versions") return json(versions);
       return json([]);
     }
 
@@ -118,8 +118,40 @@ try {
       return route.fulfill({ status: 200, contentType: "image/gif", body: Buffer.from(logoUrl.split(",")[1], "base64") });
     }
     if (url.origin !== origin) return route.abort();
+    if (url.pathname === "/api/billing/me") return json({ profile: { subscription_status: "none" } });
+    if (url.pathname === "/api/billing/overview") return json({ controls: { usage_budget_enabled: false }, credit_pack_options_micros: [] });
+    if (url.pathname === "/api/billing/checkout-status") {
+      assert.deepEqual(req.postDataJSON(), { sessionId: "cs_test_fixture" });
+      return json({ status: ++checkoutChecks === 1 ? "pending" : "confirmed" });
+    }
+    if (url.pathname === "/api/style-catalog") return route.fulfill({ status: 503, json: { message: "Offline fixture" } });
+    if (url.pathname === "/api/edit-post") {
+      edits.push(req.postDataJSON());
+      const version = { ...versions[0], version_number: 11, id: itemId };
+      versions.push(version);
+      personalPost.caption = "Updated caption";
+      return route.fulfill({ contentType: "text/event-stream", body:
+        `event: progress\ndata: {"phase":"saving","message":"Saving","progress":90}\n\nevent: complete\ndata: ${JSON.stringify({ ...version, caption: personalPost.caption })}\n\n` });
+    }
+    if (url.pathname === "/api/social/status") return json({ configured: true, mode: "byok" });
+    if (url.pathname === "/api/social/accounts") return json({ configured: true, accounts: [
+      { id: personal.id, platform: "instagram", username: "fictional", is_active: true, connection_mode: "byok" },
+    ] });
+    if (url.pathname === "/api/social/publications") return json({ publications: [] });
+    if (url.pathname === "/api/social/publish") {
+      publications.push(req.postDataJSON());
+      return json({ publications: [{ status: "published" }] });
+    }
     if (url.pathname === "/api/config") {
-      return json({ supabaseUrl: mockSupabase, supabaseAnonKey: "fixture-anon-key" });
+      return json({ supabaseUrl: mockSupabase, supabaseAnonKey: "fixture-anon-key",
+        firebase: identityPilot ? { apiKey: "fixture", projectId: "fixture", authDomain: "fixture.invalid" } : null });
+    }
+    if (url.pathname === "/api/auth/session") return json(identityExchanges
+      ? { user, accessToken: "fixture-token", expiresAt: Date.now() + 3600000 } : { user: null });
+    if (url.pathname === "/api/auth/identity") {
+      assert.deepEqual(req.postDataJSON(), { purpose: "login", idToken: "fixture-google" });
+      identityExchanges++;
+      return json({ status: "active" });
     }
     if (url.pathname === "/api/workspaces" && req.method() === "POST") {
       const body = req.postDataJSON();
@@ -260,10 +292,52 @@ try {
     }
     if (url.pathname === "/api/trash" || url.pathname.startsWith("/api/autopost/")) legacyWorkspaceRequests++;
     if (url.pathname.startsWith("/api/")) return json({});
-    return route.continue();
+    const file = extname(url.pathname) ? resolve(dist, "." + url.pathname) : app;
+    if (!file.startsWith(dist + sep) || !existsSync(file)) return route.fulfill({ status: 404 });
+    if (identityPilot && file.endsWith(".js") && readFileSync(file, "utf8").includes(" as signInWithPopup")) {
+      // Replace the provider SDK at the network boundary. Leave the actual home dialog and session code in place.
+      return route.fulfill({ contentType: "text/javascript", body: `
+        export const getAuth = () => ({ useDeviceLanguage() {} });
+        export const setPersistence = async () => {};
+        export class GoogleAuthProvider { setCustomParameters() {} }
+        export function signInWithPopup() {
+          return new Promise((resolve, reject) => {
+            window.finishGoogle = ok => ok ? resolve({ user: { getIdToken: async () => 'fixture-google' } })
+              : reject({ code: 'auth/popup-closed-by-user' });
+          });
+        }` });
+    }
+    return route.fulfill({ path: file, contentType: types[extname(file)] });
   });
 
   const page = await context.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const checkWidth = async state => {
+    const original = page.viewportSize();
+    await page.evaluate(() => Promise.all(document.getAnimations().filter(a =>
+      a.effect?.getTiming().iterations === 1).map(a => a.finished.catch(() => {}))));
+    for (const width of [320, 360, 390, 480, 640, 700, 768, 820, 900, 1024, 1100, 1180, 1280, 1366, 1440, 1680, 1920]) {
+      await page.setViewportSize({ width, height: 800 });
+      const overflowing = await page.evaluate(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const root = document.documentElement;
+        if (root.scrollWidth > root.clientWidth) return "page";
+        const area = [...document.querySelectorAll("body *")].find(el => el.clientWidth && el.scrollWidth > el.clientWidth &&
+          el.tagName !== "TEXTAREA" && ["auto", "scroll"].includes(getComputedStyle(el).overflowX));
+        if (!area) return null;
+        const outside = [...area.querySelectorAll("*")].filter(el => el.getBoundingClientRect().right > area.getBoundingClientRect().right + 1);
+        return [area.dataset.testid || String(area.className).slice(0, 40), area.scrollWidth - area.clientWidth,
+          ...outside.slice(0, 3).map(el => el.dataset.testid || String(el.className).slice(0,60))].join(" ");
+      });
+      if (overflowing) {
+        errors.push(`${state} at ${width}px: ${overflowing}`);
+        console.error(errors.at(-1));
+      }
+    }
+    await page.setViewportSize(original);
+  };
   await page.goto(origin + "/admin/workspaces");
   await page.getByTestId("button-create-workspace").click();
   await page.locator("#workspace-name").fill(company.name);
@@ -391,6 +465,7 @@ try {
   await mobileMenu.waitFor({ state: "hidden" });
   const newDraftDialog = page.getByRole("dialog", { name: "New draft" });
   await newDraftDialog.getByLabel("Caption", { exact: true }).fill("Mobile draft");
+  page.once("dialog", dialog => dialog.accept());
   await newDraftDialog.getByRole("button", { name: "Cancel" }).click();
   await newDraftDialog.waitFor({ state: "hidden" });
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -431,6 +506,7 @@ try {
   await trackDialog.getByRole("switch", { name: "Activate track" }).check();
   await trackDialog.getByRole("button", { name: "Save track" }).click();
   await page.getByText("Scheduled company caption").waitFor();
+  await page.getByRole("button", { name: "Review post" }).click();
   await page.getByRole("button", { name: "Approve", exact: true }).click();
   await page.getByText("Approved", { exact: true }).waitFor();
 
@@ -469,10 +545,100 @@ try {
   assert.equal(await page.getByText("SimulaGol generated launch", { exact: true }).count(), 0);
   assert.equal(await page.getByTestId("workspace-settings-page").count(), 0);
   console.log("PASS browser: workspace switching, drafts, trash, settings, Zernio, generation, publication, Autopilot review, and mobile navigation");
+
+  const byId = id => page.getByTestId(id);
+  const closeCreator = () => byId("dialog-post-creator").getByRole("button", { name: "Close", exact: true }).click();
+  await checkWidth("gallery");
+  await byId("nav-new-post").click();
+  await byId("button-step-next").click();
+  await byId("input-reference").fill("Keep my work");
+  await checkWidth("creator");
+  await closeCreator();
+  await byId("dialog-post-creator").waitFor({ state: "hidden" });
+  await byId("nav-new-post").click();
+  await byId("draft-continue").waitFor();
+  await closeCreator();
+  await byId("dialog-post-creator").waitFor({ state: "hidden" });
+  await byId("nav-new-post").click();
+  await byId("draft-continue").click();
+  assert.equal(await byId("input-reference").inputValue(), "Keep my work");
+  await closeCreator();
+  await byId("dialog-post-creator").waitFor({ state: "hidden" });
+  await byId("button-quick-remake-" + personalPostId).click();
+  await byId("button-confirm-quick-remake").click();
+  const viewer = byId("dialog-post-viewer");
+  await viewer.getByText("Updated caption", { exact: true }).waitFor();
+  assert.equal(edits.length, 1);
+  assert.equal(edits[0].version_id, trackId);
+  assert.equal(edits[0].content_language, "pt");
+  await checkWidth("viewer");
+  await byId("button-open-edit-dialog").click();
+  await byId("button-edit-step-next").click();
+  await byId("button-edit-step-next").click();
+  await byId("button-generate-edit").click();
+  await byId("edit-goal-text").waitFor();
+  assert.equal(edits.length, 1);
+  await byId("dialog-post-edit").getByRole("button", { name: "Close", exact: true }).click();
+  await byId("edit-goal-text").waitFor({ state: "hidden" });
+  await viewer.getByRole("button", { name: "Previous version" }).click();
+  await byId("button-open-social-publish").click();
+  assert.equal(await byId("textarea-social-caption").inputValue(), "Updated caption");
+  await byId("checkbox-social-account-" + personal.id).click();
+  await byId("social-timing-schedule").click();
+  await byId("input-social-scheduled-for").fill("2020-01-01T10:00");
+  await byId("button-submit-social-publish").click();
+  await page.getByText("Choose a time more than one minute from now.", { exact: true }).first().waitFor();
+  assert.equal(publications.length, 0);
+  await checkWidth("publication");
+  await byId("social-timing-now").click();
+  await Promise.all([
+    page.waitForResponse(res => res.url().endsWith("/api/social/publish")),
+    byId("button-submit-social-publish").click(),
+  ]);
+  await byId("button-cancel-social-publish").filter({ hasText: "Close" }).waitFor();
+  assert.equal(publications.length, 1);
+  assert.equal(publications[0].version_id, trackId);
+  assert.deepEqual(publications[0].expected_media, [logoUrl]);
+  assert.equal(await byId("button-submit-social-publish").isDisabled(), true);
+  console.log("PASS browser: draft restoration, gallery SSE remake, language, caption and publication of an older version with numbering gaps");
+  await byId("button-cancel-social-publish").click();
+  isAdmin = false;
+  failProfile = true;
+  await page.goto(origin + "/billing?success=1&session_id=cs_test_fixture");
+  await page.getByRole("button", { name: "Retry", exact: true }).first().waitFor();
+  assert.equal(checkoutChecks, 0);
+  failProfile = false;
+  await page.getByRole("button", { name: "Retry", exact: true }).first().click();
+  await page.getByText("Waiting for payment confirmation. Do not pay again.").waitFor();
+  assert.ok(await page.getByRole("button", { name: "Upgrade to Core" }).isDisabled());
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await page.getByText("Checkout confirmed. Your account has been updated.").waitFor();
+  await page.waitForURL(origin + "/billing");
+  await checkWidth("billing");
+  await page.goto(origin + "/billing?success=1");
+  await page.getByText("Could not verify checkout. Check your balance before paying again.").waitFor();
+  assert.equal(checkoutChecks, 2);
+  await page.goto(origin + "/billing?canceled=1");
+  await page.getByText("Checkout canceled.").waitFor();
+  assert.deepEqual(errors, []);
+  console.log("PASS browser: empty edit, invalid schedule, profile recovery, checkout confirmation, missing receipt, cancellation and 5 views at 17 widths");
+  identityPilot = true;
+  await page.goto(origin + "/");
+  await byId("hero-cta").click();
+  await byId("input-identity-phone").waitFor();
+  assert.equal(await byId("auth-dialog").locator('input[type=password], [role=tab]').count(), 0);
+  await checkWidth("home sign-in popup");
+  await byId("button-identity-google").click();
+  await page.evaluate(() => window.finishGoogle(false));
+  await byId("identity-error").waitFor();
+  assert.equal(identityExchanges, 0);
+  await byId("button-identity-google").click();
+  await page.evaluate(() => window.finishGoogle(true));
+  await byId("card-post-" + personalPostId).waitFor();
+  assert.equal(identityExchanges, 1);
+  assert.equal(await byId("auth-dialog").count(), 0);
+  assert.deepEqual(errors, []);
+  console.log("PASS browser: home Start, single Google/SMS popup at 17 widths, Google cancellation and successful simulated sign-in");
 } finally {
   await browser?.close();
-  await new Promise((resolve, reject) => {
-    server.close(error => error ? reject(error) : resolve());
-    server.closeAllConnections();
-  });
 }

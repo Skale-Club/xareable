@@ -34,6 +34,8 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
   const [busy, setBusy] = useState<"phone" | "google" | null>(null);
   const [error, setError] = useState("");
   const [wait, setWait] = useState(0);
+  const resendAt = useRef(0);
+  const running = useRef(false);
   const [openGoogle, setOpenGoogle] = useState<(() => Promise<string>) | null>(null);
   const mounted = useRef(true);
   const withGoogle = methods.includes("google");
@@ -55,12 +57,18 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
 
   useEffect(() => {
     if (wait <= 0) return;
-    const timer = window.setTimeout(() => setWait(wait - 1), 1000);
-    return () => window.clearTimeout(timer);
+    const update = () => setWait(Math.max(0, Math.ceil((resendAt.current - Date.now()) / 1000)));
+    const timer = window.setInterval(update, 1000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
   }, [wait]);
 
   async function run(kind: "phone" | "google", action: () => Promise<void>) {
-    if (busy) return;
+    if (running.current) return;
+    running.current = true;
     setBusy(kind);
     setError("");
     try {
@@ -68,6 +76,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
     } catch (reason) {
       if (mounted.current) setError(identityErrorMessage(reason));
     } finally {
+      running.current = false;
       if (mounted.current) setBusy(null);
     }
   }
@@ -76,6 +85,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
     onFinishing?.(true);
     try {
       const response = await fetch("/api/auth/identity", {
+        signal: AbortSignal.timeout(30_000),
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken, purpose }),
       });
       if (!response.ok) throw await response.json().catch(() => null);
@@ -107,6 +117,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
     if (!mounted.current) return;
     setSentTo(number);
     setCode("");
+    resendAt.current = Date.now() + RESEND_SECONDS * 1000;
     setWait(RESEND_SECONDS);
     setStep("code");
   }

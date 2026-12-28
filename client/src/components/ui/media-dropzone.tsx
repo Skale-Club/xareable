@@ -3,6 +3,7 @@ import { Upload, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useToast } from "@/hooks/use-toast";
 import { cn } from "@/lib/utils";
 
 function accepts(file: File, accept: string) {
@@ -32,6 +33,7 @@ export function MediaDropzone({ id, label, hint, accept, multiple = false, disab
   inputTestId?: string;
 }) {
   const { t } = useTranslation();
+  const { toast } = useToast();
   const [dragging, setDragging] = useState(false);
   const locked = disabled || pending;
 
@@ -40,6 +42,9 @@ export function MediaDropzone({ id, label, hint, accept, multiple = false, disab
     setDragging(false);
     if (locked) return;
     const files = Array.from(event.dataTransfer.files).filter(file => accepts(file, accept));
+    if (files.length !== event.dataTransfer.files.length) {
+      toast({ title: t("Invalid file type"), description: hint || accept, variant: "destructive" });
+    }
     if (files.length) onFiles(multiple ? files : files.slice(0, 1));
   }
 
@@ -70,6 +75,7 @@ export function MediaDropzone({ id, label, hint, accept, multiple = false, disab
         <span className={cn(
           "flex flex-col items-center gap-1",
           previewUrl && "absolute inset-0 justify-center bg-black/65 text-white opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100",
+          previewUrl && !pending && "[@media(hover:none)]:inset-auto [@media(hover:none)]:bottom-2 [@media(hover:none)]:rounded-lg [@media(hover:none)]:px-2 [@media(hover:none)]:py-1 [@media(hover:none)]:opacity-100 [@media(hover:none)]:[&>svg]:hidden",
           previewUrl && pending && "opacity-100",
         )}>
           {pending ? <Spinner className="mb-1 size-6" /> : <Icon aria-hidden="true" className={cn("mb-1 size-6", !previewUrl && "text-muted-foreground")} />}

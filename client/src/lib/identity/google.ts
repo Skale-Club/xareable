@@ -70,7 +70,12 @@ export async function prepareGooglePopup(config: FirebaseConfig): Promise<() => 
 
 /** English text for an error from Google or from /api/auth; the caller translates it. */
 export function identityErrorMessage(error: unknown): string {
+  if (error instanceof TypeError || (error instanceof Error && error.name === "TimeoutError")) {
+    return "Check your connection and try again.";
+  }
   switch ((error as { code?: string } | null)?.code) {
+    case "auth/network-request-failed":
+      return "Check your connection and try again.";
     case "auth/popup-closed-by-user":
     case "auth/cancelled-popup-request":
       return "Sign-in was cancelled.";

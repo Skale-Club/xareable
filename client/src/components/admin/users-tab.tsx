@@ -46,7 +46,7 @@ export function UsersTab() {
   const usersQuery = useQuery<{ users: AdminUser[] }>({ queryKey: ["/api/admin/users"], queryFn: () => adminFetch("/api/admin/users") });
   const sync = useAdminMutation<void, { total_auth_users: number; synced_profiles: number }>({
     request: () => ["POST", "/api/admin/users/sync"],
-    refresh: [["/api/admin/users"]],
+    refresh: [["/api/admin/users"], ["/api/admin/stats"]],
     success: result => ({
       title: t("Users synced"),
       description: `${result.synced_profiles} ${t("profiles updated")} / ${result.total_auth_users} ${t("auth users")}`,

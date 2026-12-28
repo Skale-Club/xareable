@@ -42,7 +42,7 @@ import {
     INVALID_ZERNIO_KEY_ERROR,
     PLATFORM_KEY_ZERNIO_WEBHOOK_SECRET,
 } from "../services/zernio-credentials.service.js";
-import { publishPost, mapZernioError, refreshPublications, applyWebhookEvent } from "../services/social-publish.service.js";
+import { publishPost, mapZernioError, refreshPublications, shouldPollPublication, applyWebhookEvent } from "../services/social-publish.service.js";
 
 const router = Router();
 
@@ -430,11 +430,10 @@ router.get("/api/social/publications", async (req: Request, res: Response): Prom
         return;
     }
 
-    const staleCutoffMs = Date.now() - 30_000;
-    const stale = (rows || []).filter(
-        (r: any) =>
-            (r.status === "pending" || r.status === "scheduled") && Date.parse(r.updated_at) < staleCutoffMs,
-    );
+    // Opening the history must not exhaust the poll budget before a scheduled post is due.
+    const now = Date.now();
+    const stale = (rows || []).filter(row => shouldPollPublication(row, now)
+        && !(row.status === "scheduled" && Date.parse(row.scheduled_for) > now));
 
     if (stale.length > 0) {
         await refreshPublications(stale as PostPublication[]);
@@ -502,6 +501,10 @@ router.post("/api/social/publications/:id/retry", async (req: Request, res: Resp
         return;
     }
 
+    if (credentials.mode !== row.mode) {
+        res.status(409).json({ message: "Your publishing connection has changed. Check Settings before retrying." });
+        return;
+    }
     try {
         await retryZernioPost(credentials.apiKey, row.zernio_post_id);
 
@@ -511,7 +514,7 @@ router.post("/api/social/publications/:id/retry", async (req: Request, res: Resp
         // click would fire a duplicate retry at Zernio).
         const { error: updateError } = await sb
             .from("post_publications")
-            .update({ status: "pending", error_message: null, updated_at: new Date().toISOString() })
+            .update({ status: "pending", error_message: null, refresh_attempts: 0, last_refresh_at: null, updated_at: new Date().toISOString() })
             .eq("zernio_post_id", row.zernio_post_id)
             .eq("user_id", user.id)
             .eq("status", "failed");

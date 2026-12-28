@@ -18,6 +18,8 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useAuth } from "@/lib/auth";
+import { useCheckoutReturn } from "@/hooks/use-checkout-return";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
@@ -36,6 +38,7 @@ import type {
 const liveBillingQueryOptions = {
   staleTime: 0,
   refetchOnMount: "always" as const,
+  refetchOnWindowFocus: true,
 };
 
 function formatMicros(micros: number): string {
@@ -78,7 +81,7 @@ function currencyInputToMicros(value: string): number | null {
     return null;
   }
   const numeric = Number(normalized);
-  if (!Number.isFinite(numeric) || numeric < 0) {
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized) || !Number.isSafeInteger(Math.round(numeric * 1_000_000))) {
     return null;
   }
   return Math.round(numeric * 1_000_000);
@@ -96,7 +99,7 @@ function controlsPayloadFromInputs(params: {
     return null;
   }
 
-  if (params.budgetEnabled && (!params.budgetInput.trim() || budgetMicros === null)) {
+  if (params.budgetEnabled && !budgetMicros) {
     return null;
   }
 
@@ -122,6 +125,9 @@ export default function CreditsPage() {
   const [budgetInput, setBudgetInput] = useState("");
   const [budgetEnabled, setBudgetEnabled] = useState(false);
   const [selectedPackMicros, setSelectedPackMicros] = useState<string>("100000000");
+  const checkout = useCheckoutReturn();
+  const unresolved = checkout.status === "pending" || checkout.status === "unknown";
+  const retryBilling = () => queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith("/api/billing/") });
 
   const { data: billingData, isLoading: loadingBilling, error: billingError } = useQuery<BillingMeResponse>({
     queryKey: ["/api/billing/me"],
@@ -134,6 +140,11 @@ export default function CreditsPage() {
   });
 
   const usageQueriesEnabled = Boolean(billingData) && !isFreeBillingAccount(billingData);
+  const controlsDirty = manageOpen && !!overviewData && (
+    alertInput !== microsToCurrencyInput(overviewData.controls.usage_alert_micros) ||
+    budgetInput !== microsToCurrencyInput(overviewData.controls.usage_budget_micros) ||
+    budgetEnabled !== overviewData.controls.usage_budget_enabled);
+  const discardControls = useUnsavedChanges(controlsDirty);
 
   const { data: resourceData, isLoading: loadingResources, error: resourceError } = useQuery<BillingResourceUsageResponse>({
     queryKey: ["/api/billing/resource-usage"],
@@ -148,7 +159,7 @@ export default function CreditsPage() {
   });
 
   useEffect(() => {
-    if (!overviewData) {
+    if (!overviewData || manageOpen) {
       return;
     }
 
@@ -164,7 +175,7 @@ export default function CreditsPage() {
         setSelectedPackMicros("");
       }
     }
-  }, [overviewData, selectedPackMicros]);
+  }, [overviewData, selectedPackMicros, manageOpen]);
 
   const subscribeMutation = useMutation({
     mutationFn: async () => {
@@ -256,7 +267,8 @@ export default function CreditsPage() {
     return (
       <Page>
         <PageHeader title={t("Billing")} />
-        <EmptyState icon={CircleAlert} title={t("Failed to load billing.")} />
+        <EmptyState icon={CircleAlert} title={t("Failed to load billing.")}
+          action={<Button onClick={() => void retryBilling()}>{t("Retry")}</Button>} />
       </Page>
     );
   }
@@ -271,7 +283,9 @@ export default function CreditsPage() {
     if (!controls) {
       toast({
         title: t("Invalid values"),
-        description: t("Please enter valid values for alert and budget."),
+        description: budgetEnabled && !currencyInputToMicros(budgetInput)
+          ? t("Enter a budget above zero or turn the limit off.")
+          : t("Please enter valid values for alert and budget."),
         variant: "destructive",
       });
       return;
@@ -292,7 +306,18 @@ export default function CreditsPage() {
     <Page>
       <PageHeader title={t("Billing")} />
 
-      {loadError && <Alert variant="destructive">{t("Failed to load billing data")}: {loadError.message || t("unknown error")}</Alert>}
+      {checkout.status && <Alert role="status">
+        {checkout.status === "confirmed" ? t("Checkout confirmed. Your account has been updated.")
+          : checkout.status === "canceled" ? t("Checkout canceled.")
+          : checkout.status === "expired" ? t("Checkout expired.")
+          : checkout.status === "unknown" ? t("Could not verify checkout. Check your balance before paying again.")
+          : t("Waiting for payment confirmation. Do not pay again.")}
+        {unresolved && checkout.retry && <Button size="sm" variant="ghost" disabled={checkout.busy}
+          onClick={() => void checkout.retry?.()}>{t("Retry")}</Button>}
+        <Button size="sm" variant="ghost" onClick={checkout.dismiss}>{t("Dismiss")}</Button>
+      </Alert>}
+      {loadError && <Alert variant="destructive">{t("Failed to load billing data")}
+        <Button variant="ghost" onClick={() => void retryBilling()}>{t("Retry")}</Button></Alert>}
 
       <SettingsPanel>
         <SettingsSection id="billing-plan" title={t("Current plan")}
@@ -306,7 +331,7 @@ export default function CreditsPage() {
                 {formatMicros(plan?.base_price_micros || 0)} / {t(plan?.billing_interval || "month")}
               </span>
             </p>
-            <Button onClick={() => subscribeMutation.mutate()} disabled={subscribeMutation.isPending}>
+            <Button onClick={() => subscribeMutation.mutate()} disabled={subscribeMutation.isPending || unresolved}>
               {subscribeMutation.isPending && <Spinner />}
               {isFreePlan ? t("Upgrade to Core") : t("Change plan")}
             </Button>
@@ -342,7 +367,7 @@ export default function CreditsPage() {
       {canOpenUsagePanel && <>
         <Section title={t("Usage overview")} id="billing-usage" actions={<>
           <Button variant="outline" onClick={() => setManageOpen(true)}><Settings2 aria-hidden="true" />{t("Manage spending controls")}</Button>
-          <Button onClick={() => setPurchaseOpen(true)} disabled={!selectedPackIsValid}><Banknote aria-hidden="true" />{t("Purchase credit pack")}</Button>
+          <Button onClick={() => setPurchaseOpen(true)} disabled={!selectedPackIsValid || unresolved}><Banknote aria-hidden="true" />{t("Purchase credit pack")}</Button>
         </>}>
           <div className="grid gap-3 sm:gap-4 md:grid-cols-3">
             <StatCard label={t("Total available credits")} value={formatMicros(overviewData.total_available_credits_micros)}
@@ -427,7 +452,7 @@ export default function CreditsPage() {
         </Section>
       </>}
 
-      <Dialog open={manageOpen} onOpenChange={setManageOpen}>
+      <Dialog open={manageOpen} onOpenChange={next => { if (!controlsMutation.isPending && (next || discardControls())) setManageOpen(next); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("Manage monthly spending")}</DialogTitle>
@@ -450,7 +475,7 @@ export default function CreditsPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={purchaseOpen} onOpenChange={setPurchaseOpen}>
+      <Dialog open={purchaseOpen} onOpenChange={next => { if (!purchasePackMutation.isPending) setPurchaseOpen(next); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("Purchase a credit pack")}</DialogTitle>

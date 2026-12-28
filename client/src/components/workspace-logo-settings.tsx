@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { IMAGE_ACCEPT, uploadViaPresign } from "@/lib/upload";
 import { useWorkspace, workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { workspaceLogoSchema } from "@shared/workspace-settings";
@@ -27,6 +28,7 @@ export function WorkspaceLogoSettings({ workspace, canEdit }: { workspace: Works
     },
   });
   const logoUrl = save.data ? save.data.logo_url : workspace.logo_url;
+  useUnsavedChanges(save.isPending);
   return (
     <SettingsPanel>
       <SettingsSection id="workspace-logo-heading" title={t("Logo")} description={t("Your logo used in AI-generated posts")}>

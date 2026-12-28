@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useAuth } from "@/lib/auth";
 import { queryClient } from "@/lib/queryClient";
 import { platformWorkspacesQueryKey, useWorkspace, workspacesQueryKey, workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
@@ -79,6 +80,7 @@ export default function WorkspaceSettingsPage({ workspace }: { workspace: Worksp
   });
 
   const settings = draft ?? data;
+  useUnsavedChanges(save.isPending || Boolean(draft && JSON.stringify(draft) !== JSON.stringify(data)));
   const locked = !canEdit || save.isPending;
   const setField = <Field extends keyof WorkspaceSettings>(field: Field, value: WorkspaceSettings[Field]) => {
     setDraft((current) => {

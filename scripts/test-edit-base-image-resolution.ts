@@ -93,6 +93,12 @@ async function main() {
         { url: "B_post", isBaseImage: true, priorTypographyMeta: M },
     );
 
+    assertEq(
+        "an explicit selection never substitutes another image when the selected version has no base",
+        resolveEditTarget({ image_url: "F", base_image_url: "B_post" }, { image_url: "F_v" }, true),
+        { url: "F_v", isBaseImage: false, priorTypographyMeta: null },
+    );
+
     // 4. LEGACY: post base_image_url null, version image_url present.
     assertEq(
         "resolveEditTarget: LEGACY (base_image_url IS NULL) — version's flattened image_url used, isBaseImage false",

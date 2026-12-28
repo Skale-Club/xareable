@@ -18,10 +18,7 @@
  * design (deleted: `utcTimeToLocal` / `localTimeToUtc` / `dayShiftBetween` /
  * `shiftWeekday`), which converted local -> UTC exactly once at save time
  * using that day's offset — correct until the next DST transition, then
- * silently an hour off. Everywhere else on this page (next_slot_at,
- * scheduled_for, published_at, ...) is a full timestamptz that the browser's
- * Date/Intl already renders in local time with no conversion needed; that
- * part was never affected by the bug.
+ * silently an hour off. Render absolute timestamps in the track's own zone.
  */
 
 import { AspectRatioPicker } from "@/components/aspect-ratio-picker";
@@ -35,13 +32,17 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Page, PageHeader, Section } from "@/components/ui/page";
 import { OptionSelect } from "@/components/ui/option-select";
 import { Spinner, LoadingState } from "@/components/ui/spinner";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { connectedIds, reviewFailure, scheduledTime } from "@/lib/autopilot-review";
+import { ApprovalDialog } from "@/components/workspace-approval-dialog";
+import { publicationLabels } from "@/components/publication-badge";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
@@ -102,15 +103,11 @@ const DEFAULT_POST_MOOD_VALUE = "__default__";
 /**
  * Renders a track's cadence plainly — `posting_times`/`weekly_day` are
  * already the track's own local wall-clock values, no conversion needed.
- * When the track's `timezone` differs from the browser's CURRENT zone (the
- * owner traveled, or is viewing a track created while somewhere else), the
- * zone is appended explicitly — otherwise "Daily at 09:00" would silently
- * read as "in your timezone right now," which may not be true.
+ * Always show the zone, including when it matches the browser's zone.
  */
 function formatCadenceSummary(track: AutoPostTrack, t: (s: string) => string): string {
   const timesStr = [...track.posting_times].sort().join(", ");
-  const browserTimeZone = detectBrowserTimeZone();
-  const tzSuffix = track.timezone && track.timezone !== browserTimeZone ? ` (${track.timezone})` : "";
+  const tzSuffix = ` (${track.timezone || "UTC"})`;
 
   if (track.cadence === "daily") {
     return t("Daily at {times}").replace("{times}", timesStr) + tzSuffix;
@@ -244,6 +241,8 @@ interface TrackFormDialogProps {
   accounts: SocialAccount[];
   accountsConfigured: boolean;
   accountsLoading: boolean;
+  accountsError: boolean;
+  retryAccounts: () => void;
   submitting: boolean;
   onSubmit: (payload: TrackPayload) => void;
 }
@@ -255,13 +254,19 @@ function TrackFormDialog({
   accounts,
   accountsConfigured,
   accountsLoading,
+  accountsError,
+  retryAccounts,
   submitting,
   onSubmit,
 }: TrackFormDialogProps) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const [form, setForm] = useState<TrackFormState>(() => buildInitialFormState(track));
+  const [initial] = useState(() => buildInitialFormState(track));
+  const [form, setForm] = useState(initial);
+  const confirmDiscard = useUnsavedChanges(submitting || JSON.stringify(initial) !== JSON.stringify(form));
+  const accountsUnavailable = accountsLoading || accountsError;
+  const accountIds = accountsUnavailable ? form.accountIds : connectedIds(form.accountIds, accounts);
 
   // m6 — same source post-creator-dialog.tsx reads post moods from, so the
   // ids offered here always match what the server (and generateAutoPost)
@@ -273,17 +278,12 @@ function TrackFormDialog({
   const catalog = styleCatalog || DEFAULT_STYLE_CATALOG;
   const postMoods = catalog.post_moods?.length ? catalog.post_moods : DEFAULT_STYLE_CATALOG.post_moods;
 
-  useEffect(() => {
-    if (open) setForm(buildInitialFormState(track));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, track?.id]);
-
-  function handleGoToSocialSettings() {
-    onOpenChange(false);
-    setLocation("/settings?tab=social");
+  function close() {
+    if (!submitting && confirmDiscard()) onOpenChange(false);
   }
 
   function handleSubmit() {
+    if (submitting || accountsUnavailable) return;
     if (!form.name.trim()) {
       toast({ title: t("Name is required."), variant: "destructive" });
       return;
@@ -299,7 +299,7 @@ function TrackFormDialog({
     // m3 — belt-and-suspenders with the server's own EFFECTIVE-config check:
     // an 'auto' track with no target accounts would generate (and charge
     // for) a post every slot forever with nowhere to publish it.
-    if (form.approvalMode === "auto" && form.accountIds.length === 0) {
+    if (form.approvalMode === "auto" && accountIds.length === 0) {
       toast({
         title: t("Automatic mode requires at least one target account — select one or switch to Manual approval."),
         variant: "destructive",
@@ -330,7 +330,7 @@ function TrackFormDialog({
       weekly_day: form.cadence === "weekly" ? form.weekday : undefined,
       timezone: form.timezone,
       approval_mode: form.approvalMode,
-      account_ids: form.accountIds,
+      account_ids: accountIds,
       generation_params,
       is_active: form.isActive,
     });
@@ -339,8 +339,8 @@ function TrackFormDialog({
   const update = (fields: Partial<TrackFormState>) => setForm((prev) => ({ ...prev, ...fields }));
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl" data-testid="dialog-track-form">
+    <Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
+      <DialogContent className="max-w-2xl" showCloseButton={!submitting} data-testid="dialog-track-form">
         <DialogHeader>
           <DialogTitle>{track ? t("Edit Track") : t("New Track")}</DialogTitle>
           <DialogDescription>
@@ -348,7 +348,7 @@ function TrackFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-w-0">
+        <fieldset disabled={submitting} className="min-w-0">
           <FormSection title={t("Content and appearance")}>
             <FormField label={t("Track Name")} htmlFor="track-name">
               <Input id="track-name" value={form.name} onChange={(e) => update({ name: e.target.value })}
@@ -404,13 +404,19 @@ function TrackFormDialog({
           </FormSection>
 
           <FormSection title={t("Target Accounts")}>
-            {accountsLoading ? <LoadingState className="py-4" label={t("Loading accounts...")} /> : !accountsConfigured || accounts.length === 0 ? (
+            {!accountsUnavailable && accountIds.length !== form.accountIds.length &&
+              <Alert variant="warning">{t("Disconnected accounts will be removed from this track when you save.")}</Alert>}
+            {accountsLoading ? <LoadingState className="py-4" label={t("Loading accounts...")} /> : accountsError ? (
+              <Alert variant="destructive">{t("Could not load accounts.")}
+                <Button variant="outline" size="sm" onClick={retryAccounts}>{t("Retry")}</Button>
+              </Alert>
+            ) : !accountsConfigured || accounts.length === 0 ? (
               <EmptyState compact icon={Share2} title={t("You haven't connected any social accounts yet.")}
-                action={<Button type="button" variant="outline" onClick={handleGoToSocialSettings} data-testid="button-goto-social-settings">
+                action={<Button type="button" variant="outline" onClick={() => setLocation("/settings?tab=social")} data-testid="button-goto-social-settings">
                   {t("Connect one in Settings → Social.")}
                 </Button>} />
             ) : (
-              <AccountPicker selected={form.accountIds} testIdPrefix="checkbox-track-account-"
+              <AccountPicker selected={accountIds} testIdPrefix="checkbox-track-account-"
                 accounts={accounts.map(({ id, platform, username, display_name }) => ({ id, platform, username, name: display_name }))}
                 onToggle={(id, checked) => setForm((prev) => ({
                   ...prev, accountIds: checked ? [...prev.accountIds, id] : prev.accountIds.filter((item) => item !== id),
@@ -423,20 +429,20 @@ function TrackFormDialog({
               <TextChoice selected={form.approvalMode === "manual"} onClick={() => update({ approvalMode: "manual" })} data-testid="radio-approval-manual"
                 label={t("Needs approval")} description={t("You approve each post before it publishes")} />
               <TextChoice selected={form.approvalMode === "auto"} onClick={() => update({ approvalMode: "auto" })} data-testid="radio-approval-auto"
-                disabled={form.accountIds.length === 0} label={t("Auto-publish")}
-                description={form.accountIds.length === 0 ? t("Select at least one target account to enable Automatic mode.") : t("Publishes without review")} />
+                disabled={accountIds.length === 0} label={t("Auto-publish")}
+                description={accountIds.length === 0 ? t("Select at least one target account to enable Automatic mode.") : t("Publishes without review")} />
             </div>
             <SettingRow label={t("Track Active")} htmlFor="track-is-active" hint={t("Inactive tracks don't generate or publish new posts.")}>
               <Switch id="track-is-active" checked={form.isActive} onCheckedChange={(isActive) => update({ isActive })} data-testid="switch-track-is-active" />
             </SettingRow>
           </FormSection>
-        </div>
+        </fieldset>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} data-testid="button-cancel-track-form">
+          <Button type="button" variant="outline" disabled={submitting} onClick={close} data-testid="button-cancel-track-form">
             {t("Cancel")}
           </Button>
-          <Button type="button" onClick={handleSubmit} disabled={submitting} data-testid="button-submit-track-form">
+          <Button type="button" onClick={handleSubmit} disabled={submitting || accountsUnavailable} data-testid="button-submit-track-form">
             {submitting && <Spinner />}
             {track ? t("Save Changes") : t("Create Track")}
           </Button>
@@ -446,7 +452,7 @@ function TrackFormDialog({
   );
 }
 
-function HistoryRow({ item, onRetry, busy }: { item: AutoPostItemRow; onRetry: (id: string) => void; busy: boolean }) {
+function HistoryRow({ item, timezone, onRetry, busy }: { item: AutoPostItemRow; timezone?: string; onRetry: (id: string) => void; busy: boolean }) {
   const { t, language } = useTranslation();
   const meta = getStatusMeta(item.status, t);
   const thumb = item.post?.thumbnail_url || item.post?.image_url;
@@ -458,10 +464,13 @@ function HistoryRow({ item, onRetry, busy }: { item: AutoPostItemRow; onRetry: (
       </div>
       <div className="min-w-0 flex-1 text-sm">
         <p className="truncate font-medium">{item.track?.name ?? t("Post")}</p>
-        <p className="text-muted-foreground">{new Date(item.scheduled_for).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}</p>
-        {item.status === "failed" && item.error_message && <p className="mt-1 text-destructive">{item.error_message}</p>}
+        <p className="break-words text-muted-foreground">{scheduledTime(item.scheduled_for, language, timezone)}</p>
+        {item.error_message && (item.status === "failed" || item.status === "published") &&
+          <p className="mt-1 break-words text-destructive">{item.error_message}</p>}
       </div>
-      <Badge variant={meta.variant}>{meta.spinning && <Spinner />}{meta.label}</Badge>
+      {item.status === "published" && item.error_message
+        ? <Badge variant="warning">{t("Partially published")}</Badge>
+        : <Badge variant={meta.variant}>{meta.spinning && <Spinner />}{meta.label}</Badge>}
       {item.status === "failed" && (
         <IconAction icon={RotateCcw} label={t("Retry")} onClick={() => onRetry(item.id)} disabled={busy} data-testid={`button-retry-${item.id}`} />
       )}
@@ -486,6 +495,7 @@ export default function AutopilotPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTrack, setEditingTrack] = useState<AutoPostTrack | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [reviewId, setReviewId] = useState<string>();
 
   // m2 — the global queryClient default is staleTime: Infinity / refetchOnWindowFocus:
   // false (see client/src/lib/queryClient.ts), which is right for most of the
@@ -529,13 +539,17 @@ export default function AutopilotPage() {
   const accountsQuery = useQuery<SocialAccountsResponse>({
     queryKey: ["/api/social/accounts"],
     enabled: !!user,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
   const tracks = tracksQuery.data?.tracks ?? [];
   const queueItems = queueQuery.data?.items ?? [];
+  const review = queueItems.find(item => item.id === reviewId);
+  const zones = new Map(tracks.map(track => [track.id, track.timezone]));
   const historyItems = (historyQuery.data?.items ?? []).filter((item) => item.status !== "awaiting_approval");
-  const accounts = (accountsQuery.data?.accounts ?? []).filter((a) => a.is_active);
   const accountsConfigured = accountsQuery.data?.configured ?? false;
+  const accounts = accountsConfigured ? (accountsQuery.data?.accounts ?? []).filter((a) => a.is_active) : [];
 
   function invalidateItems() {
     queryClient.invalidateQueries({ queryKey: ["/api/autopost/items"] });
@@ -581,12 +595,19 @@ export default function AutopilotPage() {
   });
 
   const approveItemMutation = useMutation({
+    retry: false,
     mutationFn: async (id: string) => {
       const res = await apiRequest("POST", `/api/autopost/items/${id}/approve`);
       return res.json();
     },
-    onSuccess: () => {
-      toast({ title: t("Post approved") });
+    onSuccess: data => {
+      const failure = reviewFailure(data);
+      if (failure) {
+        toast({ title: t(publicationLabels[failure.status]), description: failure.message || t("Check each social account before trying again to avoid duplicate posts."), variant: "destructive" });
+      } else {
+        toast({ title: t("Post approved") });
+      }
+      setReviewId(undefined);
       invalidateItems();
     },
     onError: (error: Error) => {
@@ -601,6 +622,7 @@ export default function AutopilotPage() {
     },
     onSuccess: () => {
       toast({ title: t("Post rejected") });
+      setReviewId(undefined);
       invalidateItems();
     },
     onError: (error: Error) => {
@@ -633,11 +655,13 @@ export default function AutopilotPage() {
   });
 
   function handleNewTrack() {
+    void accountsQuery.refetch();
     setEditingTrack(null);
     setDialogOpen(true);
   }
 
   function handleEditTrack(track: AutoPostTrack) {
+    void accountsQuery.refetch();
     setEditingTrack(track);
     setDialogOpen(true);
   }
@@ -680,8 +704,13 @@ export default function AutopilotPage() {
     }
   }
 
-  const approvingId = approveItemMutation.isPending ? approveItemMutation.variables : null;
-  const rejectingId = rejectItemMutation.isPending ? rejectItemMutation.variables : null;
+  const reviewing = approveItemMutation.isPending || rejectItemMutation.isPending;
+  function openReview(id: string) {
+    if (reviewing) return;
+    approveItemMutation.reset();
+    rejectItemMutation.reset();
+    setReviewId(id);
+  }
   const retryingId = retryItemMutation.isPending ? retryItemMutation.variables : null;
 
   return (
@@ -704,9 +733,10 @@ export default function AutopilotPage() {
                 schedule={formatCadenceSummary(track, t)}
                 mode={track.approval_mode === "auto" ? t("Auto-publish") : t("Needs approval")}
                 next={track.is_active && `${t("Next post")}: ${track.next_slot_at
-                  ? new Date(track.next_slot_at).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" }) : t("Not scheduled")}`}
+                  ? scheduledTime(track.next_slot_at, language, track.timezone) : t("Not scheduled")}`}
                 problem={<>
-                  {track.account_ids.length === 0 && <p className="text-warning">{t("Publishing will fail until you select at least one account.")}</p>}
+                  {(track.account_ids.length === 0 || (accountsQuery.isSuccess && !connectedIds(track.account_ids, accounts).length)) &&
+                    <p className="text-warning">{t("Publishing will fail until you select at least one account.")}</p>}
                   {track.paused_reason && <p className="text-destructive">{t("Track paused")}: {track.paused_reason}</p>}
                 </>}
                 actions={<>
@@ -729,19 +759,17 @@ export default function AutopilotPage() {
           <EmptyState compact icon={ListChecks} title={t("No items awaiting approval.")} testId="text-queue-empty" />
         ) : (
           <div className={postGridClass} data-testid="approval-queue-list">
-            {queueItems.map((item) => {
-              const busy = approvingId === item.id || rejectingId === item.id;
-              return (
-                <PostTile key={item.id} testId={`queue-item-${item.id}`} imageUrl={item.post?.thumbnail_url || item.post?.image_url}
-                  caption={item.post?.caption || t("No caption yet")}
-                  kind={item.track?.name && <Badge variant="overlay" className="max-w-full"><span className="truncate">{item.track.name}</span></Badge>}
-                  meta={new Date(item.scheduled_for).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}
-                  footer={<>
-                    <Button size="sm" className="flex-1" onClick={() => approveItemMutation.mutate(item.id)} disabled={busy} data-testid={`button-approve-${item.id}`}>{t("Approve")}</Button>
-                    <Button size="sm" variant="outline" className="flex-1" onClick={() => rejectItemMutation.mutate(item.id)} disabled={busy} data-testid={`button-reject-${item.id}`}>{t("Reject")}</Button>
-                  </>} />
-              );
-            })}
+            {queueItems.map(item => (
+              <PostTile key={item.id} testId={`queue-item-${item.id}`} imageUrl={item.post?.thumbnail_url || item.post?.image_url}
+                openLabel={t("View post")} onOpen={() => openReview(item.id)}
+                caption={item.post?.caption || t("No caption yet")}
+                kind={item.track?.name && <Badge variant="overlay" className="max-w-full"><span className="truncate">{item.track.name}</span></Badge>}
+                meta={<time className="block whitespace-normal break-words" dateTime={item.scheduled_for}>{scheduledTime(item.scheduled_for, language, zones.get(item.track_id))}</time>}
+                footer={<>
+                  <Button size="sm" className="flex-1" onClick={() => openReview(item.id)} disabled={reviewing} data-testid={`button-review-${item.id}`}>{t("Review post")}</Button>
+                  <Button size="sm" variant="outline" className="flex-1" onClick={() => rejectItemMutation.mutate(item.id)} disabled={reviewing} data-testid={`button-reject-${item.id}`}>{t("Reject")}</Button>
+                </>} />
+            ))}
           </div>
         )}
       </Section>
@@ -755,23 +783,33 @@ export default function AutopilotPage() {
           <Card>
             <ul className="divide-y divide-card-border" data-testid="history-list">
               {historyItems.map((item) => (
-                <HistoryRow key={item.id} item={item} onRetry={(id) => retryItemMutation.mutate(id)} busy={retryingId === item.id} />
+                <HistoryRow key={item.id} item={item} timezone={zones.get(item.track_id)} onRetry={(id) => retryItemMutation.mutate(id)} busy={retryingId === item.id} />
               ))}
             </ul>
           </Card>
         )}
       </Section>
 
-      <TrackFormDialog
+      {review && <ApprovalDialog itemId={review.id} title={review.track?.name || t("Review post")}
+        schedule={scheduledTime(review.scheduled_for, language, zones.get(review.track_id))}
+        imageUrls={review.post?.image_url ? [review.post.image_url] : []} caption={review.post?.caption}
+        busy={reviewing} error={approveItemMutation.error?.message || rejectItemMutation.error?.message}
+        onClose={() => setReviewId(undefined)}
+        onApprove={() => approveItemMutation.mutate(review.id)}
+        onReject={() => rejectItemMutation.mutate(review.id)} />}
+
+      {dialogOpen && <TrackFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         track={editingTrack}
         accounts={accounts}
         accountsConfigured={accountsConfigured}
-        accountsLoading={accountsQuery.isLoading}
+        accountsLoading={accountsQuery.isFetching || accountsQuery.isPending}
+        accountsError={accountsQuery.isError}
+        retryAccounts={() => void accountsQuery.refetch()}
         submitting={createTrackMutation.isPending || updateTrackMutation.isPending}
         onSubmit={handleFormSubmit}
-      />
+      />}
 
       <ConfirmDialog open={pendingDeleteId !== null} onClose={() => setPendingDeleteId(null)} onConfirm={handleConfirmDelete} destructive
         title={t("Delete this track?")} confirmLabel={t("Delete Track")}

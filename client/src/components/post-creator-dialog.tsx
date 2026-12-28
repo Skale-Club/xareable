@@ -7,7 +7,8 @@ import { FormField } from "@/components/ui/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
-import { useEffect, useState } from "react";
+import { GenerationFailure } from "@/lib/generation-response";
+import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { fetchSSE } from "@/lib/sse-fetch";
@@ -32,7 +33,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
   DEFAULT_STYLE_CATALOG, MAX_FEATURED_POST_MOODS_PER_STYLE, type BrandReferencePhotosResponse, type CreditStatus, type StyleCatalog, type TextRenderMode,
 } from "@shared/schema";
-import { blobToBase64, createImagePreviewWebp, extractVideoThumbnailWebp } from "@/lib/media";
 import {
   DRAFT_DEBOUNCE_MS,
   type CreatorDraft,
@@ -125,7 +125,8 @@ function detectTextRenderMode(text: string): TextRenderMode {
 }
 
 export function PostCreatorDialog() {
-  const { brand, profile } = useAuth();
+  const { brand, profile, user } = useAuth();
+  const owner = user?.id ?? "";
   const { isOpen, closeCreator, markCreated, contentLanguage, setContentLanguage } = usePostCreator();
   const { openViewer } = usePostViewer();
   const { toast } = useToast();
@@ -146,7 +147,7 @@ export function PostCreatorDialog() {
   const [selectedTextStyleIds, setSelectedTextStyleIds] = useState<string[]>([]);
   const [isTextStylePickerOpen, setIsTextStylePickerOpen] = useState(false);
   const [useLogo, setUseLogo] = useState(false);
-  const [logoPosition, setLogoPosition] = useState<string>("bottom-right");
+  const [logoPosition, setLogoPosition] = useState<CreatorDraft["logoPosition"]>("bottom-right");
   const [aspectRatio, setAspectRatio] = useState("1:1");
   const [imageResolution, setImageResolution] = useState<"512px" | "1K" | "2K" | "4K">("1K");
   const [videoDuration, setVideoDuration] = useState<"4" | "6" | "8">("8");
@@ -172,12 +173,22 @@ export function PostCreatorDialog() {
   const [hoveredSlideUrl, setHoveredSlideUrl] = useState<string | null>(null);
   // F5 — draft banner state. Set on dialog open if a fresh draft exists.
   // Cleared by user choosing Continue or Start fresh.
-  const [pendingDraft, setPendingDraft] = useState<CreatorDraft | null>(null);
+  const [pendingDraft, setPendingDraft] = useState<CreatorDraft | null>(() => loadDraft(owner));
+  const [missingFiles, setMissingFiles] = useState<string[]>([]);
+  const pendingSave = useRef<(() => void) | null>(null);
+  const warned = useRef(false);
+  const submitting = useRef(false);
+  const prompted = useRef(false);
+  function clearSavedDraft() {
+    pendingSave.current = null;
+    clearDraft(owner);
+    setMissingFiles([]);
+  }
   // Enhancement branch state (09-04)
   const [enhancementFile, setEnhancementFile] = useState<EnhancementFile | null>(null);
   const [sceneryId, setSceneryId] = useState<string | null>(null);
   const [useBrandReferences, setUseBrandReferences] = useState(true);
-  const { data: creditStatus } = useQuery<CreditStatus>({
+  const { data: creditStatus, isFetching: checkingCredits } = useQuery<CreditStatus>({
     queryKey: ["/api/credits/check?operation=generate"],
     enabled: isOpen && !usesOwnApiKey,
     staleTime: 0,
@@ -228,52 +239,18 @@ export function PostCreatorDialog() {
   const selectedTextStyles = availableTextStyles.filter((style) => selectedTextStyleIds.includes(style.id));
 
   useEffect(() => {
-    if (isOpen) {
-      // F5 (D-19, D-20): on open, attempt to load a fresh draft. The banner
-      // (Task 2) renders based on pendingDraft. We do NOT auto-apply state —
-      // user must click Continue. If no draft (or expired), banner is hidden.
-      const draft = loadDraft();
-      setPendingDraft(draft);
-      return;
-    }
-    // Close path — existing reset behavior.
-    setViewMode("form");
-    setContentType(ENABLED_CONTENT_TYPES[0] ?? "image");
-    setStep(0);
-    setReferenceImages([]);
-    setReferenceText("");
-    setPostMood(defaultPostMood);
-    setCopyText("");
-    setUseText(true);
-    setSelectedTextStyleIds([]);
-    setUseLogo(false);
-    setUseBrandReferences(true);
-    setLogoPosition("bottom-right");
-    setAspectRatio("1:1");
-    setImageResolution("1K");
-    setVideoDuration("8");
-    setVideoResolution("720p");
-    setProgress(0);
-    setProgressMessage("");
-    setIsOthersOpen(false);
-    setIsTextStylePickerOpen(false);
-    setSlideCount(3);
-    setCarouselSlides([]);
-    setCarouselCaption("");
-    setCarouselSavedCount(0);
-    setCarouselRequestedCount(0);
-    setCarouselStatus(null);
-    setCarouselCurrentSlide(0);
-    setEnhancementFile((prev) => {
-      if (prev?.preview) URL.revokeObjectURL(prev.preview);
-      return null;
-    });
-    setSceneryId(null);
-    setPendingDraft(null);
-  }, [defaultPostMood, isOpen]);
+    const flush = () => pendingSave.current?.();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", flush);
+      flush();
+    };
+  }, []);
 
   useEffect(() => {
-    if (!allPostMoods.some((item) => item.id === postMood) || !isSelectedInFeaturedPostMoods) {
+    if (!allPostMoods.some((item) => item.id === postMood)) {
       setPostMood(defaultPostMood);
     }
   }, [allPostMoods, defaultPostMood]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -294,35 +271,59 @@ export function PostCreatorDialog() {
     };
   }, [enhancementFile]);
 
+  function explainDenial(reason?: string | null) {
+    if (reason === "usage_budget_reached") {
+      toast({ title: t("Monthly spending limit reached. Review your budget in Billing."), variant: "destructive" });
+    } else if (["upgrade_required", "subscription_required", "inactive_subscription"].includes(reason ?? "")) {
+      setIsUpgradeOpen(true);
+    } else {
+      setIsAddCreditsOpen(true);
+    }
+  }
+
   useEffect(() => {
-    if (!isOpen || viewMode !== "form" || usesOwnApiKey || !creditStatus) {
+    if (checkingCredits || usesOwnApiKey || !creditStatus || prompted.current || viewMode !== "form") return;
+    if (!creditStatus.allowed && creditStatus.free_generations_remaining === 0) {
+      prompted.current = true;
+      explainDenial(creditStatus.denial_reason);
+    }
+  }, [checkingCredits, creditStatus, usesOwnApiKey, viewMode]);
+
+  function handleFailure(err: unknown) {
+    setViewMode("form");
+    const code = err instanceof GenerationFailure ? err.code : undefined;
+    if (code && ["upgrade_required", "subscription_required", "inactive_subscription", "usage_budget_reached", "insufficient_credits"].includes(code)) {
+      explainDenial(code);
       return;
     }
+    toast({
+      title: code === "pre_screen_rejected" ? t("Photo not accepted") : t("Generation failed"),
+      description: code === "pre_screen_rejected" ? t("This photo cannot be enhanced. Please try a clear product photo.")
+        : err instanceof Error ? t(err.message) : t("Something went wrong. Please try again."),
+      variant: "destructive",
+    });
+  }
 
-    if (!creditStatus.allowed && creditStatus.free_generations_remaining === 0) {
-      closeCreator();
-      if (creditStatus.denial_reason === "upgrade_required") {
-        setIsUpgradeOpen(true);
-      } else {
-        setIsAddCreditsOpen(true);
-        toast({
-          title: t("Insufficient Credits"),
-          description: t("Your balance is not enough to complete this request. Please add credits and try again."),
-          variant: "destructive",
-        });
-      }
-    }
-  }, [closeCreator, creditStatus, isOpen, t, toast, usesOwnApiKey, viewMode]);
+  function reportRecovery() {
+    toast({ title: t("Saved. Check the caption and usage before trying again.") });
+  }
 
   // F5 (D-20) — debounced save. Writes to localStorage 500ms after the last
   // state change while the dialog is open in form view. Persists D-16 fields
   // only. Skips during generating/result viewMode (no point saving a frozen
   // form). NEVER persists referenceImages or enhancementFile (D-17).
   useEffect(() => {
-    if (!isOpen) return;
-    if (viewMode !== "form") return;
-    const handle = setTimeout(() => {
-      saveDraft({
+    if (!isOpen || pendingDraft || viewMode !== "form") return;
+    const attachments = contentType === "enhancement" ? (enhancementFile ? [enhancementFile.file.name] : missingFiles)
+      : [...missingFiles, ...referenceImages.map(img => img.file.name)];
+    if (step === 0 && !referenceText && !copyText && !attachments.length && !sceneryId && contentType === "image") {
+      if (pendingSave.current) clearSavedDraft();
+      return;
+    }
+    const save = () => {
+      const saved = saveDraft(owner, {
+        attachments,
+        useBrandReferences,
         contentType,
         step,
         referenceText,
@@ -340,9 +341,16 @@ export function PostCreatorDialog() {
         contentLanguage,
         sceneryId,
       });
-    }, DRAFT_DEBOUNCE_MS);
+      if (!saved && !warned.current) {
+        warned.current = true;
+        toast({ title: t("Draft could not be saved on this device."), variant: "destructive" });
+      }
+    };
+    pendingSave.current = save;
+    const handle = setTimeout(() => pendingSave.current?.(), DRAFT_DEBOUNCE_MS);
     return () => clearTimeout(handle);
   }, [
+    owner, pendingDraft, missingFiles, referenceImages, enhancementFile, useBrandReferences, t, toast,
     isOpen,
     viewMode,
     contentType,
@@ -369,6 +377,19 @@ export function PostCreatorDialog() {
   }
 
   function handleNextStep() {
+    if (currentStepTitle === "Upload Photo" && !enhancementFile) {
+      toast({ title: t("Upload your photo"), variant: "destructive" });
+      return;
+    }
+    if (contentType === "carousel" && currentStepTitle === "Reference" && !referenceText.trim()) {
+      document.getElementById("post-reference")?.focus();
+      toast({ title: t("Describe your idea"), variant: "destructive" });
+      return;
+    }
+    if (currentStepTitle === "Reference" && missingFiles.length) {
+      toast({ title: t("Attach these files again:"), description: missingFiles.join(", "), variant: "destructive" });
+      return;
+    }
     setIsOthersOpen(false);
     setStep((current) => Math.min(current + 1, totalSteps - 1));
   }
@@ -386,8 +407,14 @@ export function PostCreatorDialog() {
   // F5 (D-20) — Continue draft: apply the loaded draft state and dismiss banner.
   function handleContinueDraft() {
     if (!pendingDraft) return;
-    setContentType(pendingDraft.contentType as ContentType);
-    setStep(pendingDraft.step);
+    setContentType(pendingDraft.contentType);
+    const needsFiles = pendingDraft.attachments ?? [];
+    setMissingFiles(needsFiles);
+    setUseBrandReferences(pendingDraft.useBrandReferences ?? true);
+    setStep(pendingDraft.contentType === "enhancement" ? 1 : needsFiles.length
+      ? (pendingDraft.contentType === "carousel" ? 2 : 1)
+      : Math.min(pendingDraft.step, (pendingDraft.contentType === "carousel" ? CAROUSEL_STEPS :
+        pendingDraft.contentType === "video" ? VIDEO_STEPS : IMAGE_STEPS).length - 1));
     setReferenceText(pendingDraft.referenceText);
     setSlideCount(pendingDraft.slideCount);
     setPostMood(pendingDraft.postMood);
@@ -400,19 +427,22 @@ export function PostCreatorDialog() {
     setSelectedTextStyleIds(pendingDraft.selectedTextStyleIds);
     setUseLogo(pendingDraft.useLogo);
     setLogoPosition(pendingDraft.logoPosition);
-    setContentLanguage(pendingDraft.contentLanguage as Parameters<typeof setContentLanguage>[0]);
+    setContentLanguage(pendingDraft.contentLanguage);
     setSceneryId(pendingDraft.sceneryId);
     setPendingDraft(null);
   }
 
   // F5 (D-20) — Start fresh: discard draft and dismiss banner.
   function handleStartFresh() {
-    clearDraft();
+    clearSavedDraft();
     setPendingDraft(null);
   }
 
-  const { addReferenceFiles, handleRemoveImage } = useReferenceImages(referenceImages, setReferenceImages);
+  const { addReferenceFiles, handleRemoveImage, reading } = useReferenceImages(referenceImages, setReferenceImages);
   const { processEnhancementFile, clearEnhancementFile } = useEnhancementUpload(setEnhancementFile);
+  useEffect(() => {
+    if (enhancementFile && contentType === "enhancement") setMissingFiles([]);
+  }, [enhancementFile, contentType]);
 
   async function handleGenerate() {
     setViewMode("generating");
@@ -468,35 +498,20 @@ export function PostCreatorDialog() {
         throw new Error("Generation completed without result data");
       }
 
-      markCreated();
-      clearDraft(); // F5 (D-21) — successful generation: discard the draft.
+      if (resultData.recovered) reportRecovery();
       const generatedPostId = resultData.post_id || resultData.post?.id || "";
       const generatedImageUrl = resultData.image_url || resultData.post?.image_url || "";
       const generatedCaption = resultData.caption || resultData.post?.caption || "";
       const generatedContentType = resultData.content_type || resultData.post?.content_type || contentType;
-      let generatedThumbnailUrl = resultData.thumbnail_url || resultData.post?.thumbnail_url || null;
+      const generatedThumbnailUrl = resultData.thumbnail_url || resultData.post?.thumbnail_url || null;
 
       if (!generatedPostId || !generatedImageUrl) {
         throw new Error("Invalid generate response: missing post_id or image_url");
       }
 
-      if (generatedPostId && generatedImageUrl && !generatedThumbnailUrl) {
-        try {
-          const previewBlob = generatedContentType === "video"
-            ? await extractVideoThumbnailWebp(generatedImageUrl)
-            : await createImagePreviewWebp(generatedImageUrl);
-          const base64 = await blobToBase64(previewBlob);
-          const previewResponse = await apiRequest("POST", `/api/posts/${generatedPostId}/thumbnail`, {
-            file: base64,
-            contentType: "image/webp",
-          });
-          const previewPayload = await previewResponse.json() as { thumbnail_url?: string };
-          generatedThumbnailUrl = previewPayload.thumbnail_url || null;
-        } catch (thumbnailError) {
-          console.warn("Preview generation failed:", thumbnailError);
-        }
-      }
-
+      markCreated();
+      clearSavedDraft();
+      // Gallery backfill already generates missing thumbnails without blocking the viewer.
       closeCreator();
       setViewMode("form");
       setContentType(ENABLED_CONTENT_TYPES[0] ?? "image");
@@ -527,26 +542,8 @@ export function PostCreatorDialog() {
         trashed_at: null,
         feedback: null,
       });
-    } catch (err: any) {
-      setViewMode("form");
-      const errMsg = String(err?.message || "");
-      if (errMsg.includes("upgrade_required")) {
-        closeCreator();
-        setIsUpgradeOpen(true);
-      } else if (errMsg.includes("insufficient_credits")) {
-        setIsAddCreditsOpen(true);
-        toast({
-          title: t("Generation failed"),
-          description: err.message || t("Something went wrong. Please try again."),
-          variant: "destructive",
-        });
-      } else {
-        toast({
-          title: t("Generation failed"),
-          description: err.message || t("Something went wrong. Please try again."),
-          variant: "destructive",
-        });
-      }
+    } catch (err) {
+      handleFailure(err);
     }
   }
 
@@ -576,6 +573,7 @@ export function PostCreatorDialog() {
         "/api/carousel/generate",
         {
           prompt: referenceText.trim(),
+          reference_images: referenceImages.map(img => ({ mimeType: img.file.type, data: img.base64 })),
           slide_count: slideCount,
           aspect_ratio: aspectRatio as "1:1" | "4:5",
           idempotency_key: idempotencyKey,
@@ -639,61 +637,28 @@ export function PostCreatorDialog() {
       }
 
       const imageUrls: string[] = completePayload.image_urls ?? [];
-      const status: "completed" | "draft" = completePayload.status ?? "completed";
       const savedCount: number = completePayload.saved_slide_count ?? imageUrls.length;
+      const status = savedCount < slideCount ? "draft" : completePayload.status ?? "completed";
       const caption: string = completePayload.caption ?? "";
 
-      // Map image URLs back onto slides. Slides that never got an image stay failed.
-      setCarouselSlides((prev) => {
-        // Image URLs are in slide_number order from the server.
-        const successfulNumbers = prev
-          .filter((s) => !s.failed)
-          .slice(0, imageUrls.length)
-          .map((s) => s.slideNumber);
-        return prev.map((s) => {
-          const idx = successfulNumbers.indexOf(s.slideNumber);
-          if (idx >= 0) return { ...s, imageUrl: imageUrls[idx], failed: false };
-          return { ...s, failed: true };
-        });
-      });
+      const byNumber = new Map<number, string>((completePayload.slides ?? []).map(
+        (slide: { slide_number: number; image_url: string }) => [slide.slide_number, slide.image_url],
+      ));
+      if (!byNumber.size && !imageUrls.length) throw new Error("Check your gallery before retrying.");
+      setCarouselSlides(prev => prev.map(s => {
+        const imageUrl = byNumber.size ? byNumber.get(s.slideNumber) : imageUrls[s.slideNumber - 1];
+        return { ...s, imageUrl: imageUrl ?? null, failed: !imageUrl };
+      }));
       setCarouselCaption(caption);
+      if (completePayload.recovered) reportRecovery();
       setCarouselStatus(status);
       setCarouselSavedCount(savedCount);
 
       markCreated();
-      clearDraft(); // F5 (D-21) — successful generation: discard the draft.
+      clearSavedDraft(); // F5 (D-21) — successful generation: discard the draft.
       setViewMode("result");
-    } catch (err: any) {
-      setViewMode("form");
-      const errMsg = String(err?.message || "");
-      if (errMsg.includes("upgrade_required")) {
-        closeCreator();
-        setIsUpgradeOpen(true);
-      } else if (errMsg.includes("insufficient_credits")) {
-        setIsAddCreditsOpen(true);
-        toast({
-          title: t("Generation failed"),
-          description: err.message || t("Something went wrong. Please try again."),
-          variant: "destructive",
-        });
-      } else if (errMsg.includes("carousel_aborted") || errMsg.includes("carousel_full_failure")) {
-        toast({
-          title: t("Generation failed"),
-          description: t("Fewer than half the slides were generated. No credits were charged."),
-          variant: "destructive",
-        });
-      } else {
-        // GLRY-05: An unknown error after generation may correspond to a partial-draft
-        // carousel that was already persisted to the DB before the SSE stream failed.
-        // Bumping createdVersion forces the gallery to refetch — if a draft exists, it
-        // appears immediately; if not, the refetch is harmless.
-        markCreated();
-        toast({
-          title: t("Generation failed"),
-          description: err.message || t("Something went wrong. Please try again."),
-          variant: "destructive",
-        });
-      }
+    } catch (err) {
+      handleFailure(err);
     }
   }
 
@@ -735,8 +700,7 @@ export function PostCreatorDialog() {
         throw new Error("Enhancement completed without result data");
       }
 
-      markCreated();
-      clearDraft(); // F5 (D-21) — successful generation: discard the draft.
+      if (completePayload.recovered) reportRecovery();
       const generatedPostId = completePayload.post?.id || completePayload.post_id || "";
       const generatedImageUrl = completePayload.image_url || completePayload.post?.image_url || "";
       const generatedCaption = completePayload.caption || completePayload.post?.caption || "";
@@ -745,6 +709,8 @@ export function PostCreatorDialog() {
         throw new Error("Invalid enhance response: missing post id or image_url");
       }
 
+      markCreated();
+      clearSavedDraft();
       // D-20 — same handoff as Image: openViewer with the persisted post.
       closeCreator();
       setViewMode("form");
@@ -772,37 +738,14 @@ export function PostCreatorDialog() {
         trashed_at: null,
         feedback: null,
       });
-    } catch (err: any) {
-      setViewMode("form");
-      const errMsg = String(err?.message || "");
-      const errCode = (err && err.error) || "";
-      if (errMsg.includes("upgrade_required")) {
-        closeCreator();
-        setIsUpgradeOpen(true);
-      } else if (errMsg.includes("insufficient_credits")) {
-        setIsAddCreditsOpen(true);
-        toast({
-          title: t("Generation failed"),
-          description: err.message || t("Something went wrong. Please try again."),
-          variant: "destructive",
-        });
-      } else if (errCode === "pre_screen_rejected") {
-        toast({
-          title: t("Photo not accepted"),
-          description: t("This photo cannot be enhanced. Please try a clear product photo."),
-          variant: "destructive",
-        });
-      } else {
-        toast({
-          title: t("Generation failed"),
-          description: err.message || t("Something went wrong. Please try again."),
-          variant: "destructive",
-        });
-      }
+    } catch (err) {
+      handleFailure(err);
     }
   }
 
   function handleCreateAnother() {
+    setUseText(true);
+    setUseBrandReferences(true);
     setViewMode("form");
     setContentType(ENABLED_CONTENT_TYPES[0] ?? "image");
     setStep(0);
@@ -831,32 +774,6 @@ export function PostCreatorDialog() {
     setSceneryId(null);
   }
 
-  function resetBranchState() {
-    setSlideCount(3);
-    setPostMood(defaultPostMood);
-    setCopyText("");
-    setUseText(true);
-    setSelectedTextStyleIds([]);
-    setUseLogo(false);
-    setLogoPosition("bottom-right");
-    setAspectRatio("1:1");
-    setReferenceText("");
-    setReferenceImages([]);
-    setCarouselSlides([]);
-    setCarouselCaption("");
-    setCarouselSavedCount(0);
-    setCarouselRequestedCount(0);
-    setCarouselStatus(null);
-    setCarouselCurrentSlide(0);
-    setEnhancementFile((prev) => {
-      if (prev?.preview) URL.revokeObjectURL(prev.preview);
-      return null;
-    });
-    setSceneryId(null);
-  }
-
-  // handleDownload is no longer needed here as it's in the global Viewer
-
   function renderStepContent() {
     // Content Type Selection
     if (currentStepTitle === "Content Type") {
@@ -876,19 +793,17 @@ export function PostCreatorDialog() {
             return;
           }
           setContentType("video");
-          setCopyText("");
-          setUseText(false);
           const formats = catalog.video_formats?.length ? catalog.video_formats : (DEFAULT_STYLE_CATALOG.video_formats || []);
           setAspectRatio(formats[0]?.value ?? "9:16");
           return;
         }
         if (contentType !== type) {
-          resetBranchState();
           setStep(0);
         }
         setContentType(type);
         const formats = catalog.post_formats?.length ? catalog.post_formats : (DEFAULT_STYLE_CATALOG.post_formats || []);
-        setAspectRatio(type === "image" ? formats[0]?.value ?? "1:1" : "1:1");
+        if (type === "carousel" && !["1:1", "4:5"].includes(aspectRatio)) setAspectRatio("1:1");
+        if (type === "image" && !formats.some(f => f.value === aspectRatio)) setAspectRatio(formats[0]?.value ?? "1:1");
       };
       const typeOptions: Record<ContentType, { icon: typeof ImageIcon; label: string; description: string }> = {
         image: { icon: ImageIcon, label: "Image", description: "Static image for social media posts" },
@@ -995,7 +910,10 @@ export function PostCreatorDialog() {
               ))}
               {referenceImages.length < 4 && (
                 <MediaDropzone className="aspect-square h-auto" label={t("Add Reference")} hint={t("Up to 5MB")} icon={ImagePlus} multiple
-                  accept="image/png,image/jpeg,image/webp" onFiles={addReferenceFiles} />
+                  accept="image/png,image/jpeg,image/webp" pending={reading} onFiles={async files => {
+                    const added = await addReferenceFiles(files);
+                    setMissingFiles(old => old.filter(name => !added.includes(name)));
+                  }} />
               )}
             </div>
           </FormField>
@@ -1003,7 +921,6 @@ export function PostCreatorDialog() {
       );
     }
 
-    // Post Mood
     if (currentStepTitle === "Post Mood") {
       return (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1038,10 +955,7 @@ export function PostCreatorDialog() {
         <div className="space-y-field">
           <div className="grid gap-2 sm:grid-cols-2">
             <TextChoice selected={useText} onClick={() => setUseText(true)} label={t("With Text")} description={t("Add headline & subtext")} />
-            <TextChoice selected={!useText} label={t("No Text")} description={t("Image only")} onClick={() => {
-              setUseText(false);
-              setCopyText("");
-            }} />
+            <TextChoice selected={!useText} label={t("No Text")} description={t("Image only")} onClick={() => setUseText(false)} />
           </div>
           {useText && (
             <>
@@ -1132,7 +1046,7 @@ export function PostCreatorDialog() {
   }
 
   const canGenerateCarousel =
-    (referenceText.trim() !== "" || referenceImages.length > 0) &&
+    referenceText.trim() !== "" &&
     slideCount >= 3 && slideCount <= 8 &&
     (aspectRatio === "1:1" || aspectRatio === "4:5") &&
     postMood.trim() !== "";
@@ -1142,6 +1056,7 @@ export function PostCreatorDialog() {
     sceneryId !== null;
 
   const canGenerate = (() => {
+    if (reading || missingFiles.length) return false;
     if (contentType === "carousel") return canGenerateCarousel;
     if (contentType === "enhancement") return canGenerateEnhancement;
     return true;
@@ -1155,10 +1070,17 @@ export function PostCreatorDialog() {
         ? t("Generate Video")
         : t("Generate Post");
 
-  const handleGenerateClick = () => {
-    if (contentType === "carousel") return handleGenerateCarousel();
-    if (contentType === "enhancement") return handleGenerateEnhancement();
-    return handleGenerate();
+  const handleGenerateClick = async () => {
+    if (submitting.current || pendingDraft || !canGenerate) return;
+    pendingSave.current?.();
+    submitting.current = true;
+    try {
+      if (contentType === "carousel") await handleGenerateCarousel();
+      else if (contentType === "enhancement") await handleGenerateEnhancement();
+      else await handleGenerate();
+    } finally {
+      submitting.current = false;
+    }
   };
 
   return (
@@ -1185,6 +1107,11 @@ export function PostCreatorDialog() {
                 </div>
               )}
 
+              {!pendingDraft && <>
+              {missingFiles.length > 0 && <Alert className="mt-4"><AlertDescription className="break-words">
+                {t("Attach these files again:")} {missingFiles.join(", ")}
+                <Button type="button" size="sm" variant="ghost" onClick={() => setMissingFiles([])}>{t("Dismiss")}</Button>
+              </AlertDescription></Alert>}
               <div className="mt-6">{renderStepContent()}</div>
 
               <div className="mt-7 flex items-end justify-between gap-3">
@@ -1208,7 +1135,7 @@ export function PostCreatorDialog() {
                 )}
 
                 {step < totalSteps - 1 ? (
-                  <Button onClick={handleNextStep} data-testid="button-step-next">
+                  <Button disabled={reading} onClick={handleNextStep} data-testid="button-step-next">
                     {t("Next")}
                     <ChevronRight aria-hidden="true" />
                   </Button>
@@ -1232,6 +1159,7 @@ export function PostCreatorDialog() {
                   </div>
                 )}
               </div>
+              </>}
             </motion.div>
           )}
 
@@ -1352,18 +1280,8 @@ export function PostCreatorDialog() {
                 <Button
                   variant="ghost"
                   onClick={() => {
-                    clearDraft(); // F5 (D-22) — Generate Another after success: discard draft
-                    resetBranchState();
-                    setStep(0);
-                    setViewMode("form");
-                    setCarouselSlides([]);
-                    setCarouselCaption("");
-                    setCarouselSavedCount(0);
-                    setCarouselRequestedCount(0);
-                    setCarouselStatus(null);
-                    setCarouselCurrentSlide(0);
-                    // Stay on Content Type if multiple types are enabled.
-                    setContentType(ENABLED_CONTENT_TYPES[0] ?? "image");
+                    clearSavedDraft(); // F5 (D-22) — Generate Another after success: discard draft
+                    handleCreateAnother();
                   }}
                   data-testid="carousel-generate-another"
                 >
@@ -1371,7 +1289,7 @@ export function PostCreatorDialog() {
                 </Button>
                 <Button
                   onClick={() => {
-                    clearDraft(); // F5 (D-22) — Save & Close after success: discard draft
+                    clearSavedDraft(); // F5 (D-22) — Save & Close after success: discard draft
                     closeCreator();
                   }}
                   data-testid="carousel-save-close"

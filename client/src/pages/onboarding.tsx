@@ -27,22 +27,42 @@ const STEPS = [
   { title: "Upload Logo", description: "Optional: Add your company logo." },
 ];
 const LAST_STEP = STEPS.length - 1;
+const validColor = (color: string) => /^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(color);
+function readSetup(key: string) {
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(key) || "null");
+    if (!draft || !Array.isArray(draft.colors) || !draft.colors.every((c: unknown) => typeof c === "string") ||
+        draft.colors.length < 2 || draft.colors.length > 4 ||
+        ![draft.companyName, draft.companyType, draft.brandStyle].every(v => typeof v === "string") ||
+        !Number.isInteger(draft.step) || !STEPS[draft.step]) return null;
+    return draft;
+  } catch { return null; }
+}
 
 export default function OnboardingPage() {
   const { user, refreshBrand, refreshProfile } = useAuth();
   const { toast } = useToast();
   const { t } = useTranslation();
-  const [step, setStep] = useState(0);
+  const key = `xareable.setup:${user?.id}`;
+  const [draft] = useState(() => readSetup(key));
+  const [step, setStep] = useState<number>(draft?.step ?? 0);
   const [saving, setSaving] = useState(false);
-  const [companyName, setCompanyName] = useState("");
-  const [companyType, setCompanyType] = useState("");
-  const [colors, setColors] = useState(["#000000", "#6B7280"]);
-  const [brandStyle, setBrandStyle] = useState("");
+  const [companyName, setCompanyName] = useState<string>(draft?.companyName ?? "");
+  const [companyType, setCompanyType] = useState<string>(draft?.companyType ?? "");
+  const [colors, setColors] = useState<string[]>(draft?.colors ?? ["#000000", "#6B7280"]);
+  const [brandStyle, setBrandStyle] = useState<string>(draft?.brandStyle ?? "");
+  const [missingLogo, setMissingLogo] = useState(Boolean(draft?.hadLogo));
   const [logo, setLogo] = useState<File | null>(null);
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ step, companyName, companyType, colors, brandStyle, hadLogo: !!logo || missingLogo }));
+    } catch { /* Setup still works without local storage. */ }
+  }, [key, step, companyName, companyType, colors, brandStyle, logo, missingLogo]);
   const logoPreview = useMemo(() => logo && URL.createObjectURL(logo), [logo]);
   const { data: styleCatalog } = useQuery<StyleCatalog>({ queryKey: ["/api/style-catalog"] });
   const styles = styleCatalog?.styles || DEFAULT_STYLE_CATALOG.styles;
-  const ready = [Boolean(companyName.trim() && companyType.trim()), true, Boolean(brandStyle), true][step];
+  const ready = [Boolean(companyName.trim() && companyType.trim()), colors.every(validColor),
+    styles.some(style => style.id === brandStyle), !missingLogo][step];
 
   useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
 
@@ -72,9 +92,14 @@ export default function OnboardingPage() {
         logo_url: logoUrl,
       });
       if (error) {
+        if (error.code === "23505") {
+          await refreshBrand();
+          return;
+        }
         toast({ title: t("Failed to save brand"), description: error.message, variant: "destructive" });
         return;
       }
+      try { sessionStorage.removeItem(key); } catch { /* storage disabled */ }
       await refreshProfile();
       await refreshBrand();
       toast({ title: t("Brand profile created!") });
@@ -98,6 +123,8 @@ export default function OnboardingPage() {
           logo_url: logoUrl || "",
         },
       });
+    } catch {
+      toast({ title: t("Failed to save brand"), variant: "destructive" });
     } finally {
       setSaving(false);
     }
@@ -141,6 +168,7 @@ export default function OnboardingPage() {
               </FormField>
             </>}
             {step === 1 && <BrandColorsEditor colors={colors} onChange={setColors} />}
+            {step === 1 && !ready && <p role="alert">{t("Colors must be in #RRGGBB or #RGB format.")}</p>}
             {step === 2 && (
               <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label={t("Brand Style")}>
                 {styles.map(({ id, label, description }) => (
@@ -148,9 +176,13 @@ export default function OnboardingPage() {
                 ))}
               </div>
             )}
+            {step === 3 && missingLogo && <p role="status">
+              {t("Upload your logo again or continue without it.")}
+              <Button type="button" variant="ghost" onClick={() => setMissingLogo(false)}>{t("Dismiss")}</Button>
+            </p>}
             {step === 3 && (
               <MediaDropzone label={t("Upload logo")} hint={t("PNG, JPG, WEBP or GIF up to 5MB")} accept={IMAGE_ACCEPT} className="h-48" previewUrl={logoPreview}
-                pending={saving && !!logo} onFiles={([file]) => setLogo(file)} onRemove={() => setLogo(null)} testId="upload-logo-zone" inputTestId="input-logo-file" />
+                pending={saving && !!logo} onFiles={([file]) => { setLogo(file); setMissingLogo(false); }} onRemove={() => setLogo(null)} testId="upload-logo-zone" inputTestId="input-logo-file" />
             )}
 
             <div className="flex items-center justify-between gap-3">

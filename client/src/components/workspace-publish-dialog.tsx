@@ -16,7 +16,7 @@ import {
 } from "@shared/workspace-posts";
 
 export default function WorkspacePublishDialog({
-  workspaceName, postId, baseUrl, token, format, imageUrls, videoUrl, onClose, onPublish,
+  workspaceName, postId, baseUrl, token, format, imageUrls, videoUrl, caption, onClose, onPublish,
 }: {
   workspaceName: string;
   postId: string;
@@ -25,6 +25,7 @@ export default function WorkspacePublishDialog({
   format: WorkspacePostFormat;
   imageUrls: readonly string[];
   videoUrl?: string | null;
+  caption: string;
   onClose: () => void;
   onPublish: (status: WorkspacePublicationStatus) => void;
 }) {
@@ -38,6 +39,7 @@ export default function WorkspacePublishDialog({
     gcTime: 0,
   });
   const publish = useMutation({
+    retry: false,
     mutationFn: async (accountIds: string[]) => {
       const body = workspacePublishInputSchema.parse({ account_ids: accountIds });
       const response = await workspaceRequest<{ status: unknown }>(token, "POST", `${baseUrl}/${postId}/publish`, { body });
@@ -59,7 +61,8 @@ export default function WorkspacePublishDialog({
           <DialogTitle>{t("Publish now")}</DialogTitle>
           <DialogDescription>{workspaceName} · {t("Select the social accounts that should receive this post.")}</DialogDescription>
         </DialogHeader>
-        {(imageUrls.length > 1 || format !== "feed") && <WorkspacePostMediaPreview imageUrls={imageUrls} videoUrl={videoUrl} />}
+        <WorkspacePostMediaPreview imageUrls={imageUrls} videoUrl={videoUrl} />
+        {format !== "story" && <p className="whitespace-pre-wrap break-words text-sm">{caption}</p>}
         {format === "story" && <p className="text-sm text-muted-foreground">{t("This is published as a story, without the caption.")}</p>}
         {format === "reel" && <p className="text-sm text-muted-foreground">{t("This is published as a reel.")}</p>}
         <form className="space-y-field" onSubmit={submit}>
@@ -85,7 +88,8 @@ export default function WorkspacePublishDialog({
           {format === "story" && targets.data?.some(account => account.platform === "tiktok") && (
             <p className="text-sm text-muted-foreground">{t("TikTok does not take stories. Use a feed post or a reel.")}</p>
           )}
-          {publish.isError && <p role="alert" className="text-sm text-destructive">{t(publish.error.message)}</p>}
+          {publish.isError && <p role="alert" className="text-sm text-destructive">{t(publish.error.message)}{" "}
+            {t("Check each social account before trying again to avoid duplicate posts.")}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={publish.isPending} onClick={onClose}>{t("Cancel")}</Button>
             <Button type="submit" disabled={!selected.length || publish.isPending || !targets.isSuccess}>{t("Publish now")}</Button>
