@@ -69,7 +69,6 @@ client/src/
     post-viewer.tsx   - Post viewer dialog state context
     admin-mode.tsx    - Admin mode context
   pages/
-    auth.tsx          - Login/Register (Supabase Auth)
     landing.tsx       - Public landing page
     settings.tsx      - Gemini API key management + brand settings
     onboarding.tsx    - Brand setup wizard (4 steps)
@@ -105,12 +104,15 @@ shared/
 ### Styling
 
 - Use TailwindCSS utility classes
-- Follow shadcn/ui patterns for components
+- Build screens only from the shared kit in `client/src/components/ui` (`Page`, `PageHeader`, `Section`, `Panel`, `SettingsPanel`, `FormField`, `EmptyState`, `PostTile`...). Missing something? Add it to the kit, not to the screen. `npm run check:ui` enforces this
+- Spacing comes from three steps: `label` (label to control), `field` (between fields), `group` (between groups). Groups always get visibly more room than fields
+- Nothing scrolls sideways, at any width. After layout changes run `npm run ui:explorer:verify` (`docs/ui-explorer.md`)
 - Signed-in pages always use the full width of the panel (`w-full p-4 sm:p-8`): no `max-w-*` or `mx-auto` on the page container
 - Sober surfaces, color only as an accent: the menu, frame and panels are near-neutral darks. Never paint the menu, a page or a panel with the brand gradient
-- The brand gradient appears in two places only: `XMark` and `<Button variant="brand">`, the button that starts a post. Every other main button is the default (light on dark)
+- Inside the app the brand gradient (violet, pink, orange) is only on `<Button variant="brand">`, the button that starts a post. Every other main button is the default (light on dark)
+- The public pages have more color, by the owner's choice: brand buttons, `Highlight` on title words, `text-brand-*`, `bg-brand-*`, `glow-brand`, alternating bands and the light final card. The palette is the original one; do not change it. Texts and pictures of the landing belong to the owner
 - `primary` (violet) is for small states: switches, progress, badges, selected options, links
-- `XMark` is the X from the wordmark; small in the menu, large only on the landing behind the picture. No oversized logo or giant headline inside the app
+- `XMark` is the X from the wordmark; small in the menu, large only on the landing while no picture is set in the admin. No oversized logo or giant headline inside the app
 - Destructive buttons in lists are ghost icons; solid red is for the final confirmation only
 - Titles use `page-title` or `section-title` (Gabarito, `font-display`); everything else is Inter
 - Colors, radii and fonts come from the tokens in `client/src/index.css` and `tailwind.config.ts`
