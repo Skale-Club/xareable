@@ -21,9 +21,11 @@ interface Props {
   purpose?: "login" | "link";
   methods?: Array<"phone" | "google">;
   onDone: () => void;
+  /** True while a verified phone or Google account is opening the session; false again on failure. */
+  onFinishing?: (finishing: boolean) => void;
 }
 
-export function IdentitySignIn({ config, purpose = "login", methods = ["phone", "google"], onDone }: Props) {
+export function IdentitySignIn({ config, purpose = "login", methods = ["phone", "google"], onDone, onFinishing }: Props) {
   const { t, language } = useTranslation();
   const [step, setStep] = useState<"start" | "code">("start");
   const [phone, setPhone] = useState<PhoneValue>(() => ({ country: defaultCountry(language, navigator.languages), number: "" }));
@@ -71,11 +73,17 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
   }
 
   async function exchange(idToken: string) {
-    const response = await fetch("/api/auth/identity", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken, purpose }),
-    });
-    if (!response.ok) throw await response.json().catch(() => null);
-    await sessionChanged();
+    onFinishing?.(true);
+    try {
+      const response = await fetch("/api/auth/identity", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken, purpose }),
+      });
+      if (!response.ok) throw await response.json().catch(() => null);
+      await sessionChanged();
+    } catch (reason) {
+      onFinishing?.(false);
+      throw reason;
+    }
     onDone();
   }
 

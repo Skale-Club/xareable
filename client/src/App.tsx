@@ -436,7 +436,7 @@ function AppContent() {
 function LoginRoute() {
   const { user, loading } = useAuth();
   const { settings } = useAppSettings();
-  const { openDialog, isOpen } = useAuthDialog();
+  const { openDialog, closeDialog, isOpen } = useAuthDialog();
   const [, setLocation] = useLocation();
   const appName = settings?.app_name || "";
   const description =
@@ -455,8 +455,14 @@ function LoginRoute() {
   );
   const isRecoveryFlow = requestedTab === "reset" || hashParams.get("type") === "recovery";
 
+  // Already signed in (this page also mounts again right after a sign-in): never offer the window.
+  const signedIn = !!user && !isRecoveryFlow;
   useEffect(() => {
-    if (loading || openedRef.current) return;
+    if (signedIn) closeDialog();
+  }, [signedIn, closeDialog]);
+
+  useEffect(() => {
+    if (loading || signedIn || openedRef.current) return;
 
     const initialTab: AuthDialogTab = isRecoveryFlow
       ? "reset"
@@ -465,7 +471,7 @@ function LoginRoute() {
         : "signin";
     openDialog(initialTab, redirectParam || undefined);
     openedRef.current = true;
-  }, [loading, isRecoveryFlow, requestedTab, redirectParam, openDialog]);
+  }, [loading, signedIn, isRecoveryFlow, requestedTab, redirectParam, openDialog]);
 
   useEffect(() => {
     if (!isOpen && openedRef.current && appPath() === "/login") {

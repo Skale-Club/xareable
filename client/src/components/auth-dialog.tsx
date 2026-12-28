@@ -1,6 +1,7 @@
-import { lazy, Suspense, useEffect } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useLocation } from "wouter";
 import { Logo } from "@/components/logo";
+import { PageLoader } from "@/components/page-loader";
 import { PasswordSignIn } from "@/components/password-sign-in";
 import { LegalNotice } from "@/components/site-shell";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -19,16 +20,20 @@ export function AuthDialog() {
   const [, setLocation] = useLocation();
   const { content, settings } = useLandingContent();
   const identity = isOpen ? identityConfig() : null;
+  // Google or the code already said yes: show the app loading, not the window, while the session opens.
+  const [finishing, setFinishing] = useState(false);
 
   useEffect(() => { if (isOpen) captureAffiliateRefFromCurrentUrl(); }, [isOpen]);
 
   function done() {
+    setFinishing(false);
     closeDialog();
     setLocation(redirectPath);
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && closeDialog()}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && !finishing && closeDialog()}>
+      {finishing && <div className="fixed inset-0 z-[60] flex bg-background"><PageLoader /></div>}
       <DialogContent className="max-w-md" aria-describedby={undefined} data-testid="auth-dialog">
         <DialogTitle className="sr-only">{t("Sign In")}</DialogTitle>
         <div className="space-y-3 pt-2 text-center">
@@ -39,7 +44,7 @@ export function AuthDialog() {
           <p className="text-sm text-muted-foreground">{t("AI-powered social media content creation")}</p>
         </div>
         {identity ? (
-          <Suspense fallback={<LoadingState />}><IdentitySignIn config={identity} onDone={done} /></Suspense>
+          <Suspense fallback={<LoadingState />}><IdentitySignIn config={identity} onDone={done} onFinishing={setFinishing} /></Suspense>
         ) : (
           <PasswordSignIn initialView={initialTab} redirectPath={redirectPath} onDone={done} />
         )}
