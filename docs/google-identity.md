@@ -51,7 +51,10 @@ project's authorized domains.
 1. Apply both `20261227*` migrations.
 2. Tell current users to enter with Google using the same email. Check which accounts have an
    unconfirmed or shared email.
-3. Turn the switch on. Everyone signs in again once.
-4. To go back, remove `AUTH_PROVIDER`. Accounts created by phone cannot use the old login.
+3. Give the owner's super admin account (the one with the owner's Google email) his phone number,
+   confirmed, through the Supabase admin API (`phone` and `phone_confirm: true`). Check first that no other
+   account has that number. Without it, his first SMS sign-in creates a separate, empty account.
+4. Turn the switch on. Everyone signs in again once.
+5. To go back, remove `AUTH_PROVIDER`. Accounts created by phone cannot use the old login.
 
 Tests: `npm run test:google-identity`.
