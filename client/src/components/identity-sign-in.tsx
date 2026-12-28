@@ -87,6 +87,19 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
     onDone();
   }
 
+  /** From the moment Google opens (or the code is sent) the app shows its loading screen; back on failure. */
+  async function verified(get: () => Promise<string>) {
+    onFinishing?.(true);
+    let idToken: string;
+    try {
+      idToken = await get();
+    } catch (reason) {
+      onFinishing?.(false);
+      throw reason;
+    }
+    await exchange(idToken);
+  }
+
   async function sendCode() {
     const number = phoneToE164(phone);
     if (!number) throw { code: "auth/invalid-phone-number" };
@@ -101,7 +114,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
   function submitCode(value: string) {
     void run("phone", async () => {
       try {
-        await exchange(await confirmPhoneCode(sentTo, value));
+        await verified(() => confirmPhoneCode(sentTo, value));
       } catch (reason) {
         if (mounted.current) setCode("");
         throw reason;
@@ -186,7 +199,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
         <GoogleButton
           pending={busy === "google"}
           disabled={!!busy || !openGoogle}
-          onClick={() => void run("google", async () => exchange(await openGoogle!()))}
+          onClick={() => void run("google", () => verified(openGoogle!))}
           data-testid="button-identity-google"
         />
       )}
