@@ -207,3 +207,9 @@ Without it:
 - Always validate user input with Zod schemas
 - Use RLS policies in Supabase for data security
 - Test with `npm run check` before committing
+
+<!-- homelab-preview:v1 -->
+## Preview for the owner (home lab)
+
+On the home lab server, show this project at https://preview.skale.club/xareable/, never at a `localhost` address: the owner only has remote access. Run it on port 3310, under the path `/xareable`; port 3000 belongs to the shared gateway. Instructions: `/Workspace/Preview/README.md` on that server. Start it with `PORT=3310 PREVIEW_BASE=/xareable APP_URL=https://preview.skale.club npx tsx server/index.ts`.
+<!-- /homelab-preview -->

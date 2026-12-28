@@ -9,6 +9,7 @@ import { captureException, installProcessSafetyNets } from "./lib/observability.
 import { mcpBodyLimits } from "./middleware/mcp-body.middleware.js";
 import { mountLocalDevStack } from "./lib/local-dev-stack.js";
 import { assertIdentityConfig } from "./lib/identity.js";
+import { previewBase, stripPreviewBase } from "./lib/preview-base.js";
 
 const app = express();
 const httpServer = createServer(app);
@@ -23,6 +24,7 @@ declare module "http" {
   }
 }
 
+if (previewBase()) app.use(stripPreviewBase(previewBase()));
 mountLocalDevStack(app);
 app.use(mcpBodyLimits);
 app.use(

@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react";
+import { appPath } from "@/lib/app-path";
 
 const ADMIN_MODE_STORAGE_KEY = "adminMode";
 
@@ -18,7 +19,7 @@ function getInitialAdminMode(): boolean {
             return stored === "true";
         }
         // Also check if the URL starts with /admin to auto-enable admin mode
-        if (window.location.pathname.startsWith("/admin")) {
+        if (appPath().startsWith("/admin")) {
             return true;
         }
     }

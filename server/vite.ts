@@ -7,10 +7,12 @@ import path from "path";
 import { nanoid } from "nanoid";
 import { renderIndexHtml, shouldNoIndex } from "./index-template.js";
 import { isKnownClientRoute } from "./frontend-routes.js";
+import { previewBase } from "./lib/preview-base.js";
 
 const viteLogger = createLogger();
 
 export async function setupVite(server: Server, app: Express) {
+  const base = previewBase();
   const serverOptions = {
     middlewareMode: true,
     hmr: { server, path: "/vite-hmr" },
@@ -20,6 +22,7 @@ export async function setupVite(server: Server, app: Express) {
   const vite = await createViteServer({
     ...viteConfig,
     configFile: false,
+    base: `${base}/`,
     customLogger: {
       ...viteLogger,
       error: (msg, options) => {
@@ -31,6 +34,12 @@ export async function setupVite(server: Server, app: Express) {
     appType: "custom",
   });
 
+  if (base) {
+    app.use((req, _res, next) => {
+      req.url = base + req.url;
+      next();
+    });
+  }
   app.use(vite.middlewares);
 
   app.use(/.*/, async (req, res, next) => {

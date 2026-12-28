@@ -1,11 +1,12 @@
 import { Spinner } from "@/components/ui/spinner";
 import { Suspense, useEffect, useRef } from "react";
 import { lazyWithRetry as lazy } from "@/lib/lazy-with-retry";
-import { Switch, Route, Redirect, useLocation } from "wouter";
+import { Router, Switch, Route, Redirect, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { APP_BASE, appPath } from "@/lib/app-path";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { PostCreatorProvider, usePostCreator } from "@/lib/post-creator";
 import { PostViewerProvider, usePostViewer } from "@/lib/post-viewer";
@@ -467,7 +468,7 @@ function LoginRoute() {
   }, [loading, isRecoveryFlow, requestedTab, redirectParam, openDialog]);
 
   useEffect(() => {
-    if (!isOpen && openedRef.current && window.location.pathname === "/login") {
+    if (!isOpen && openedRef.current && appPath() === "/login") {
       const timer = setTimeout(() => {
         setLocation("/");
       }, 200);
@@ -580,27 +581,29 @@ function AppRouter() {
 
 function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <LanguageProvider>
-          <ErrorBoundary>
-            <AuthProvider>
-              <AppSettingsProvider>
-                <AuthDialogProvider>
-                  <AdminModeProvider>
-                    <WorkspaceProvider>
-                      <AppRouter />
-                    </WorkspaceProvider>
-                  </AdminModeProvider>
-                  <LazyAuthDialogMount />
-                </AuthDialogProvider>
-                <Toaster />
-              </AppSettingsProvider>
-            </AuthProvider>
-          </ErrorBoundary>
-        </LanguageProvider>
-      </TooltipProvider>
-    </QueryClientProvider>
+    <Router base={APP_BASE}>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <LanguageProvider>
+            <ErrorBoundary>
+              <AuthProvider>
+                <AppSettingsProvider>
+                  <AuthDialogProvider>
+                    <AdminModeProvider>
+                      <WorkspaceProvider>
+                        <AppRouter />
+                      </WorkspaceProvider>
+                    </AdminModeProvider>
+                    <LazyAuthDialogMount />
+                  </AuthDialogProvider>
+                  <Toaster />
+                </AppSettingsProvider>
+              </AuthProvider>
+            </ErrorBoundary>
+          </LanguageProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </Router>
   );
 }
 
