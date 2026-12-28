@@ -70,7 +70,7 @@ export const getQueryFn: <T>(options: {
   on401: UnauthorizedBehavior;
 }) => QueryFunction<T> =
   ({ on401: unauthorizedBehavior }) =>
-  async ({ queryKey }) => {
+  async ({ queryKey, signal }) => {
     const authHeaders = await getAuthHeaders();
     const url = queryKey[0];
     if (typeof url !== "string") {
@@ -78,6 +78,8 @@ export const getQueryFn: <T>(options: {
     }
 
     const res = await fetch(url, {
+      signal,
+      cache: "no-store",
       credentials: "include",
       headers: authHeaders,
     });
@@ -104,3 +106,9 @@ export const queryClient = new QueryClient({
     },
   },
 });
+
+// Refresh read-only reports when returning from another tab. Form queries
+// keep their own refresh policy so a focus change cannot reset edits.
+for (const path of ["stats", "generations", "users", "quality"]) {
+  queryClient.setQueryDefaults([`/api/admin/${path}`], { staleTime: 15_000, refetchOnWindowFocus: true });
+}

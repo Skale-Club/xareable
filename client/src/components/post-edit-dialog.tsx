@@ -1,49 +1,22 @@
+import { Switch } from "@/components/ui/switch";
+import { FormField, SettingRow } from "@/components/ui/form-field";
+import { Alert } from "@/components/ui/alert";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Progress } from "@/components/ui/progress";
 import { ContentLanguageSelect } from "@/components/ui/ContentLanguageSelect";
 import { GeneratingLoader } from "@/components/ui/generating-loader";
-import { VoiceInputButton } from "@/components/voice-input-button";
 import { TypographySelector } from "@/components/ui/typography-selector";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { usePostCreator } from "@/lib/post-creator";
-import { apiRequest } from "@/lib/queryClient";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { fetchSSE } from "@/lib/sse-fetch";
-import { cn } from "@/lib/utils";
-import {
-  DEFAULT_STYLE_CATALOG,
-  LOGO_POSITIONS,
-  type GenerationParams,
-  type StyleCatalog,
-  type SupportedLanguage,
-} from "@shared/schema";
-import { blobToBase64, createImagePreviewWebp, extractVideoThumbnailWebp } from "@/lib/media";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Sparkles,
-  Palette,
-  LayoutGrid,
-  ScanEye,
-  Brush,
-  ImagePlus,
-  Square,
-  RectangleHorizontal,
-  RectangleVertical,
-  Info,
-} from "lucide-react";
+import { DEFAULT_STYLE_CATALOG, type GenerationParams, type StyleCatalog, type SupportedLanguage } from "@shared/schema";
+import { FormatPicker, IconChoice, LogoPicker, StepHeader, StepIntro, TextChoice, VoiceTextField } from "@/components/post-form-parts";
+import { ChevronLeft, ChevronRight, Sparkles, Palette, LayoutGrid, ScanEye, Brush, ImagePlus } from "lucide-react";
 
 interface EditPostDialogProps {
   open: boolean;
@@ -51,6 +24,7 @@ interface EditPostDialogProps {
   contentType?: "image" | "video" | "carousel-slide";
   /** Required when contentType === "carousel-slide" */
   slideId?: string | null;
+  versionId?: string | null;
   /** 0-based slide index; used only for the slide-1 drift warning */
   slideIndex?: number;
   /**
@@ -61,32 +35,12 @@ interface EditPostDialogProps {
   onOpenChange: (open: boolean) => void;
   onGenerated: (result: {
     version_number: number;
+    caption?: string;
     image_url: string;
     slide_id?: string;
     thumbnail_url?: string | null;
   }) => Promise<void> | void;
 }
-
-const FORMAT_ICONS: Record<string, React.ElementType> = {
-  Square,
-  RectangleVertical,
-  RectangleHorizontal,
-};
-
-// Mirrors post-creator-dialog.tsx's LOGO_POSITIONS label strings (same
-// translation keys) — keyed off the LOGO_POSITIONS value order imported
-// from @shared/schema so both surfaces stay in lockstep.
-const LOGO_POSITION_LABELS: Record<string, string> = {
-  "top-left": "Top Left",
-  "top-center": "Top Center",
-  "top-right": "Top Right",
-  "middle-left": "Middle Left",
-  "middle-center": "Center",
-  "middle-right": "Middle Right",
-  "bottom-left": "Bottom Left",
-  "bottom-center": "Bottom Center",
-  "bottom-right": "Bottom Right",
-};
 
 type TextEditMode = "keep" | "improve" | "replace" | "remove";
 
@@ -116,6 +70,7 @@ export function PostEditDialog({
   postId,
   contentType = "image",
   slideId = null,
+  versionId,
   slideIndex,
   generationParams,
   onOpenChange,
@@ -131,7 +86,7 @@ export function PostEditDialog({
   const TOTAL_STEPS = STEP_TITLES.length;
   const { toast } = useToast();
   const { t } = useTranslation();
-  const { contentLanguage, setContentLanguage } = usePostCreator();
+  const { contentLanguage } = usePostCreator();
 
   const [step, setStep] = useState(0);
   const [viewMode, setViewMode] = useState<"form" | "generating">("form");
@@ -163,7 +118,7 @@ export function PostEditDialog({
 
   useEffect(() => {
     if (open) {
-      setEditLanguage(contentLanguage);
+      setEditLanguage(generationParams?.content_language ?? contentLanguage);
       // Phase 23 (POL-05): the dialog opens showing what the post was ACTUALLY
       // generated with, instead of generic defaults.
       setAspectRatio(generationParams?.aspect_ratio ?? "1:1");
@@ -308,12 +263,29 @@ export function PostEditDialog({
     textEditMode,
   ]);
 
+  const discardEdit = useUnsavedChanges(open && Boolean(goalText || focusDetails || focusAreas.length || replacementText || extraNotes ||
+    step > 0 || viewMode === "generating"));
+
   function handleNextStep() {
+    if (textEditMode === "replace" && !replacementText.trim() && STEP_TITLES[step] === "Text on Image") {
+      document.getElementById("edit-replacement")?.focus();
+      toast({ title: t("Type the exact text to render on the image"), variant: "destructive" });
+      return;
+    }
     setStep((current) => Math.min(current + 1, TOTAL_STEPS - 1));
   }
 
   async function handleGenerateEdit() {
-    if (!postId) return;
+    if (!postId || viewMode === "generating") return;
+    const hasGoal = goalText.trim() || focusAreas.length || focusDetails.trim() || extraNotes.trim();
+    const changedImage = !isVideo && !isCarouselSlide && (textEditMode !== "keep" || selectedTextStyleIds.length ||
+      aspectRatio !== (generationParams?.aspect_ratio ?? "1:1") || useLogo !== (generationParams?.use_logo ?? false) ||
+      (useLogo && logoPosition !== (generationParams?.logo_position ?? "bottom-right")));
+    if (!hasGoal && !changedImage && editLanguage === (generationParams?.content_language ?? contentLanguage)) {
+      setStep(0);
+      toast({ title: t("Choose what to change before generating an edit."), variant: "destructive" });
+      return;
+    }
     if (isCarouselSlide && !slideId) return;
 
     setViewMode("generating");
@@ -352,6 +324,7 @@ export function PostEditDialog({
             content_language: editLanguage,
             source: "manual" as const,
             edit_context: compiledEditContext,
+            version_id: versionId,
             idempotency_key: idempotencyKey,
           };
 
@@ -367,22 +340,8 @@ export function PostEditDialog({
         },
       });
 
-      if (!resultData) throw new Error("Edit completed without result data");
-
-      if (!isCarouselSlide && postId && resultData.image_url && !resultData.thumbnail_url) {
-        try {
-          const previewBlob = isVideo
-            ? await extractVideoThumbnailWebp(resultData.image_url)
-            : await createImagePreviewWebp(resultData.image_url);
-          const previewBase64 = await blobToBase64(previewBlob);
-          await apiRequest("POST", `/api/posts/${postId}/thumbnail`, {
-            file: previewBase64,
-            contentType: "image/webp",
-            version_number: resultData.version_number,
-          });
-        } catch (previewError) {
-          console.warn("Edited image preview generation failed:", previewError);
-        }
+      if (!resultData?.image_url || (!isCarouselSlide && !resultData.version_number)) {
+        throw new Error("Check your gallery before retrying.");
       }
 
       const completePayload = isCarouselSlide
@@ -397,15 +356,15 @@ export function PostEditDialog({
             image_url: resultData.image_url,
           };
 
-      await onGenerated(completePayload);
+      await onGenerated({ ...completePayload, caption: resultData.caption });
 
       toast({
-        title: isCarouselSlide
+        title: resultData.recovered ? t("Saved. Check the caption and usage before trying again.") : isCarouselSlide
           ? t("Slide edited successfully")
           : isVideo
             ? t("Video edited successfully")
             : t("Image edited successfully"),
-        description: `${t("Created version")} v${resultData.version_number}`,
+        description: isCarouselSlide ? undefined : `${t("Created version")} v${resultData.version_number}`,
       });
 
       onOpenChange(false);
@@ -414,7 +373,7 @@ export function PostEditDialog({
       setViewMode("form");
       toast({
         title: t("Edit failed"),
-        description: err.message || (isCarouselSlide ? t("Could not edit slide") : isVideo ? t("Could not edit video") : t("Could not edit image")),
+        description: err.message ? t(err.message) : (isCarouselSlide ? t("Could not edit slide") : isVideo ? t("Could not edit video") : t("Could not edit image")),
         variant: "destructive",
       });
     }
@@ -425,50 +384,18 @@ export function PostEditDialog({
   function renderStepContent() {
     if (currentStepTitle === "Edit Goal") {
       return (
-        <div className="space-y-4">
-          {/* Focus Areas */}
-          <div className="space-y-2">
-            <span className="text-sm text-muted-foreground">{t("Focus areas")}</span>
-            <div className="flex flex-wrap justify-center gap-2">
-              {FOCUS_AREAS.map((item) => {
-                const Icon = item.icon;
-                const selected = focusAreas.includes(item.id);
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => toggleFocusArea(item.id)}
-                    className={cn(
-                      "w-[calc(33.333%-0.375rem)] p-2.5 rounded-xl border-2 text-center transition-all",
-                      selected ? "border-violet-400 bg-violet-400/8" : "border-border hover:border-violet-400/40"
-                    )}
-                    data-testid={`edit-focus-${item.id}`}
-                  >
-                    <Icon className={cn("w-5 h-5 mx-auto mb-1.5", selected ? "text-pink-400" : "text-muted-foreground")} />
-                    <div className="text-xs font-medium">{t(item.label)}</div>
-                  </button>
-                );
-              })}
+        <div className="space-y-field">
+          <FormField label={t("Focus areas")}>
+            <div className="grid grid-cols-3 gap-2">
+              {FOCUS_AREAS.map((item) => (
+                <IconChoice key={item.id} icon={item.icon} label={t(item.label)} selected={focusAreas.includes(item.id)}
+                  onClick={() => toggleFocusArea(item.id)} data-testid={`edit-focus-${item.id}`} />
+              ))}
             </div>
-          </div>
-
-          {/* Edit description */}
-          <div className="flex items-end justify-between gap-2">
-            <div className="min-w-0">
-              <Label className="text-base font-medium">{t("What do you want to change?")}</Label>
-            </div>
-            <div className="flex-shrink-0">
-              <VoiceInputButton
-                onTranscription={(text) => setGoalText((prev) => (prev ? `${prev} ${text}` : text))}
-              />
-            </div>
-          </div>
-          <Textarea
-            value={goalText}
-            onChange={(e) => setGoalText(e.target.value)}
+          </FormField>
+          <VoiceTextField id="edit-goal" label={t("What do you want to change?")} value={goalText} onChange={setGoalText}
             placeholder={t("Example: Keep product position, replace background with a clean studio setup, and make the design more premium.")}
-            data-testid="edit-goal-text"
-          />
+            data-testid="edit-goal-text" />
         </div>
       );
     }
@@ -484,66 +411,29 @@ export function PostEditDialog({
       ];
 
       return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label className="text-base font-medium">{t("Text handling")}</Label>
-            <p className="text-sm text-muted-foreground">
-              {t("Define how text should be treated in this edited version.")}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className="space-y-field">
+          <StepIntro title={t("Text handling")} description={t("Define how text should be treated in this edited version.")} />
+          <div className="grid gap-2 sm:grid-cols-2">
             {textModes.map((mode) => (
-              <button
-                key={mode.id}
-                type="button"
-                onClick={() => setTextEditMode(mode.id)}
-                className={cn(
-                  "p-4 rounded-xl border-2 text-left transition-all",
-                  textEditMode === mode.id
-                    ? "border-violet-400 bg-violet-400/8"
-                    : "border-border hover:border-violet-400/40"
-                )}
-                data-testid={`edit-text-mode-${mode.id}`}
-              >
-                <div className="font-medium text-sm">{t(mode.title)}</div>
-                <div className="text-xs text-muted-foreground mt-1">{t(mode.description)}</div>
-              </button>
+              <TextChoice key={mode.id} label={t(mode.title)} description={t(mode.description)} selected={textEditMode === mode.id}
+                onClick={() => setTextEditMode(mode.id)} data-testid={`edit-text-mode-${mode.id}`} />
             ))}
           </div>
 
           {textEditMode === "replace" && (
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <span className="text-sm text-muted-foreground">{t("Replacement text")}</span>
-                <VoiceInputButton
-                  onTranscription={(text) =>
-                    setReplacementText((prev) => (prev ? `${prev} ${text}` : text))
-                  }
-                />
-              </div>
-              <Textarea
-                value={replacementText}
-                onChange={(e) => setReplacementText(e.target.value)}
-                placeholder={t("Type the exact text to render on the image")}
-                data-testid="edit-replacement-text"
-              />
-              <p className="text-xs text-muted-foreground">
-                {t("One line per text block: first line becomes the headline, second the support line, third the call to action.")}
-              </p>
-            </div>
+            <VoiceTextField id="edit-replacement" label={t("Replacement text")} value={replacementText} onChange={setReplacementText}
+              placeholder={t("Type the exact text to render on the image")} data-testid="edit-replacement-text"
+              hint={t("One line per text block: first line becomes the headline, second the support line, third the call to action.")} />
           )}
 
           {textEditMode !== "remove" && availableTextStyles.length > 0 && (
-            <div className="pt-2 border-t border-border mt-2">
-              <TypographySelector
-                availableStyles={availableTextStyles}
-                selectedIds={selectedTextStyleIds}
-                onChange={setSelectedTextStyleIds}
-                open={isTextStylePickerOpen}
-                onOpenChange={setIsTextStylePickerOpen}
-              />
-            </div>
+            <TypographySelector
+              availableStyles={availableTextStyles}
+              selectedIds={selectedTextStyleIds}
+              onChange={setSelectedTextStyleIds}
+              open={isTextStylePickerOpen}
+              onOpenChange={setIsTextStylePickerOpen}
+            />
           )}
         </div>
       );
@@ -555,144 +445,25 @@ export function PostEditDialog({
         : (DEFAULT_STYLE_CATALOG.post_formats || []);
 
       return (
-        <div className="space-y-5">
-          <div className="space-y-2">
-            <Label className="text-base font-medium">{t("Format & Logo")}</Label>
-            <p className="text-sm text-muted-foreground">
-              {t("Keeping the original format re-renders text and logo exactly as generated.")}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            {availableFormats.map(({ id, value, label, subtitle, icon }) => {
-              const Icon = FORMAT_ICONS[icon] || Square;
-              return (
-                <button
-                  key={id || value}
-                  type="button"
-                  onClick={() => setAspectRatio(value)}
-                  className={cn(
-                    "p-4 rounded-xl border-2 text-center transition-all",
-                    aspectRatio === value
-                      ? "border-violet-400 bg-violet-400/10"
-                      : "border-border hover:border-violet-400/40"
-                  )}
-                  data-testid={`edit-aspect-ratio-${value.replace(":", "x")}`}
-                >
-                  <Icon
-                    className={cn(
-                      "w-6 h-6 mx-auto mb-2",
-                      aspectRatio === value ? "text-pink-400" : "text-muted-foreground"
-                    )}
-                  />
-                  <div className="font-medium text-sm">{t(label)}</div>
-                  <div className="text-xs text-muted-foreground">{t(subtitle)}</div>
-                  <div className="text-xs text-muted-foreground mt-1 font-mono">{value}</div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <button
-              type="button"
-              onClick={() => setUseLogo(true)}
-              className={cn(
-                "p-4 rounded-xl border-2 text-center transition-all",
-                useLogo ? "border-violet-400 bg-violet-400/8" : "border-border hover:border-violet-400/40"
-              )}
-            >
-              <div className="font-medium text-sm">{t("Include Logo")}</div>
-              <div className="text-xs text-muted-foreground mt-1">{t("Add brand logo to post")}</div>
-            </button>
-            <button
-              type="button"
-              onClick={() => setUseLogo(false)}
-              className={cn(
-                "p-4 rounded-xl border-2 text-center transition-all",
-                !useLogo ? "border-violet-400 bg-violet-400/8" : "border-border hover:border-violet-400/40"
-              )}
-            >
-              <div className="font-medium text-sm">{t("No Logo")}</div>
-              <div className="text-xs text-muted-foreground mt-1">{t("Skip logo placement")}</div>
-            </button>
-          </div>
-
-          {useLogo && (
-            <div className="space-y-3">
-              <Label className="text-sm text-muted-foreground">{t("Select logo position")}</Label>
-              <div className="grid grid-cols-3 gap-1 sm:gap-1.5 w-full mx-auto">
-                {LOGO_POSITIONS.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    onClick={() => setLogoPosition(value)}
-                    className={cn(
-                      "py-1.5 px-0.5 sm:px-2 rounded border flex items-center justify-center text-[9px] sm:text-[10px] tracking-tighter sm:tracking-normal font-medium whitespace-nowrap transition-all",
-                      logoPosition === value
-                        ? "border-violet-400 bg-violet-400/8 text-violet-400"
-                        : "border-border hover:border-violet-400/40 text-muted-foreground"
-                    )}
-                    data-testid={`edit-logo-position-${value}`}
-                  >
-                    {t(LOGO_POSITION_LABELS[value] ?? value)}
-                  </button>
-                ))}
-              </div>
-              <div className="flex items-start gap-2 p-3 rounded-lg bg-violet-400/5 border border-violet-400/20">
-                <Info className="w-4 h-4 text-violet-400 mt-0.5 flex-shrink-0" />
-                <p className="text-xs text-muted-foreground">
-                  {t("Your brand logo will be placed in the selected position on the generated image.")}
-                </p>
-              </div>
-            </div>
-          )}
+        <div className="space-y-field">
+          <StepIntro title={t("Format & Logo")} description={t("Keeping the original format re-renders text and logo exactly as generated.")} />
+          <FormatPicker formats={availableFormats} value={aspectRatio} onChange={(value) => setAspectRatio(value as typeof aspectRatio)}
+            testId={(value) => `edit-aspect-ratio-${value.replace(":", "x")}`} />
+          <LogoPicker useLogo={useLogo} onUseLogo={setUseLogo} position={logoPosition} onPosition={(value) => setLogoPosition(value as typeof logoPosition)}
+            ratio={aspectRatio} testIdPrefix="edit-logo-position-" />
         </div>
       );
     }
 
     if (currentStepTitle === "Refinement") {
       return (
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label className="text-base font-medium">{t("Layout & Notes")}</Label>
-            <p className="text-sm text-muted-foreground">
-              {t("Fine-tune layout behavior and add optional notes.")}
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3">
-            <button
-              type="button"
-              onClick={() => setPreserveLayout((value) => !value)}
-              className={cn(
-                "p-4 rounded-xl border-2 text-left transition-all",
-                preserveLayout ? "border-violet-400 bg-violet-400/8" : "border-border hover:border-violet-400/40"
-              )}
-              data-testid="edit-preserve-layout"
-            >
-              <div className="font-medium text-sm">{t("Preserve Layout")}</div>
-              <div className="text-xs text-muted-foreground mt-1">
-                {preserveLayout ? t("Enabled") : t("Disabled")}
-              </div>
-            </button>
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-end justify-between gap-2">
-              <span className="text-sm text-muted-foreground">{t("Additional notes (optional)")}</span>
-              <VoiceInputButton
-                onTranscription={(text) => setExtraNotes((prev) => (prev ? `${prev} ${text}` : text))}
-              />
-            </div>
-            <Textarea
-              value={extraNotes}
-              onChange={(e) => setExtraNotes(e.target.value)}
-              placeholder={t("Any additional constraints or quality notes...")}
-              className="min-h-[110px]"
-              data-testid="edit-extra-notes"
-            />
-          </div>
+        <div className="space-y-field">
+          <StepIntro title={t("Layout & Notes")} description={t("Fine-tune layout behavior and add optional notes.")} />
+          <SettingRow label={t("Preserve Layout")} htmlFor="edit-preserve-layout">
+            <Switch id="edit-preserve-layout" checked={preserveLayout} onCheckedChange={setPreserveLayout} data-testid="edit-preserve-layout" />
+          </SettingRow>
+          <VoiceTextField id="edit-notes" label={t("Additional notes (optional)")} value={extraNotes} onChange={setExtraNotes}
+            placeholder={t("Any additional constraints or quality notes...")} data-testid="edit-extra-notes" />
         </div>
       );
     }
@@ -705,11 +476,12 @@ export function PostEditDialog({
       open={open}
       onOpenChange={(nextOpen) => {
         if (viewMode === "generating") return;
-        onOpenChange(nextOpen);
+        if (nextOpen || discardEdit()) onOpenChange(nextOpen);
       }}
     >
       <DialogContent
-        className="max-w-2xl w-[90vw] sm:w-full rounded-xl sm:rounded-lg max-h-[100dvh] sm:max-h-[90vh] overflow-y-auto overflow-x-hidden"
+        className="max-w-2xl overflow-x-hidden"
+        showCloseButton={viewMode !== "generating"}
         data-testid="dialog-post-edit"
       >
         <AnimatePresence mode="wait">
@@ -720,39 +492,21 @@ export function PostEditDialog({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
             >
-              <DialogHeader className="space-y-3 text-left pt-6">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <DialogTitle>
-                      {isCarouselSlide
-                        ? t("Edit slide {n}").replace("{n}", String((slideIndex ?? 0) + 1))
-                        : t(currentStepTitle)}
-                    </DialogTitle>
-                    <span className="text-xs text-muted-foreground">
-                      {t("Step")} {step + 1} {t("of")} {TOTAL_STEPS}
-                    </span>
-                  </div>
-                  <Progress value={((step + 1) / TOTAL_STEPS) * 100} className="h-2" />
-                </div>
-                {isCarouselSlide && slideIndex === 0 && (
-                  <div className="rounded-md border border-yellow-500/50 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-700 dark:text-yellow-300">
-                    {t("Editing slide 1 may affect the visual style of the rest of the carousel.")}
-                  </div>
-                )}
-                <DialogDescription className="sr-only">
-                  {t("Complete one choice at a time to build your edit request.")}
-                </DialogDescription>
-              </DialogHeader>
+              <StepHeader step={step} total={TOTAL_STEPS} description={t("Complete one choice at a time to build your edit request.")}
+                title={isCarouselSlide ? t("Edit slide {n}").replace("{n}", String((slideIndex ?? 0) + 1)) : t(currentStepTitle)} />
+              {isCarouselSlide && slideIndex === 0 && (
+                <Alert variant="warning" className="mt-5">{t("Editing slide 1 may affect the visual style of the rest of the carousel.")}</Alert>
+              )}
 
               <div className="mt-6">{renderStepContent()}</div>
 
-              <div className="mt-6 flex items-center justify-between gap-3">
+              <div className="mt-7 flex items-end justify-between gap-3">
                 {step > 0 ? (
                   <Button
                     variant="ghost"
                     onClick={() => setStep((s) => Math.max(s - 1, 0))}
                   >
-                    <ChevronLeft className="w-4 h-4 mr-1" />
+                    <ChevronLeft aria-hidden="true" />
                     {t("Back")}
                   </Button>
                 ) : (
@@ -768,11 +522,11 @@ export function PostEditDialog({
                 {step < TOTAL_STEPS - 1 ? (
                   <Button onClick={handleNextStep} data-testid="button-edit-step-next">
                     {t("Next")}
-                    <ChevronRight className="w-4 h-4 ml-1" />
+                    <ChevronRight aria-hidden="true" />
                   </Button>
                 ) : (
-                  <Button onClick={handleGenerateEdit} data-testid="button-generate-edit">
-                    <Sparkles className="w-4 h-4 mr-2" />
+                  <Button variant="brand" onClick={handleGenerateEdit} data-testid="button-generate-edit">
+                    <Sparkles aria-hidden="true" />
                     {isCarouselSlide ? t("Edit Slide") : isVideo ? t("Generate Video") : t("Generate Edit")}
                   </Button>
                 )}
@@ -784,17 +538,10 @@ export function PostEditDialog({
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0, scale: 0.96 }}
-              className="p-8 flex flex-col items-center justify-center text-center"
+              className="py-8"
             >
-              <div className="mb-6">
-                <GeneratingLoader size={0.6} />
-              </div>
-              <h2 className="text-xl font-semibold mb-2">{t("Creating Your Post")}</h2>
-              <p className="text-sm text-muted-foreground mb-6">{progressMessage ? t(progressMessage) : ""}</p>
-              <div className="w-full max-w-sm">
-                <Progress value={progress} className="h-2" data-testid="progress-bar-edit" />
-                <p className="text-xs text-muted-foreground text-center mt-2">{Math.round(progress)}%</p>
-              </div>
+              <DialogTitle className="sr-only">{t("Creating Your Post")}</DialogTitle>
+              <GeneratingLoader title={t("Creating Your Post")} message={progressMessage ? t(progressMessage) : ""} progress={progress} />
             </motion.div>
           )}
         </AnimatePresence>

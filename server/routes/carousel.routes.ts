@@ -354,10 +354,17 @@ async function handleCarouselGeneration(req: Request, res: Response, { user, sup
         .eq("user_id", user.id)
         .maybeSingle();
     if (existingPost) {
-        // JSON 200, not SSE. Client must handle this code path.
+        const { data: slides, error } = await adminSb.from("post_slides")
+            .select("slide_number, image_url").eq("post_id", existingPost.id).order("slide_number");
+        if (error || !slides?.length) return res.status(409).json({ message: "Check your gallery before retrying." });
         return res.status(200).json({
             idempotent: true,
             post: existingPost,
+            status: existingPost.status,
+            saved_slide_count: slides.length,
+            slides,
+            image_urls: slides.map(slide => slide.image_url),
+            caption: existingPost.caption,
         });
     }
 
@@ -500,6 +507,7 @@ async function handleCarouselGeneration(req: Request, res: Response, { user, sup
             brand: brand as any,
             styleCatalog,
             prompt: parsed.prompt,
+            referenceImages: parsed.reference_images,
             slideCount: parsed.slide_count,
             aspectRatio: parsed.aspect_ratio,
             postMood: parsed.post_mood,
@@ -684,6 +692,7 @@ async function handleCarouselGeneration(req: Request, res: Response, { user, sup
         post: finalPost,
         status: result.status,
         saved_slide_count: result.slideCount,
+        slides: result.slides.map(s => ({ slide_number: s.slideNumber, image_url: s.imageUrl })),
         image_urls: result.slides.map((s) => s.imageUrl),
         caption: result.caption,
     });

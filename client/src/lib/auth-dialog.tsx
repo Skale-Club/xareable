@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
 
 export type AuthDialogTab = "signin" | "signup" | "reset";
 
@@ -17,15 +17,13 @@ export function AuthDialogProvider({ children }: { children: ReactNode }) {
   const [initialTab, setInitialTab] = useState<AuthDialogTab>("signin");
   const [redirectPath, setRedirectPath] = useState<string>("/dashboard");
 
-  function openDialog(tab: AuthDialogTab = "signin", redirect?: string) {
+  const openDialog = useCallback((tab: AuthDialogTab = "signin", redirect?: string) => {
     setInitialTab(tab);
     setRedirectPath(redirect || "/dashboard");
     setIsOpen(true);
-  }
+  }, []);
 
-  function closeDialog() {
-    setIsOpen(false);
-  }
+  const closeDialog = useCallback(() => setIsOpen(false), []);
 
   return (
     <AuthDialogContext.Provider

@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { previewBase } from "./lib/preview-base.js";
 import { createAdminSupabase } from "./supabase.js";
 import { trackMarketingEvent } from "./integrations/marketing.js";
 import { captureException } from "./lib/observability.js";
@@ -56,7 +57,9 @@ export const stripe = {
 };
 
 function getAppUrl(): string {
-  return process.env.APP_URL || "http://localhost:5000";
+  const origin = (process.env.APP_URL || "http://localhost:5000").replace(/\/+$/, "");
+  const prefix = previewBase();
+  return origin.endsWith(prefix) ? origin : origin + prefix;
 }
 
 type BillingModel = "credits_topup" | "subscription_overage";
@@ -355,7 +358,7 @@ export async function createCreditCheckoutSession(
         type: "credit_purchase",
       },
     },
-    success_url: `${getAppUrl()}/billing?success=1`,
+    success_url: `${getAppUrl()}/billing?success=1&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${getAppUrl()}/billing?canceled=1`,
     metadata: {
       userId,
@@ -408,7 +411,7 @@ export async function createSubscriptionCheckoutSession(
         planKey: String(plan.plan_key || planKey),
       },
     },
-    success_url: `${getAppUrl()}/billing?success=1`,
+    success_url: `${getAppUrl()}/billing?success=1&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${getAppUrl()}/billing?canceled=1`,
   });
 

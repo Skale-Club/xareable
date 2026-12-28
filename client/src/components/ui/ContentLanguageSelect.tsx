@@ -1,59 +1,28 @@
-import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES, type SupportedLanguage } from "@shared/schema";
-import { Label } from "@/components/ui/label";
+import { FormField } from "@/components/ui/form-field";
 import { LanguageFlagIcon } from "@/components/ui/LanguageFlagIcon";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-} from "@/components/ui/select";
+import { OptionSelect } from "@/components/ui/option-select";
+import { useTranslation } from "@/hooks/useTranslation";
+import { SUPPORTED_LANGUAGES, LANGUAGE_NAMES, type SupportedLanguage } from "@shared/schema";
 
-interface ContentLanguageSelectProps {
+export function ContentLanguageSelect({ id = "content-language", value, onChange, label = "Content Language", disabled }: {
+  id?: string;
   value: SupportedLanguage;
   onChange: (value: SupportedLanguage) => void;
+  /** An empty label leaves only the dropdown. */
   label?: string;
-}
-
-export function ContentLanguageSelect({
-  value,
-  onChange,
-  label = "Content Language",
-}: ContentLanguageSelectProps) {
-  return (
-    <div className={label ? "space-y-2.5" : ""}>
-      {label && (
-        <Label className="text-xs font-medium uppercase tracking-[0.08em] text-muted-foreground">
-          {label}
-        </Label>
-      )}
-      <Select value={value} onValueChange={(next) => onChange(next as SupportedLanguage)}>
-        <SelectTrigger
-          className="border-border/60 bg-background/40 text-sm"
-          data-testid="content-language-select"
-        >
-          <div className="flex items-center gap-2 text-sm text-foreground/90">
-            <LanguageFlagIcon language={value} className="h-3.5 w-3.5 shrink-0 opacity-90" />
-            <span className="truncate">{LANGUAGE_NAMES[value]}</span>
-          </div>
-        </SelectTrigger>
-        <SelectContent>
-          {SUPPORTED_LANGUAGES.map((lang) => (
-            <SelectItem
-              key={lang}
-              value={lang}
-              data-testid={`content-language-option-${lang}`}
-            >
-              <span className="flex items-center gap-2 text-sm">
-                <LanguageFlagIcon
-                  language={lang as SupportedLanguage}
-                  className="h-3.5 w-3.5 shrink-0 opacity-80"
-                />
-                <span>{LANGUAGE_NAMES[lang as SupportedLanguage]}</span>
-              </span>
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </div>
+  disabled?: boolean;
+}) {
+  const { t } = useTranslation();
+  const select = (
+    <OptionSelect id={id} label={label ? undefined : t("Content Language")} value={value} onChange={onChange} disabled={disabled} testId="content-language-select"
+      options={SUPPORTED_LANGUAGES.map(language => ({
+        value: language,
+        label: (
+          <span className="flex items-center gap-2">
+            <LanguageFlagIcon language={language} className="size-4 shrink-0" />{LANGUAGE_NAMES[language]}
+          </span>
+        ),
+      }))} />
   );
+  return label ? <FormField label={t(label)} htmlFor={id}>{select}</FormField> : select;
 }

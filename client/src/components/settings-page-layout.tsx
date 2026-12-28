@@ -1,3 +1,4 @@
+import { PageHeader } from "@/components/ui/page";
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Building2, ChevronDown, ImageIcon, ImagePlus, ListTree, Palette, Plug, Share2, Sparkles, type LucideIcon } from "lucide-react";
 import { Link } from "wouter";
@@ -58,7 +59,7 @@ function SettingsNavigation({ groups, activeSection, onNavigate }: {
     <nav aria-label={t("Settings sections")} className="space-y-5 p-3">
       {groups.map(group => (
         <div key={group.title} className="space-y-1">
-          <p className="px-2 text-xs font-semibold text-muted-foreground">{t(group.title)}</p>
+          <p className="px-3.5 text-xs text-muted-foreground">{t(group.title)}</p>
           <ul className="space-y-0.5">
             {group.items.map(item => {
               const active = item.section === activeSection;
@@ -69,11 +70,10 @@ function SettingsNavigation({ groups, activeSection, onNavigate }: {
                     onClick={onNavigate}
                     data-testid={"settings-nav-" + item.section}
                     className={cn(
-                      "relative flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors",
+                      "relative flex min-h-10 items-center gap-2.5 rounded-full px-3.5 text-sm transition-colors",
                       "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
                       active ? "bg-accent font-medium text-accent-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
                     )}>
-                    {active && <span aria-hidden="true" className="absolute inset-y-2.5 left-0 w-0.5 rounded-r bg-current" />}
                     <item.icon aria-hidden="true" className="size-4 shrink-0" />
                     <span className="min-w-0 break-words">{t(item.title)}</span>
                   </Link>
@@ -124,35 +124,27 @@ export function SettingsPageLayout({ title, description, eyebrow, headerAction, 
 
   return (
     <div className="flex min-h-0 flex-1" data-testid={testId}>
-      <aside className="hidden w-48 shrink-0 flex-col overflow-y-auto border-r bg-card/60 lg:flex"
+      <aside className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r pt-5 lg:flex"
         data-testid="settings-navigation-desktop">
-        <p className="border-b px-5 py-4 text-sm font-semibold">{t("Settings")}</p>
         <SettingsNavigation groups={groups} activeSection={activeSection} />
       </aside>
       <div ref={contentRef} className="min-w-0 flex-1 overflow-auto">
-        <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6">
-          <header className="flex flex-wrap items-center justify-between gap-3">
-            <div className="min-w-0">
-              {eyebrow && <p className="text-sm text-muted-foreground">{eyebrow}</p>}
-              <h1 className="break-words text-2xl font-bold tracking-tight" data-testid={titleTestId}>{title}</h1>
-              {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
-            </div>
-            {headerAction}
-          </header>
+        <div className="w-full space-y-6 p-4 sm:p-8">
+          <PageHeader title={title} description={description} eyebrow={eyebrow} actions={headerAction} titleTestId={titleTestId} />
           <div className="lg:hidden">
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
               <SheetTrigger asChild>
                 <Button variant="outline" data-testid="settings-navigation-trigger" aria-label={t("Settings sections")}
                   className="w-full justify-start gap-2.5 sm:w-auto" onKeyDown={closeWithEscape}>
-                  <ListTree aria-hidden="true" className="size-4" />
+                  <ListTree aria-hidden="true" />
                   <span className="min-w-0 flex-1 text-left">{t(activeTitle)}</span>
-                  <ChevronDown aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                  <ChevronDown aria-hidden="true" className="text-muted-foreground" />
                 </Button>
               </SheetTrigger>
               <SheetContent side="left" aria-describedby={undefined} onKeyDownCapture={closeWithEscape}
-                className="w-[min(19rem,85vw)] overflow-y-auto bg-card p-0"
+                className="w-[min(19rem,85vw)] overflow-y-auto p-0"
                 data-testid="settings-navigation-mobile">
-                <SheetTitle className="border-b py-4 pl-5 pr-12 text-sm font-semibold">{t("Settings sections")}</SheetTitle>
+                <SheetTitle className="border-b py-4 pl-5 pr-12 section-title">{t("Settings sections")}</SheetTitle>
                 <SettingsNavigation groups={groups} activeSection={activeSection} onNavigate={() => setMenuOpen(false)} />
               </SheetContent>
             </Sheet>

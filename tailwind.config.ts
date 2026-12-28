@@ -5,10 +5,19 @@ export default {
   content: ["./client/index.html", "./client/src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
+      // The three distances of every form: label to field, field to field, group to group.
+      spacing: {
+        label: "0.625rem",
+        field: "1.75rem",
+        group: "2.75rem",
+      },
       borderRadius: {
-        lg: ".5625rem", /* 9px */
-        md: ".375rem", /* 6px */
-        sm: ".1875rem", /* 3px */
+        "3xl": "2rem", /* 32px: the landing picture */
+        "2xl": "1.5rem", /* 24px: cards, dialogs, panels */
+        xl: "1.25rem", /* 20px: tiles and choices */
+        lg: "1rem", /* 16px: notices, icon tiles */
+        md: ".75rem", /* 12px: fields */
+        sm: ".5rem", /* 8px: menu items */
       },
       colors: {
         // Flat / base colors (regular buttons)
@@ -51,6 +60,8 @@ export default {
           foreground: "hsl(var(--destructive-foreground) / <alpha-value>)",
           border: "var(--destructive-border)",
         },
+        success: "hsl(var(--success) / <alpha-value>)",
+        warning: "hsl(var(--warning) / <alpha-value>)",
         ring: "hsl(var(--ring) / <alpha-value>)",
         chart: {
           "1": "hsl(var(--chart-1) / <alpha-value>)",
@@ -83,7 +94,8 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['"Plus Jakarta Sans"', "var(--font-sans)", "sans-serif"],
+        sans: ["var(--font-sans)"],
+        display: ["var(--font-display)"],
         serif: ["var(--font-serif)"],
         mono: ["var(--font-mono)"],
       },

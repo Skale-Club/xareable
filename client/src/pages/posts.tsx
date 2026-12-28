@@ -1,27 +1,26 @@
+import { dateLocale } from "@/lib/locale";
+import { PostKindBadge } from "@/components/post-kind-badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Pager } from "@/components/ui/pager";
+import { IconAction } from "@/components/ui/icon-action";
+import { Badge } from "@/components/ui/badge";
+import { PostTile, postGridClass } from "@/components/ui/post-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Page, PageHeader } from "@/components/ui/page";
 import { useState, useEffect, useRef } from "react";
 import { useAuth } from "@/lib/auth";
 import { usePostCreator } from "@/lib/post-creator";
 import { usePostViewer } from "@/lib/post-viewer";
 import { supabase } from "@/lib/supabase";
 import { apiRequest } from "@/lib/queryClient";
+import { fetchSSE } from "@/lib/sse-fetch";
+import { buildCarouselSlideQuickRemakeRequest, buildQuickRemakeRequest } from "@/lib/quick-remake";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { ImageIcon, Trash2, Plus, ChevronLeft, ChevronRight, VideoIcon, RotateCcw, LayoutPanelTop, Sparkles } from "lucide-react";
-import { motion } from "framer-motion";
+import { useMenuHidden } from "@/components/ui/sidebar";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { ImageIcon, Trash2, Plus, RotateCcw } from "lucide-react";
 import { PageLoader } from "@/components/page-loader";
 import { ExpirationBadge } from "@/components/expiration-timer";
 import type { PostGalleryItem } from "@shared/schema";
@@ -31,69 +30,33 @@ import { QuickRemakeGeneratingState } from "@/components/quick-remake-generating
 const POSTS_PER_PAGE = 12;
 const MAX_BACKFILL_RETRIES = 2;
 
-function assertNever(x: never): never {
-  throw new Error(`Unhandled content_type: ${String(x)}`);
-}
-
-function getContentTypeIcon(
-  contentType: PostGalleryItem["content_type"],
-  t: (key: string) => string,
-): JSX.Element {
-  switch (contentType) {
-    case "image":
-      return (
-        <div
-          className="absolute top-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white flex items-center justify-center"
-          aria-label={t("Image post")}
-        >
-          <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
-        </div>
-      );
-    case "video":
-      return (
-        <div
-          className="absolute top-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white flex items-center justify-center"
-          aria-label={t("Video post")}
-        >
-          <VideoIcon className="w-3.5 h-3.5" aria-hidden="true" />
-        </div>
-      );
-    case "carousel":
-      return (
-        <div
-          className="absolute top-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white flex items-center justify-center"
-          aria-label={t("Carousel post")}
-        >
-          <LayoutPanelTop className="w-3.5 h-3.5" aria-hidden="true" />
-        </div>
-      );
-    case "enhancement":
-      return (
-        <div
-          className="absolute top-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-white flex items-center justify-center"
-          aria-label={t("Enhancement post")}
-        >
-          <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-        </div>
-      );
-    default:
-      return assertNever(contentType);
-  }
-}
-
 type GalleryPost = PostGalleryItem & {
   preview_source_url?: string | null;
   preview_version_number?: number | null;
+  preview_version_id: string | null;
+  original_thumbnail_url: string | null;
 };
 
 export default function PostsPage() {
   const { user } = useAuth();
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    const refresh = () => setRefreshTick(prev => prev + 1);
+    window.addEventListener("online", refresh);
+    return () => {
+      mounted.current = false;
+      window.removeEventListener("online", refresh);
+    };
+  }, []);
   const { openCreator, createdVersion } = usePostCreator();
   const { openViewer, viewingPost } = usePostViewer();
+  const menuHidden = useMenuHidden();
   const { toast } = useToast();
   const { language, t } = useTranslation();
   const [posts, setPosts] = useState<GalleryPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [remakingPostId, setRemakingPostId] = useState<string | null>(null);
   const [quickRemakeProgress, setQuickRemakeProgress] = useState(0);
   const [quickRemakeMessage, setQuickRemakeMessage] = useState("");
@@ -125,6 +88,7 @@ export default function PostsPage() {
     }
 
     let isMounted = true;
+    setLoadFailed(false);
     setLoading(true);
     const sb = supabase();
 
@@ -156,6 +120,7 @@ export default function PostsPage() {
             .from("posts")
             .select("id, created_at, image_url, thumbnail_url, content_type, caption, ai_prompt_used, expires_at")
             .eq("user_id", user.id)
+            .is("trashed_at", null)
             .order("created_at", { ascending: false })
             .range(from, to);
           postRows = fallback.data || [];
@@ -167,6 +132,7 @@ export default function PostsPage() {
             .from("posts")
             .select("id, created_at, image_url, thumbnail_url, content_type, caption, ai_prompt_used")
             .eq("user_id", user.id)
+            .is("trashed_at", null)
             .order("created_at", { ascending: false })
             .range(from, to);
           postRows = fallback.data || [];
@@ -178,6 +144,7 @@ export default function PostsPage() {
             .from("posts")
             .select("id, created_at, image_url, caption, ai_prompt_used")
             .eq("user_id", user.id)
+            .is("trashed_at", null)
             .order("created_at", { ascending: false })
             .range(from, to);
           postRows = fallback.data || [];
@@ -195,23 +162,25 @@ export default function PostsPage() {
         const postIds = postRows.map((post) => post.id);
         let versionsByPost: Record<
           string,
-          Array<{ image_url: string; thumbnail_url: string | null; version_number: number }>
+          Array<{ id: string; image_url: string; thumbnail_url: string | null; version_number: number }>
         > = {};
 
         if (postIds.length > 0) {
           const { data: versionRows, error: versionsError } = await sb
             .from("post_versions")
-            .select("post_id, image_url, thumbnail_url, version_number")
+            .select("id, post_id, image_url, thumbnail_url, version_number")
             .in("post_id", postIds);
 
-          if (!versionsError && versionRows) {
+          if (versionsError) throw versionsError;
+          if (versionRows) {
             versionsByPost = versionRows.reduce((
-              acc: Record<string, Array<{ image_url: string; thumbnail_url: string | null; version_number: number }>>,
+              acc: Record<string, Array<{ id: string; image_url: string; thumbnail_url: string | null; version_number: number }>>,
               row,
             ) => {
               if (!row.post_id) return acc;
               if (!acc[row.post_id]) acc[row.post_id] = [];
               acc[row.post_id].push({
+                id: row.id,
                 image_url: row.image_url,
                 thumbnail_url: row.thumbnail_url || null,
                 version_number: row.version_number,
@@ -229,7 +198,7 @@ export default function PostsPage() {
             }
 
             return latest;
-          }, null as { image_url: string; thumbnail_url: string | null; version_number: number } | null);
+          }, null as { id: string; image_url: string; thumbnail_url: string | null; version_number: number } | null);
 
           const isVideoPost = post.content_type === "video" || isVideoUrl(post.image_url);
 
@@ -238,7 +207,7 @@ export default function PostsPage() {
           // For images: prefer the latest version's full image, fall back to thumbnails, then original.
           let cardPreviewUrl: string | null;
           if (isVideoPost) {
-            cardPreviewUrl = latestVersion?.thumbnail_url || post.thumbnail_url || null;
+            cardPreviewUrl = (latestVersion ?? post).thumbnail_url || null;
           } else if (latestVersion) {
             cardPreviewUrl = latestVersion.thumbnail_url || latestVersion.image_url || post.thumbnail_url || post.image_url;
           } else {
@@ -254,11 +223,11 @@ export default function PostsPage() {
             created_at: post.created_at,
             image_url: cardPreviewUrl,
             original_image_url: post.image_url,
-            thumbnail_url: isVideoPost
-              ? (latestVersion?.thumbnail_url || null)
-              : (post.thumbnail_url || null),
-            preview_source_url: previewSourceUrl,
-            preview_version_number: isVideoPost ? (latestVersion?.version_number || null) : null,
+            original_thumbnail_url: post.thumbnail_url ?? null,
+            thumbnail_url: (latestVersion ?? post).thumbnail_url ?? null,
+            preview_source_url: latestVersion?.image_url ?? previewSourceUrl,
+            preview_version_number: latestVersion?.version_number ?? null,
+            preview_version_id: latestVersion?.id ?? null,
             content_type: isVideoPost ? "video" : (post.content_type ?? "image"),
             slide_count: typeof post.slide_count === "number" ? post.slide_count : null,
             status: typeof post.status === "string" ? post.status : "generated",
@@ -272,14 +241,18 @@ export default function PostsPage() {
 
         if (!isMounted) return;
 
+        const lastPage = Math.max(1, Math.ceil((count || 0) / POSTS_PER_PAGE));
+        if (currentPage > lastPage) {
+          setCurrentPage(lastPage);
+          return;
+        }
         setTotalCount(count || 0);
         setPosts(galleryPosts);
       } catch (error) {
         if (!isMounted) return;
 
         console.error("Failed to load posts:", error);
-        setPosts([]);
-        setTotalCount(0);
+        setLoadFailed(true);
         toast({
           title: t("Failed to load posts"),
           description: t("Please try refreshing the page."),
@@ -360,15 +333,14 @@ export default function PostsPage() {
 
         thumbnailBackfillInFlight.current.add(post.id);
         try {
-          const sourceUrl = post.content_type === "video"
-            ? post.preview_source_url
-            : post.original_image_url;
+          const sourceUrl = post.preview_source_url;
           if (!sourceUrl) continue;
 
           const previewBlob = post.content_type === "video"
             ? await extractVideoThumbnailWebp(sourceUrl)
             : await createImagePreviewWebp(sourceUrl);
 
+          if (cancelled) break;
           if (post.content_type === "video") {
             const localUrl = URL.createObjectURL(previewBlob);
             setLocalVideoThumbUrls((current) => {
@@ -379,11 +351,13 @@ export default function PostsPage() {
           }
 
           const base64 = await blobToBase64(previewBlob);
+          if (cancelled) break;
           const response = await apiRequest("POST", `/api/posts/${post.id}/thumbnail`, {
             file: base64,
             contentType: "image/webp",
-            ...(post.content_type === "video" && post.preview_version_number
-              ? { version_number: post.preview_version_number }
+            source_url: sourceUrl,
+            ...(post.preview_version_number
+              ? { version_number: post.preview_version_number, version_id: post.preview_version_id }
               : {}),
           });
           const payload = await response.json() as { thumbnail_url?: string };
@@ -435,6 +409,8 @@ export default function PostsPage() {
       await apiRequest("DELETE", `/api/posts/${postId}`);
       setPosts((prev) => prev.filter((p) => p.id !== postId));
       setTotalCount((prev) => Math.max(0, prev - 1));
+      if (posts.length === 1 && currentPage > 1) setCurrentPage(currentPage - 1);
+      else setRefreshTick(value => value + 1);
       setPendingDeletePostId(null);
     } catch (error) {
       console.error("Delete failed:", error);
@@ -458,32 +434,16 @@ export default function PostsPage() {
 
     const sb = supabase();
     const targetPost = posts.find((item) => item.id === postId);
+    if (!targetPost) return;
     const isVideoPost = targetPost?.content_type === "video";
     setRemakingPostId(postId);
     setQuickRemakeProgress(0);
-    setQuickRemakeMessage("Creating a new variation...");
-    const progressInterval = setInterval(() => {
-      setQuickRemakeProgress((value) => {
-        if (value < 30) {
-          setQuickRemakeMessage("Analyzing current design...");
-          return value + 2;
-        }
-        if (value < 65) {
-          setQuickRemakeMessage("Applying new creative variation...");
-          return value + 1.5;
-        }
-        if (value < 92) {
-          setQuickRemakeMessage(isVideoPost ? "Rendering your remade video..." : "Rendering your remade image...");
-          return value + 0.8;
-        }
-        return value;
-      });
-    }, 300);
+    setQuickRemakeMessage(t("Creating a new variation..."));
 
     try {
       const { data, error } = await sb
         .from("posts")
-        .select("ai_prompt_used")
+        .select("ai_prompt_used, generation_params")
         .eq("id", postId)
         .single();
 
@@ -496,73 +456,45 @@ export default function PostsPage() {
         throw new Error(t("This post has no saved generation prompt."));
       }
 
-      const remixPrompt = `Create a new variation of this image while preserving the same core message, brand consistency, and visual direction. Original generation intent: ${aiPromptUsed}`;
-
-      const response = await apiRequest("POST", "/api/edit-post", {
-        post_id: postId,
-        edit_prompt: remixPrompt,
-        content_language: language,
-        source: "quick_remake",
-        idempotency_key: crypto.randomUUID(),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json() as { error?: string; message?: string };
-        if (errorData.error === "quick_remake_limit_reached") {
-          toast({
-            title: t("Quick Remake limit reached"),
-            description: t("Upgrade to a paid plan for unlimited quick remakes."),
-            variant: "destructive",
-          });
-          return;
-        }
-        throw new Error(errorData.message || t("Quick remake failed"));
-      }
-
-      const payload = await response.json() as {
+      const carousel = targetPost.content_type === "carousel";
+      const params = { postId, aiPromptUsed, contentLanguage: data.generation_params?.content_language ?? language };
+      const slide = carousel ? await sb.from("post_slides").select("id").eq("post_id", postId)
+        .order("slide_number").limit(1).single() : null;
+      if (carousel && !slide?.data) throw new Error(t("Could not load slides"));
+      const payload: {
+        recovered?: boolean;
+        caption?: string;
         version_number?: number;
         image_url?: string;
         thumbnail_url?: string | null;
-      };
+      } = {};
+      await fetchSSE(carousel ? "/api/carousel/slide/edit" : "/api/edit-post",
+        carousel ? buildCarouselSlideQuickRemakeRequest({ ...params, slideId: slide!.data!.id })
+          : buildQuickRemakeRequest({ ...params, versionId: targetPost.preview_version_id, mediaType: isVideoPost ? "video" : "image", generationParams: data.generation_params }), {
+          onProgress: ({ progress, message }) => { setQuickRemakeProgress(progress); setQuickRemakeMessage(t(message)); },
+          onComplete: result => Object.assign(payload, result),
+        });
+      if (!payload.image_url) throw new Error(t("Check your gallery before retrying."));
 
-      if (
-        isVideoPost &&
-        postId &&
-        typeof payload.version_number === "number" &&
-        payload.version_number > 0 &&
-        payload.image_url &&
-        !payload.thumbnail_url
-      ) {
-        try {
-          const previewBlob = await extractVideoThumbnailWebp(payload.image_url);
-          const previewBase64 = await blobToBase64(previewBlob);
-          await apiRequest("POST", `/api/posts/${postId}/thumbnail`, {
-            file: previewBase64,
-            contentType: "image/webp",
-            version_number: payload.version_number,
-          });
-        } catch (previewError) {
-          console.warn("Video version thumbnail generation failed:", previewError);
-        }
-      }
-
+      if (!mounted.current) return;
+      if (payload.recovered) toast({ title: t("Saved. Check the caption and usage before trying again.") });
       setQuickRemakeProgress(100);
-      setQuickRemakeMessage("Done!");
+      setQuickRemakeMessage(t("Done!"));
       const selectedPost = posts.find((item) => item.id === postId);
       if (selectedPost) {
         openViewer({
           id: selectedPost.id,
           user_id: user?.id || "",
           image_url: selectedPost.original_image_url,
-          thumbnail_url: selectedPost.thumbnail_url || null,
+          thumbnail_url: selectedPost.original_thumbnail_url,
           content_type: selectedPost.content_type,
           slide_count: selectedPost.slide_count ?? null,
           idempotency_key: null,
-          caption: selectedPost.caption,
+          caption: payload.caption ?? selectedPost.caption,
           ai_prompt_used: aiPromptUsed,
           base_image_url: null,
           typography_meta: null,
-          generation_params: null,
+          generation_params: data.generation_params,
           status: selectedPost.status ?? "generated",
           created_at: selectedPost.created_at,
           expires_at: selectedPost.expires_at,
@@ -579,11 +511,10 @@ export default function PostsPage() {
           : t("Could not remake this post right now.");
       toast({
         title: t("Quick Remake failed"),
-        description: message,
+        description: t(message),
         variant: "destructive",
       });
     } finally {
-      clearInterval(progressInterval);
       setRemakingPostId(null);
     }
   }
@@ -596,330 +527,104 @@ export default function PostsPage() {
   }
 
   function formatDate(dateStr: string) {
-    const locale = language === "pt" ? "pt-BR" : language === "es" ? "es-ES" : "en-US";
+    const locale = dateLocale(language);
 
     return new Date(dateStr).toLocaleDateString(locale, {
       month: "short",
       day: "numeric",
-      year: "numeric",
+      year: new Date(dateStr).getFullYear() === new Date().getFullYear() ? undefined : "numeric",
     });
   }
 
+  const coverUrl = (post: GalleryPost) =>
+    (post.content_type === "video" && (post.thumbnail_url || localVideoThumbUrls[post.id])) || post.image_url || undefined;
+
   return (
-    <div className="flex-1 overflow-auto" data-testid="posts-page">
-      <div className="w-full mx-auto p-6">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold tracking-tight" data-testid="text-posts-title">
-            {t("Posts")}
-          </h1>
-          <p className="text-muted-foreground mt-1">
-            {t("Your generated social media posts live here. Start a new one from the first tile.")}
-          </p>
+    <Page testId="posts-page">
+      <PageHeader title={t("Posts")} titleTestId="text-posts-title" actions={menuHidden && (
+        <Button variant="brand" onClick={() => openCreator()} data-testid="button-create-post">
+          <Plus aria-hidden="true" />
+          {t("New Post")}
+        </Button>
+      )} />
+
+      {loading && <PageLoader fullscreen={false} />}
+
+      {loadFailed && <EmptyState compact icon={ImageIcon} title={t("Could not load posts.")}
+        action={<Button variant="outline" onClick={() => setRefreshTick(v => v + 1)}>{t("Retry")}</Button>} />}
+      {!loading && !loadFailed && totalCount === 0 && (
+        <EmptyState icon={ImageIcon} title={t("Create your first post")} testId="posts-empty"
+          description={t("Tell Xareable what you want to announce and it makes the image and the caption in your brand's style.")} />
+      )}
+
+      {!loading && !loadFailed && (
+        <div className={postGridClass}>
+          {posts.map((post, index) => (
+            <PostTile
+              key={post.id}
+              testId={`card-post-${post.id}`}
+              // The newest post leads the page at double size.
+              featured={index === 0 && currentPage === 1 && posts.length > 2}
+              imageUrl={coverUrl(post)}
+              caption={post.caption}
+              meta={formatDate(post.created_at)}
+              stacked={post.content_type === "carousel"}
+              selected={viewingPost?.id === post.id}
+              openLabel={t("View post")}
+              onOpen={() => openViewer({
+                id: post.id,
+                user_id: user?.id || "",
+                image_url: post.original_image_url,
+                thumbnail_url: post.original_thumbnail_url,
+                content_type: post.content_type,
+                slide_count: post.slide_count ?? null,
+                idempotency_key: null,
+                caption: post.caption,
+                ai_prompt_used: post.ai_prompt_used || null,
+                base_image_url: null,
+                typography_meta: null,
+                generation_params: null,
+                status: post.status ?? "generated",
+                created_at: post.created_at,
+                expires_at: post.expires_at,
+                trashed_at: null,
+                feedback: null,
+              })}
+              status={post.status === "draft"
+                ? <Badge variant="overlay" data-testid={`badge-draft-${post.id}`}>{t("Draft")}</Badge>
+                : post.version_count > 0 && <Badge variant="overlay">V{post.version_count + 1}</Badge>}
+              kind={<>
+                <PostKindBadge type={post.content_type} slideCount={post.slide_count} testId={`badge-${post.content_type}-${post.id}`} />
+                <ExpirationBadge expiresAt={post.expires_at} />
+              </>}
+              actions={<>
+                <IconAction onHover icon={RotateCcw} label={t("Quick Remake")} disabled={remakingPostId === post.id}
+                  onClick={() => setPendingQuickRemakePostId(post.id)} data-testid={`button-quick-remake-${post.id}`} />
+                <IconAction onHover icon={Trash2} label={t("Delete")}
+                  onClick={() => setPendingDeletePostId(post.id)} data-testid={`button-delete-${post.id}`} />
+              </>}
+            />
+          ))}
         </div>
+      )}
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4">
-          <motion.button
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            onClick={() => openCreator()}
-            className="h-full min-h-[240px] rounded-xl border-2 border-dashed border-border hover:border-violet-400/70 hover:bg-violet-400/5 transition-all p-5 text-left"
-            data-testid="card-create-post"
-          >
-            <div className="h-full flex flex-col justify-between">
-              <div className="w-12 h-12 rounded-xl bg-violet-400/15 flex items-center justify-center">
-                <Plus className="w-6 h-6 text-pink-400" />
-              </div>
-              <div>
-                <p className="font-semibold text-base">{t("Create New Post")}</p>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {t("Open the guided popup and build one post at a time.")}
-                </p>
-              </div>
-            </div>
-          </motion.button>
+      {!loading && <Pager page={currentPage} totalPages={totalPages} onPage={setCurrentPage} total={`${totalCount} ${t("posts total")}`} />}
 
-          {loading && <PageLoader fullscreen={false} />}
+      <ConfirmDialog open={!!pendingDeletePostId} onClose={() => setPendingDeletePostId(null)} onConfirm={() => void handleConfirmDelete()}
+        title={t("Delete post?")} description={t("Deleting here is permanent. Only expired posts move to Trash.")} confirmLabel={t("Delete Forever")}
+        pending={isDeleting} destructive testId="button-confirm-delete-post" />
 
-          {!loading &&
-            posts.map((post, i) => (
-              <motion.div
-                key={post.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(i * 0.04, 0.2) }}
-              >
-                <Card
-                  className={`group cursor-pointer hover-elevate transition-all ${viewingPost?.id === post.id ? "ring-2 ring-primary" : ""}`}
-                  onClick={() => openViewer({
-                    id: post.id,
-                    user_id: user?.id || "",
-                    image_url: post.original_image_url,
-                    thumbnail_url: post.thumbnail_url || null,
-                    content_type: post.content_type,
-                    slide_count: post.slide_count ?? null,
-                    idempotency_key: null,
-                    caption: post.caption,
-                    ai_prompt_used: post.ai_prompt_used || null,
-                    base_image_url: null,
-                    typography_meta: null,
-                    generation_params: null,
-                    status: post.status ?? "generated",
-                    created_at: post.created_at,
-                    expires_at: post.expires_at,
-                    trashed_at: null,
-                    feedback: null,
-                  })}
-                  data-testid={`card-post-${post.id}`}
-                >
-                  <CardContent className="p-3">
-                    <div className="relative mb-3">
-                      {post.content_type === "carousel" && (
-                        <>
-                          {/* Deck strip 2 — deepest */}
-                          <div className="absolute inset-0 rounded-md border border-border/30 bg-muted/30 translate-x-2 translate-y-2" aria-hidden="true" />
-                          {/* Deck strip 1 — middle */}
-                          <div className="absolute inset-0 rounded-md border border-border/40 bg-muted/40 translate-x-1 translate-y-1" aria-hidden="true" />
-                        </>
-                      )}
-                      <div className="relative z-10 aspect-square rounded-md overflow-hidden bg-muted/50 border border-border/50">
-                        {post.content_type === "video" ? (
-                          post.thumbnail_url || localVideoThumbUrls[post.id] || post.image_url ? (
-                            <img
-                              src={post.thumbnail_url || localVideoThumbUrls[post.id] || post.image_url || ""}
-                              alt={t("Post")}
-                              className="w-full h-full object-contain"
-                              loading="lazy"
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center">
-                              <ImageIcon className="w-8 h-8 text-muted-foreground" />
-                            </div>
-                          )
-                        ) : post.image_url ? (
-                          <img
-                            src={post.image_url}
-                            alt={t("Post")}
-                            className="w-full h-full object-contain"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center">
-                            <ImageIcon className="w-8 h-8 text-muted-foreground" />
-                          </div>
-                        )}
-                        {getContentTypeIcon(post.content_type, t)}
-                        {post.status === "draft" ? (
-                          <div
-                            className="absolute top-2 right-2 z-20 rounded-full bg-orange-500/10 border border-orange-500/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-orange-400"
-                            data-testid={`badge-draft-${post.id}`}
-                          >
-                            {t("Draft")}
-                          </div>
-                        ) : post.version_count > 0 ? (
-                          <div className="absolute top-2 right-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white">
-                            V{post.version_count + 1}
-                          </div>
-                        ) : null}
-                        {post.content_type === "carousel" && (
-                          <div
-                            className="absolute bottom-2 left-2 z-20 rounded-full bg-black/70 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-white flex items-center gap-1"
-                            data-testid={`badge-carousel-${post.id}`}
-                          >
-                            <LayoutPanelTop className="w-3 h-3" aria-hidden="true" />
-                            {typeof post.slide_count === "number"
-                              ? t("Carousel · {n}").replace("{n}", String(post.slide_count))
-                              : t("Carousel")}
-                          </div>
-                        )}
-                        {post.content_type === "enhancement" && (
-                          <div
-                            className="absolute bottom-2 left-2 z-20 rounded-full bg-violet-400/15 border border-violet-400/30 px-2 py-1 text-[10px] font-semibold uppercase tracking-wide text-violet-300 flex items-center gap-1"
-                            data-testid={`badge-enhanced-${post.id}`}
-                          >
-                            <Sparkles className="w-3 h-3" aria-hidden="true" />
-                            {t("Enhanced")}
-                          </div>
-                        )}
-                        <ExpirationBadge expiresAt={post.expires_at} />
-                      </div>
-                    </div>
-                    {post.caption && (
-                      <p className="text-sm line-clamp-2 mb-2">
-                        {post.caption}
-                      </p>
-                    )}
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-muted-foreground">
-                        {formatDate(post.created_at)}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <TooltipProvider delayDuration={0}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPendingQuickRemakePostId(post.id);
-                                }}
-                                disabled={remakingPostId === post.id}
-                                data-testid={`button-quick-remake-${post.id}`}
-                              >
-                                <RotateCcw className="w-3.5 h-3.5 text-muted-foreground" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">
-                              <p>{t("Quick Remake")}</p>
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                        <TooltipProvider delayDuration={0}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 opacity-0 group-hover:opacity-100 transition-opacity"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setPendingDeletePostId(post.id);
-                                }}
-                                data-testid={`button-delete-${post.id}`}
-                              >
-                                <Trash2 className="w-3.5 h-3.5 text-muted-foreground" />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent side="top">
-                              <p>{t("Delete")}</p>
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
-            ))}
-        </div>
-
-        {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-2 mt-8">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="gap-1"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              {t("Previous")}
-            </Button>
-            <div className="flex items-center gap-1">
-              {Array.from({ length: totalPages }, (_, i) => i + 1)
-                .filter((page) => {
-                  if (page === 1 || page === totalPages) return true;
-                  if (Math.abs(page - currentPage) <= 1) return true;
-                  return false;
-                })
-                .map((page, index, arr) => (
-                  <span key={page}>
-                    {index > 0 && arr[index - 1] !== page - 1 && (
-                      <span className="px-2 text-muted-foreground">...</span>
-                    )}
-                    <Button
-                      variant={currentPage === page ? "default" : "outline"}
-                      size="sm"
-                      onClick={() => setCurrentPage(page)}
-                      className="w-9 h-9 p-0"
-                    >
-                      {page}
-                    </Button>
-                  </span>
-                ))}
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="gap-1"
-            >
-              {t("Next")}
-              <ChevronRight className="w-4 h-4" />
-            </Button>
-          </div>
-        )}
-
-        {!loading && totalCount > 0 && totalPages > 1 && (
-          <p className="text-center text-sm text-muted-foreground mt-4">
-            {t("Page")} {currentPage} {t("of")} {totalPages} | {totalCount} {t("posts total")}
-          </p>
-        )}
-      </div>
-
-      <AlertDialog open={!!pendingDeletePostId} onOpenChange={(open) => !open && !isDeleting && setPendingDeletePostId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete post?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("This action cannot be undone.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isDeleting}>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault();
-                void handleConfirmDelete();
-              }}
-              disabled={isDeleting}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid="button-confirm-delete-post"
-            >
-              {isDeleting ? t("Deleting...") : t("Delete")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={!!pendingQuickRemakePostId} onOpenChange={(open) => !open && !remakingPostId && setPendingQuickRemakePostId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Quick remake this post?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("A new version will be generated and the current one will be kept.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={!!remakingPostId}>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(e) => {
-                e.preventDefault();
-                void handleConfirmQuickRemake();
-              }}
-              disabled={!!remakingPostId}
-              data-testid="button-confirm-quick-remake"
-            >
-              {remakingPostId ? t("Creating...") : t("Quick Remake")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog open={!!pendingQuickRemakePostId} onClose={() => setPendingQuickRemakePostId(null)} onConfirm={() => void handleConfirmQuickRemake()}
+        title={t("Quick remake this post?")} description={posts.find(item => item.id === pendingQuickRemakePostId)?.content_type === "carousel"
+          ? t("This will remake the first slide only.") : t("A new version will be generated and the current one will be kept.")}
+        confirmLabel={t("Quick Remake")} pending={!!remakingPostId} testId="button-confirm-quick-remake" />
 
       <Dialog open={!!remakingPostId}>
-        <DialogContent className="max-w-2xl h-[80vh] max-h-[80vh] p-0 overflow-hidden" data-testid="dialog-quick-remake-generating">
-          <div className="relative h-full">
-            <div className="absolute inset-0 z-50 bg-background/95 backdrop-blur-sm flex items-center justify-center p-6">
-              <QuickRemakeGeneratingState
-                progress={quickRemakeProgress}
-                message={quickRemakeMessage}
-              />
-            </div>
-          </div>
+        <DialogContent showCloseButton={false} className="py-12" aria-describedby={undefined} data-testid="dialog-quick-remake-generating">
+          <DialogTitle className="sr-only">{t("Creating Your Post")}</DialogTitle>
+          <QuickRemakeGeneratingState progress={quickRemakeProgress} message={quickRemakeMessage} />
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   );
 }

@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from "react";
+import { Choice } from "@/components/ui/choice";
+import { FormField } from "@/components/ui/form-field";
+import { LoadingState } from "@/components/ui/spinner";
+import { SaveButton } from "@/components/ui/save-button";
+import { SettingsSection, SettingsActions } from "@/components/ui/settings-panel";
+import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { generationProviderSettingsSchema, type GenerationProviderSettings } from "@shared/schema";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useToast } from "@/hooks/use-toast";
 
@@ -84,95 +86,43 @@ export function GenerationProviderSettingsCard({ userId, accessToken }: Generati
     }
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (canSave) void updateSettings("PUT");
-  }
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-lg">{t("AI generation")}</CardTitle>
-        <CardDescription>{t("Choose the generation provider for your account.")}</CardDescription>
-      </CardHeader>
-      <CardContent>
-        {isError ? (
-          <div className="flex flex-wrap items-center gap-3" role="alert">
-            <p className="text-sm">{t("Could not load AI generation settings.")}</p>
-            <Button type="button" variant="outline" onClick={() => void refetch()}>{t("Try again")}</Button>
-          </div>
-        ) : !settings ? (
-          <p className="text-sm text-muted-foreground" role="status">{t("Loading AI generation settings…")}</p>
+    <SettingsSection id="ai-generation-heading" title={t("AI generation")} description={t("Choose the generation provider for your account.")}
+      onSubmit={() => { if (canSave) void updateSettings("PUT"); }}>
+      {isError ? (
+        <div className="flex flex-wrap items-center gap-3" role="alert">
+          <p className="text-sm">{t("Could not load AI generation settings.")}</p>
+          <Button type="button" variant="outline" size="sm" onClick={() => void refetch()}>{t("Try again")}</Button>
+        </div>
+      ) : !settings ? <LoadingState className="py-4" label={t("Loading AI generation settings…")} /> : <>
+        {settings.providers.length === 0 ? (
+          <p className="text-sm text-muted-foreground" role="status">{t("No generation providers are enabled for your account.")}</p>
         ) : (
-          <form className="space-y-4" onSubmit={handleSubmit}>
-            {settings.providers.length === 0 ? (
-              <p className="text-sm text-muted-foreground" role="status">
-                {t("No generation providers are enabled for your account.")}
-              </p>
-            ) : (
-              <RadioGroup
-                aria-label={t("Generation provider")}
-                value={provider}
-                onValueChange={(value) => {
-                  if (value === "default" || value === "openai") setProviderDraft(value);
-                  if (value === "default") setKeyInput("");
-                }}
-                disabled={saving}
-                className="gap-3"
-              >
-                {settings.providers.includes("default") && (
-                  <div className="flex items-center gap-2">
-                    <RadioGroupItem id="generation-default" value="default" />
-                    <Label htmlFor="generation-default">{t("Xareable (platform API)")}</Label>
-                  </div>
-                )}
-                {allowsOpenAI && (
-                  <div className="flex items-center gap-2">
-                    <RadioGroupItem id="generation-openai" value="openai" />
-                    <Label htmlFor="generation-openai">{t("OpenAI API (your own key)")}</Label>
-                  </div>
-                )}
-              </RadioGroup>
-            )}
-            {provider === "openai" && (
-              <div className="space-y-2">
-                <Label htmlFor="generation-openai-key">{t("OpenAI API key")}</Label>
-                <Input
-                  id="generation-openai-key"
-                  type="password"
-                  autoComplete="off"
-                  spellCheck={false}
-                  disabled={saving}
-                  value={keyInput}
-                  onChange={(event) => setKeyInput(event.target.value)}
-                  aria-describedby="generation-openai-key-help"
-                />
-                <p id="generation-openai-key-help" className="text-sm text-muted-foreground">
-                  {t("OpenAI bills API usage to the OpenAI account that owns the key.")}
-                </p>
-              </div>
-            )}
-            {allowsOpenAI && settings.has_openai_key && (
-              <p className="text-sm text-muted-foreground">{t("An OpenAI API key is saved.")}</p>
-            )}
-            <div className="flex flex-wrap gap-2">
-              {settings.providers.length > 0 && (
-                <Button type="submit" disabled={!canSave}>{t("Save generation settings")}</Button>
-              )}
-              {settings.has_openai_key && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={saving}
-                  onClick={() => void updateSettings("DELETE")}
-                >
-                  {t("Remove saved key")}
-                </Button>
-              )}
-            </div>
-          </form>
+          <div role="group" aria-label={t("Generation provider")} className="grid gap-2 sm:grid-cols-2">
+            {settings.providers.map(option => (
+              <Choice key={option} selected={provider === option} disabled={saving} className="p-4 text-sm font-medium"
+                data-testid={`generation-${option}`} onClick={() => {
+                  setProviderDraft(option);
+                  if (option === "default") setKeyInput("");
+                }}>
+                {t(option === "default" ? "Xareable (platform API)" : "OpenAI API (your own key)")}
+              </Choice>
+            ))}
+          </div>
         )}
-      </CardContent>
-    </Card>
+        {provider === "openai" && (
+          <FormField label={t("OpenAI API key")} htmlFor="generation-openai-key" hint={t("OpenAI bills API usage to the OpenAI account that owns the key.")}>
+            <Input id="generation-openai-key" type="password" autoComplete="off" spellCheck={false} disabled={saving}
+              value={keyInput} onChange={(event) => setKeyInput(event.target.value)} />
+          </FormField>
+        )}
+        <SettingsActions note={allowsOpenAI && settings.has_openai_key && t("An OpenAI API key is saved.")}>
+          {settings.providers.length > 0 && <SaveButton pending={saving} disabled={!canSave}>{t("Save generation settings")}</SaveButton>}
+          {settings.has_openai_key && (
+            <Button type="button" variant="ghost" disabled={saving} onClick={() => void updateSettings("DELETE")}>{t("Remove saved key")}</Button>
+          )}
+        </SettingsActions>
+      </>}
+    </SettingsSection>
   );
 }

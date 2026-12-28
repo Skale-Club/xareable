@@ -1,12 +1,11 @@
-import { useRef, useState } from "react";
+import { MediaDropzone } from "@/components/ui/media-dropzone";
+import { SettingsPanel, SettingsSection } from "@/components/ui/settings-panel";
+import { useState } from "react";
 import { useMutation } from "@tanstack/react-query";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
 import { useTranslation } from "@/hooks/useTranslation";
-import { uploadViaPresign } from "@/lib/upload";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { IMAGE_ACCEPT, uploadViaPresign } from "@/lib/upload";
 import { useWorkspace, workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { workspaceLogoSchema } from "@shared/workspace-settings";
 
@@ -14,8 +13,6 @@ export function WorkspaceLogoSettings({ workspace, canEdit }: { workspace: Works
   const { t } = useTranslation();
   const { session } = useAuth();
   const { reloadWorkspaces } = useWorkspace();
-  const fileInput = useRef<HTMLInputElement>(null);
-  const [file, setFile] = useState<File>();
   const [feedback, setFeedback] = useState("");
   const save = useMutation({
     mutationFn: async (selection: File | null) => {
@@ -26,46 +23,25 @@ export function WorkspaceLogoSettings({ workspace, canEdit }: { workspace: Works
       ));
     },
     onSuccess: async () => {
-      setFile(undefined);
-      if (fileInput.current) fileInput.current.value = "";
       await reloadWorkspaces();
       setFeedback(t("Workspace settings saved."));
     },
   });
   const logoUrl = save.data ? save.data.logo_url : workspace.logo_url;
+  useUnsavedChanges(save.isPending);
   return (
-    <Card>
-      <CardHeader><CardTitle>{t("Logo")}</CardTitle></CardHeader>
-      <CardContent className="space-y-4">
-        {logoUrl ? (
-          <img src={logoUrl} alt={workspace.name} referrerPolicy="no-referrer"
-            className="h-28 max-w-full rounded-lg border bg-muted/30 p-2 object-contain" />
+    <SettingsPanel>
+      <SettingsSection id="workspace-logo-heading" title={t("Logo")} description={t("Your logo used in AI-generated posts")}>
+        {canEdit ? (
+          <MediaDropzone className="max-w-md" label={t("Upload logo")} hint={t("PNG, JPG, WEBP or GIF up to 5MB")} testId="workspace-logo"
+            accept={IMAGE_ACCEPT} previewUrl={logoUrl} pending={save.isPending}
+            onFiles={([file]) => { setFeedback(""); save.mutate(file); }} onRemove={() => { setFeedback(""); save.mutate(null); }} />
+        ) : logoUrl ? (
+          <img src={logoUrl} alt={workspace.name} referrerPolicy="no-referrer" className="h-28 max-w-full rounded-xl border bg-muted/40 object-contain p-2" />
         ) : <p className="text-sm text-muted-foreground">{t("This workspace has no logo yet.")}</p>}
-        {canEdit && (
-          <form className="space-y-4" onSubmit={event => {
-            event.preventDefault();
-            if (file && !save.isPending) save.mutate(file);
-          }}>
-            <div className="space-y-2">
-              <Label htmlFor="workspace-logo-file">{t("Upload logo")}</Label>
-              <Input ref={fileInput} id="workspace-logo-file" type="file" accept="image/png,image/jpeg,image/webp,image/gif"
-                disabled={save.isPending} onChange={event => {
-                  setFile(event.target.files?.[0]);
-                  setFeedback("");
-                }} />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={!file || save.isPending}>{t("Save logo")}</Button>
-              {logoUrl && <Button type="button" variant="outline" disabled={save.isPending} onClick={() => {
-                setFeedback("");
-                save.mutate(null);
-              }}>{t("Remove logo")}</Button>}
-            </div>
-          </form>
-        )}
         {save.isError && <p role="alert" className="text-sm text-destructive">{t(save.error.message)}</p>}
         {feedback && <p role="status" className="text-sm text-muted-foreground">{feedback}</p>}
-      </CardContent>
-    </Card>
+      </SettingsSection>
+    </SettingsPanel>
   );
 }

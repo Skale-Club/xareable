@@ -203,7 +203,7 @@ router.post("/api/posts/:id/thumbnail", async (req: Request, res: Response): Pro
 
     const { data: post, error: postError } = await supabase
         .from("posts")
-        .select("id, user_id")
+        .select("id, user_id, image_url")
         .eq("id", postId)
         .single();
 
@@ -217,10 +217,17 @@ router.post("/api/posts/:id/thumbnail", async (req: Request, res: Response): Pro
         return;
     }
 
+    const version = versionNumber === null ? null : (await supabase.from("post_versions")
+        .select("id,image_url").eq("post_id", postId).eq("version_number", versionNumber).maybeSingle()).data;
+    if ((versionNumber !== null && !version) || (req.body.version_id && req.body.version_id !== version?.id) ||
+        (req.body.source_url && req.body.source_url !== (version ?? post).image_url)) {
+        res.status(409).json({ message: "This version is unavailable. Reopen the post." });
+        return;
+    }
     let publicUrl: string;
     try {
         publicUrl = await uploadFile(
-            `${user.id}/thumbnails/${postId}`,
+            `${user.id}/thumbnails/${version?.id ?? postId}`,
             fileBuffer,
             contentTypeValue,
         );
@@ -234,6 +241,7 @@ router.post("/api/posts/:id/thumbnail", async (req: Request, res: Response): Pro
         const { error: updatePostError } = await adminSupabase
             .from("posts")
             .update({ thumbnail_url: publicUrl })
+            .eq("image_url", post.image_url)
             .eq("id", postId)
             .eq("user_id", user.id);
 
@@ -246,7 +254,7 @@ router.post("/api/posts/:id/thumbnail", async (req: Request, res: Response): Pro
             .from("post_versions")
             .update({ thumbnail_url: publicUrl })
             .eq("post_id", postId)
-            .eq("version_number", versionNumber);
+            .eq("id", version!.id);
 
         if (updateVersionError) {
             const message = String(updateVersionError.message || "").toLowerCase();
@@ -262,17 +270,6 @@ router.post("/api/posts/:id/thumbnail", async (req: Request, res: Response): Pro
             }
         }
 
-        // Keep gallery preview aligned with the most recent generated version thumbnail.
-        const { error: updatePostPreviewError } = await adminSupabase
-            .from("posts")
-            .update({ thumbnail_url: publicUrl })
-            .eq("id", postId)
-            .eq("user_id", user.id);
-
-        if (updatePostPreviewError) {
-            res.status(500).json({ message: "Failed to update post preview thumbnail" });
-            return;
-        }
     }
 
     res.json({ thumbnail_url: publicUrl });
@@ -331,11 +328,15 @@ router.post("/api/posts/:id/remake-caption", async (req: Request, res: Response)
     if (versionNumber !== null) {
         const { data: version } = await supabase
             .from("post_versions")
-            .select("edit_prompt")
+            .select("id,edit_prompt")
             .eq("post_id", postId)
             .eq("version_number", versionNumber)
             .single();
-        versionEditPrompt = version?.edit_prompt || null;
+        if (!version || (req.body.version_id && req.body.version_id !== version.id)) {
+            res.status(409).json({ message: "This version is unavailable. Reopen the post." });
+            return;
+        }
+        versionEditPrompt = version.edit_prompt || null;
     }
 
     return withGenerationProvider(user.id, async () => {
@@ -436,8 +437,8 @@ router.patch("/api/posts/:id/feedback", async (req: Request, res: Response): Pro
 /**
  * DELETE /api/posts/:id/versions/:versionNumber
  * Deletes a single version from a post (must belong to authenticated user).
- * - versionNumber=0 means "original": the post's own image is replaced by V1 (promoted),
- *   and V1 is removed from post_versions. Remaining versions are re-numbered.
+ * - versionNumber=0 promotes the oldest retained version.
+ *   Remaining versions keep their numbers.
  * - versionNumber>=1 means a specific version from post_versions.
  * Storage files (image + thumbnail) are cleaned up.
  */
@@ -451,9 +452,9 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
 
     const { user, supabase } = authResult;
     const postId = req.params.id as string;
-    const versionNumber = parseInt(req.params.versionNumber as string, 10);
+    const versionNumber = /^\d+$/.test(String(req.params.versionNumber)) ? Number(req.params.versionNumber) : NaN;
 
-    if (isNaN(versionNumber) || versionNumber < 0) {
+    if (!Number.isSafeInteger(versionNumber) || versionNumber < 0) {
         res.status(400).json({ message: "Invalid version number" });
         return;
     }
@@ -475,6 +476,11 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
         return;
     }
 
+    if (versionNumber === 0 && req.body?.source_url && req.body.source_url !== post.image_url) {
+        res.status(409).json({ message: "The original has changed. Reopen the post." });
+        return;
+    }
+
     // Asset URLs, not storage paths — deleteAssetsByUrl routes each to R2 or
     // the legacy Supabase bucket depending on which one actually holds it.
     const filesToDelete: (string | null | undefined)[] = [];
@@ -483,12 +489,13 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
     const adminSb = createAdminSupabase();
 
     if (versionNumber === 0) {
-        // Deleting the original: promote V1 to become the new original
+        // The oldest retained version may be newer than V1.
         const { data: v1, error: v1Error } = await supabase
             .from("post_versions")
             .select("id, image_url, thumbnail_url")
             .eq("post_id", postId)
-            .eq("version_number", 1)
+            .order("version_number", { ascending: true })
+            .limit(1)
             .single();
 
         if (v1Error || !v1) {
@@ -496,19 +503,21 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
             return;
         }
 
-        console.log(`[Delete Original] Post ${postId}: replacing original (${post.image_url}) with V1 (${v1.image_url})`);
-
-        // Collect old original files for cleanup
-        filesToDelete.push(post.image_url, post.thumbnail_url);
-
-        // Promote V1: update the post's image_url/thumbnail_url to V1's values
-        const { error: updateError } = await adminSb
-            .from("posts")
-            .update({
-                image_url: v1.image_url,
-                thumbnail_url: v1.thumbnail_url || null,
-            })
-            .eq("id", postId);
+        let { data: promoted, error: updateError } = await adminSb.rpc("promote_post_version", {
+            p_post_id: postId, p_user_id: user.id, p_original_url: post.image_url, p_version_id: v1.id,
+        });
+        // Until 20261228042000 is applied, promote in two guarded steps as before.
+        if (updateError?.code === "PGRST202") {
+            const { data: full } = await adminSb.from("post_versions")
+                .select("image_url, thumbnail_url, base_image_url, typography_meta").eq("id", v1.id).single();
+            const moved = full && await adminSb.from("posts").update({
+                image_url: full.image_url, thumbnail_url: full.thumbnail_url || null,
+                base_image_url: full.base_image_url, typography_meta: full.typography_meta,
+            }).eq("id", postId).eq("user_id", user.id).eq("image_url", post.image_url).select("id").maybeSingle();
+            updateError = moved?.error ?? null;
+            promoted = Boolean(moved?.data);
+            if (promoted) await adminSb.from("post_versions").delete().eq("id", v1.id);
+        }
 
         if (updateError) {
             console.error(`[Delete Original] Failed to promote:`, updateError);
@@ -516,13 +525,11 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
             return;
         }
 
-        // Delete V1 from post_versions (it's now the original)
-        const { error: v1DeleteError } = await adminSb.from("post_versions").delete().eq("id", v1.id);
-        if (v1DeleteError) {
-            console.error(`[Delete Original] Failed to delete V1 from versions:`, v1DeleteError);
+        if (!promoted) {
+            res.status(409).json({ message: "The original has changed. Reopen the post." });
+            return;
         }
-
-        console.log(`[Delete Original] Post ${postId}: done. V1 promoted, old original files queued for cleanup.`);
+        filesToDelete.push(...[post.image_url, post.thumbnail_url].filter(url => url !== v1.image_url && url !== v1.thumbnail_url));
     } else {
         // Deleting a specific version from post_versions
         const { data: targetVersion, error: versionError } = await supabase
@@ -532,54 +539,41 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
             .eq("version_number", versionNumber)
             .single();
 
-        if (versionError || !targetVersion) {
+        if (versionError || !targetVersion || (req.body?.version_id && req.body.version_id !== targetVersion.id)) {
             res.status(404).json({ message: "Version not found" });
             return;
         }
 
-        const { error: deleteError } = await adminSb
+        const { data: removed, error: deleteError } = await adminSb
             .from("post_versions")
             .delete()
-            .eq("id", targetVersion.id);
+            .eq("post_id", postId)
+            .eq("id", targetVersion.id)
+            .select("id").maybeSingle();
 
         if (deleteError) {
             res.status(500).json({ message: "Failed to delete version" });
             return;
         }
 
-        filesToDelete.push(targetVersion.image_url, targetVersion.thumbnail_url);
+        if (!removed) {
+            res.status(409).json({ message: "This version is unavailable. Reopen the post." });
+            return;
+        }
+        filesToDelete.push(...[targetVersion.image_url, targetVersion.thumbnail_url].filter(url => url !== post.image_url && url !== post.thumbnail_url));
     }
 
-    // Clean up storage files
-    // Clean up storage files (best-effort — never throws)
-    await deleteAssetsByUrl(filesToDelete);
-
-    // Re-number remaining versions sequentially (1, 2, 3…)
-    // Use negative temp values first to avoid unique constraint violations on (post_id, version_number).
+    // Avoid renumbering versions referenced by other open viewers.
     const { data: remainingVersions } = await adminSb
         .from("post_versions")
-        .select("id, version_number")
+        .select("image_url, thumbnail_url")
         .eq("post_id", postId)
         .order("version_number", { ascending: true });
 
-    if (remainingVersions && remainingVersions.length > 0) {
-        const needsRenumber = remainingVersions.some((v, i) => v.version_number !== i + 1);
-        if (needsRenumber) {
-            // Step 1: set to negative temp values to avoid unique index conflicts
-            for (let i = 0; i < remainingVersions.length; i++) {
-                await adminSb
-                    .from("post_versions")
-                    .update({ version_number: -(i + 1) })
-                    .eq("id", remainingVersions[i].id);
-            }
-            // Step 2: set to final sequential values
-            for (let i = 0; i < remainingVersions.length; i++) {
-                await adminSb
-                    .from("post_versions")
-                    .update({ version_number: i + 1 })
-                    .eq("id", remainingVersions[i].id);
-            }
-        }
+    // Older posts sometimes share a thumbnail with one of their versions.
+    if (remainingVersions) {
+        const retained = new Set(remainingVersions.flatMap(v => [v.image_url, v.thumbnail_url]));
+        await deleteAssetsByUrl(filesToDelete.filter(url => !retained.has(url)));
     }
 
     res.json({ success: true, message: "Version deleted", remaining_count: remainingVersions?.length || 0 });

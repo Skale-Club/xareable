@@ -103,3 +103,6 @@ secrets.txt
 secrets.local.*
 
 .worktrees/
+
+# UI Explorer runtime files
+/.local/

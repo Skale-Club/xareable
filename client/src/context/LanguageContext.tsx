@@ -338,14 +338,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
       if (useStaticDictionary) {
         const staticTranslation = getStaticTranslation(text, currentLang);
-        if (staticTranslation) {
-          if (!queuedRef.current.has(cacheKey) && !inFlightRef.current.has(cacheKey)) {
-            // Keep static text as instant fallback, but always fetch a runtime translation
-            // so we can replace ASCII-only legacy entries with proper diacritics.
-            renderPendingRef.current.add(cacheKey);
-          }
-          return staticTranslation;
-        }
+        if (staticTranslation) return staticTranslation;
       }
 
       if (cacheRef.current[cacheKey]) {

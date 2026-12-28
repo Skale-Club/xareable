@@ -34,7 +34,7 @@ export function useAudioRecorder(options?: UseAudioRecorderOptions): UseAudioRec
         audioBlob: null,
         audioBase64: null,
         waveformData: [],
-        isSupported: typeof navigator !== "undefined" && !!navigator.mediaDevices,
+        isSupported: typeof navigator !== "undefined" && !!navigator.mediaDevices && typeof MediaRecorder !== "undefined",
     });
 
     const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -47,6 +47,7 @@ export function useAudioRecorder(options?: UseAudioRecorderOptions): UseAudioRec
     const startTimeRef = useRef<number>(0);
     const elapsedAtPauseRef = useRef<number>(0);
     const stopRecordingRef = useRef<() => void>(() => {});
+    const mounted = useRef(true);
 
     const updateWaveform = useCallback(() => {
         if (!analyserRef.current) return;
@@ -74,6 +75,10 @@ export function useAudioRecorder(options?: UseAudioRecorderOptions): UseAudioRec
     const startRecording = useCallback(async () => {
         try {
             const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            if (!mounted.current) {
+                stream.getTracks().forEach(track => track.stop());
+                return;
+            }
             streamRef.current = stream;
 
             // Close previous AudioContext if any
@@ -113,7 +118,7 @@ export function useAudioRecorder(options?: UseAudioRecorderOptions): UseAudioRec
                 // Convert to base64
                 const reader = new FileReader();
                 reader.onloadend = () => {
-                    const base64 = (reader.result as string).split(",")[1];
+                    const base64 = String(reader.result ?? "").split(",")[1] || null;
                     setState((prev) => ({
                         ...prev,
                         audioBlob,
@@ -165,7 +170,9 @@ export function useAudioRecorder(options?: UseAudioRecorderOptions): UseAudioRec
                 waveformData: [],
             }));
         } catch (error) {
-            console.error("Error starting recording:", error);
+            streamRef.current?.getTracks().forEach(track => track.stop());
+            void audioContextRef.current?.close().catch(() => {});
+            audioContextRef.current = null;
             throw error;
         }
     }, [updateWaveform]);
@@ -238,7 +245,12 @@ export function useAudioRecorder(options?: UseAudioRecorderOptions): UseAudioRec
 
     // Cleanup on unmount
     useEffect(() => {
+        mounted.current = true;
+        const stop = () => { if (document.hidden) stopRecordingRef.current(); };
+        document.addEventListener("visibilitychange", stop);
         return () => {
+            mounted.current = false;
+            document.removeEventListener("visibilitychange", stop);
             if (animationFrameRef.current) {
                 cancelAnimationFrame(animationFrameRef.current);
             }

@@ -1,16 +1,34 @@
+import { cn } from "@/lib/utils";
+import { Switch } from "@/components/ui/switch";
+import { SegmentedControl } from "@/components/ui/choice";
+import { FormField, SettingRow } from "@/components/ui/form-field";
+import { LoadingState } from "@/components/ui/spinner";
+import { Alert } from "@/components/ui/alert";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { IconAction } from "@/components/ui/icon-action";
+import { PostTile, postGridClass } from "@/components/ui/post-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Page, PageHeader, Section } from "@/components/ui/page";
 import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Bot, Plus } from "lucide-react";
+import { Bot, CalendarClock, CircleAlert, Plus, Trash2 } from "lucide-react";
 import { Link } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { generationLabels, useWorkspaceGeneration } from "@/components/workspace-generation";
 import { useTranslation } from "@/hooks/useTranslation";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { connectedIds, reviewFailure, scheduledTime } from "@/lib/autopilot-review";
+import { ApprovalDialog } from "@/components/workspace-approval-dialog";
+import { workspacePostImages } from "@/components/workspace-post-media";
+import { FormSection, PostingTimesField, TrackCard, trackGridClass } from "@/components/autopilot-parts";
+import { AccountPicker } from "@/components/account-picker";
+import { AspectRatioPicker } from "@/components/aspect-ratio-picker";
+import { OptionSelect } from "@/components/ui/option-select";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
+import { useMenuHidden } from "@/components/ui/sidebar";
 import { useAuth } from "@/lib/auth";
 import { queryClient } from "@/lib/queryClient";
 import { workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
@@ -19,7 +37,6 @@ import {
   type WorkspaceAutopilotTrack, type WorkspaceAutopilotTrackInput,
 } from "@shared/workspace-autopilot";
 import type { WorkspaceGenerationSettings } from "@shared/workspace-generation";
-import { SOCIAL_PLATFORM_NAMES } from "@shared/social-platforms";
 import { workspacePublishTargetsSchema } from "@shared/workspace-posts";
 import { roleCan } from "@shared/workspace-permissions";
 import type { z } from "zod";
@@ -29,22 +46,29 @@ const postStates = {
   publishing: "Sending to Zernio", submitted: "Awaiting Zernio confirmation", published: "Published",
   partial: "Partially published", failed: "Failed", unknown: "Publication unconfirmed", rejected: "Rejected",
 };
-const selectClass = "h-10 w-full rounded-md border bg-background px-3 text-sm";
+const postTones: Record<keyof typeof postStates, BadgeProps["variant"]> = {
+  queued: "secondary", generating: "secondary", awaiting_approval: "warning", approved: "default", publishing: "warning",
+  submitted: "warning", published: "success", partial: "warning", failed: "destructive", unknown: "warning", rejected: "secondary",
+};
+
 type Accounts = z.infer<typeof workspacePublishTargetsSchema>;
 
-function TrackEditor({ workspace, token, url, sources, accounts, track, onClose, onSave }: {
+function TrackEditor({ workspace, token, url, sources, accounts, accountsBusy, accountsError, retryAccounts, track, onClose, onSave }: {
   workspace: WorkspaceSummary; token: string; url: string; sources: WorkspaceGenerationSettings["sources"];
+  accountsBusy: boolean; accountsError: boolean; retryAccounts: () => void;
   accounts: Accounts; track: WorkspaceAutopilotTrack | null; onClose: () => void; onSave: () => void;
 }) {
   const { t, language } = useTranslation();
   const id = useId();
-  const [value, setValue] = useState<WorkspaceAutopilotTrackInput>(() => track
+  const [initial] = useState<WorkspaceAutopilotTrackInput>(() => track
     ? workspaceAutopilotTrackSchema.omit({ id: true, next_slot_at: true, consecutive_failures: true, paused_reason: true }).parse(track)
     : {
         name: "", cadence: "daily", timezone: workspace.timezone, posting_times: ["09:00"], weekly_day: null,
         approval_mode: "manual", account_ids: [], is_active: false,
         generation: { prompt: "", source: sources[0], use_logo: Boolean(workspace.logo_url), aspect_ratio: "1:1" },
       });
+  const [value, setValue] = useState(initial);
+  const accountIds = accountsBusy || accountsError ? value.account_ids : connectedIds(value.account_ids, accounts);
   const [formError, setFormError] = useState("");
   const save = useMutation({
     mutationFn: (body: WorkspaceAutopilotTrackInput) => workspaceRequest(
@@ -52,14 +76,18 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
     ),
     onSuccess: onSave,
   });
+  const confirmDiscard = useUnsavedChanges(save.isPending || JSON.stringify(value) !== JSON.stringify(initial));
+  function close() {
+    if (!save.isPending && confirmDiscard()) onClose();
+  }
   function updateGeneration(update: Partial<WorkspaceAutopilotTrackInput["generation"]>) {
     setValue(current => ({ ...current, generation: { ...current.generation, ...update } }));
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    const parsed = workspaceAutopilotTrackInput.safeParse(value);
-    if (!parsed.success || !sources.includes(value.generation.source) ||
-        !value.account_ids.every(accountId => accounts.some(account => account.id === accountId))) {
+    if (save.isPending || accountsBusy || accountsError) return;
+    const parsed = workspaceAutopilotTrackInput.safeParse({ ...value, account_ids: accountIds });
+    if (!parsed.success || !sources.includes(value.generation.source)) {
       setFormError(t("Enter a valid track schedule and select connected accounts."));
       return;
     }
@@ -67,138 +95,97 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
     save.mutate(parsed.data);
   }
   return (
-    <Dialog open onOpenChange={open => { if (!open && !save.isPending) onClose(); }}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-lg p-4 sm:max-w-2xl sm:p-6">
+    <Dialog open onOpenChange={open => { if (!open) close(); }}>
+      <DialogContent className="max-w-2xl" showCloseButton={!save.isPending}>
         <DialogHeader>
           <DialogTitle>{t(track ? "Edit track" : "New track")}</DialogTitle>
           <DialogDescription>{workspace.name}</DialogDescription>
         </DialogHeader>
-        <form onSubmit={submit} className="space-y-4">
-          <fieldset disabled={save.isPending} className="min-w-0 space-y-5">
-            <section aria-labelledby={id + "-content-heading"} className="min-w-0 space-y-3">
-              <h3 id={id + "-content-heading"} className="text-sm font-semibold">{t("Content and appearance")}</h3>
-              <div className="space-y-2">
-                <Label htmlFor={id + "-name"}>{t("Track name")}</Label>
+        <form onSubmit={submit} className="space-y-field">
+          <fieldset disabled={save.isPending} className="min-w-0">
+            <FormSection title={t("Content and appearance")}>
+              <FormField label={t("Track name")} htmlFor={id + "-name"}>
                 <Input id={id + "-name"} value={value.name} required maxLength={100}
                   onChange={event => setValue({ ...value, name: event.target.value })} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor={id + "-brief"}>{t("Creative brief")}</Label>
-                <Textarea id={id + "-brief"} value={value.generation.prompt} required minLength={2} maxLength={6000}
+              </FormField>
+              <FormField label={t("Creative brief")} htmlFor={id + "-brief"}>
+                <Textarea id={id + "-brief"} className="min-h-28" value={value.generation.prompt} required minLength={2} maxLength={6000}
                   onChange={event => updateGeneration({ prompt: event.target.value })} />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor={id + "-source"}>{t("Generation source")}</Label>
-                  <select id={id + "-source"} className={selectClass} value={value.generation.source}
-                    onChange={event => updateGeneration({ source: event.target.value as WorkspaceAutopilotTrackInput["generation"]["source"] })}>
-                    {!sources.includes(value.generation.source) && <option value={value.generation.source} disabled>{t("Unavailable")}</option>}
-                    {sources.map(source => <option key={source} value={source}>{t(generationLabels[source])}</option>)}
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor={id + "-ratio"}>{t("Aspect ratio")}</Label>
-                  <select id={id + "-ratio"} className={selectClass} value={value.generation.aspect_ratio}
-                    onChange={event => updateGeneration({ aspect_ratio: event.target.value as WorkspaceAutopilotTrackInput["generation"]["aspect_ratio"] })}>
-                    {["1:1", "4:5", "9:16", "16:9"].map(ratio => <option key={ratio}>{ratio}</option>)}
-                  </select>
-                </div>
-              </div>
-              {(workspace.logo_url || value.generation.use_logo) && (
-                <div className="flex items-center gap-2">
-                  <Checkbox id={id + "-logo"} checked={value.generation.use_logo}
-                    onCheckedChange={checked => updateGeneration({ use_logo: checked === true })} />
-                  <Label htmlFor={id + "-logo"}>{t("Include logo")}</Label>
-                </div>
+              </FormField>
+              {(sources.length > 1 || !sources.includes(value.generation.source)) && (
+                <FormField label={t("Generation source")} htmlFor={id + "-source"}>
+                  <OptionSelect id={id + "-source"} value={value.generation.source} onChange={source => updateGeneration({ source })}
+                    options={[
+                      ...(sources.includes(value.generation.source) ? [] : [{ value: value.generation.source, label: t("Unavailable"), disabled: true }]),
+                      ...sources.map(source => ({ value: source, label: t(generationLabels[source]) })),
+                    ]} />
+                </FormField>
               )}
-            </section>
+              <FormField label={t("Aspect ratio")}>
+                <AspectRatioPicker label={t("Aspect ratio")} value={value.generation.aspect_ratio}
+                  onChange={aspect_ratio => updateGeneration({ aspect_ratio })}
+                  options={(["1:1", "4:5", "9:16", "16:9"] as const).map(ratio => ({ value: ratio }))} />
+              </FormField>
+              {(workspace.logo_url || value.generation.use_logo) && (
+                <SettingRow label={t("Include logo")} htmlFor={id + "-logo"}>
+                  <Switch id={id + "-logo"} checked={value.generation.use_logo} onCheckedChange={use_logo => updateGeneration({ use_logo })} />
+                </SettingRow>
+              )}
+            </FormSection>
 
-            <section aria-labelledby={id + "-schedule-heading"} className="min-w-0 space-y-3 border-t pt-4">
-              <h3 id={id + "-schedule-heading"} className="text-sm font-semibold">{t("Days and times")}</h3>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor={id + "-cadence"}>{t("Cadence")}</Label>
-                  <select id={id + "-cadence"} className={selectClass} value={value.cadence}
-                    onChange={event => setValue({ ...value, cadence: event.target.value === "weekly" ? "weekly" : "daily",
-                      weekly_day: event.target.value === "weekly" ? 1 : null })}>
-                    <option value="daily">{t("Daily")}</option><option value="weekly">{t("Weekly")}</option>
-                  </select>
-                </div>
+            <FormSection title={t("Days and times")}>
+              <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
+                <FormField label={t("Cadence")}>
+                  <SegmentedControl label={t("Cadence")} value={value.cadence} className="flex"
+                    onChange={cadence => setValue({ ...value, cadence, weekly_day: cadence === "weekly" ? 1 : null })}
+                    options={[{ value: "daily", label: t("Daily") }, { value: "weekly", label: t("Weekly") }]} />
+                </FormField>
                 {value.cadence === "weekly" && (
-                  <div className="space-y-2">
-                    <Label htmlFor={id + "-weekday"}>{t("Day of the week")}</Label>
-                    <select id={id + "-weekday"} className={selectClass} value={value.weekly_day ?? 1}
-                      onChange={event => setValue({ ...value, weekly_day: Number(event.target.value) })}>
-                      {Array.from({ length: 7 }, (_, day) => (
-                        <option key={day} value={day}>
-                          {new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" }).format(Date.UTC(2024, 0, 7 + day))}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                  <FormField label={t("Day of the week")} htmlFor={id + "-weekday"}>
+                    <OptionSelect id={id + "-weekday"} value={String(value.weekly_day ?? 1)}
+                      onChange={day => setValue({ ...value, weekly_day: Number(day) })}
+                      options={Array.from({ length: 7 }, (_, day) => ({
+                        value: String(day),
+                        label: new Intl.DateTimeFormat(language, { weekday: "long", timeZone: "UTC" }).format(Date.UTC(2024, 0, 7 + day)),
+                      }))} />
+                  </FormField>
                 )}
-                <div className={value.cadence === "weekly" ? "space-y-2 sm:col-span-2" : "space-y-2"}>
-                  <Label htmlFor={id + "-timezone"}>{t("Time zone")}</Label>
+                <FormField label={t("Time zone")} htmlFor={id + "-timezone"} className={cn(value.cadence === "weekly" && "sm:col-span-2")}>
                   <Input id={id + "-timezone"} value={value.timezone} required maxLength={100}
                     onChange={event => setValue({ ...value, timezone: event.target.value })} />
-                </div>
+                </FormField>
               </div>
-              <fieldset className="space-y-2">
-                <legend className="text-sm font-medium">{t("Posting times")}</legend>
-                {value.posting_times.map((time, index) => (
-                  <div className="flex gap-2" key={index}>
-                    <Input className="min-w-0 flex-1" aria-label={`${t("Posting time")} ${index + 1}`} type="time" required value={time}
-                      onChange={event => setValue({ ...value, posting_times: value.posting_times.map((item, position) => position === index ? event.target.value : item) })} />
-                    {value.posting_times.length > 1 && <Button type="button" variant="outline" className="shrink-0"
-                      onClick={() => setValue({ ...value, posting_times: value.posting_times.filter((_, position) => position !== index) })}>
-                      {t("Remove")}
-                    </Button>}
-                  </div>
-                ))}
-                {value.posting_times.length < 4 && <Button type="button" variant="outline" size="sm"
-                  onClick={() => setValue({ ...value, posting_times: [...value.posting_times, ""] })}>{t("Add time")}</Button>}
-              </fieldset>
-            </section>
+              <PostingTimesField times={value.posting_times} onChange={posting_times => setValue({ ...value, posting_times })} />
+            </FormSection>
 
-            <section aria-labelledby={id + "-accounts-heading"} className="min-w-0 space-y-3 border-t pt-4">
-              <h3 id={id + "-accounts-heading"} className="text-sm font-semibold">{t("Social accounts")}</h3>
-              <div className="space-y-2">
-                {accounts.map((account, index) => {
-                  const accountInput = `${id}-account-${index}`;
-                  return <div className="flex min-w-0 items-center gap-3 rounded-md border p-2.5" key={account.id}>
-                    <Checkbox className="shrink-0" id={accountInput} checked={value.account_ids.includes(account.id)}
-                      onCheckedChange={checked => setValue(current => ({
-                        ...current, account_ids: checked === true
-                          ? [...current.account_ids.filter(accountId => accounts.some(option => option.id === accountId)), account.id]
-                          : current.account_ids.filter(accountId => accountId !== account.id),
-                      }))} />
-                    <Label className="min-w-0 flex-1 cursor-pointer break-words leading-normal" htmlFor={accountInput}>{account.name} · {SOCIAL_PLATFORM_NAMES[account.platform]}</Label>
-                  </div>;
-                })}
-              </div>
-            </section>
+            <FormSection title={t("Social accounts")}>
+              {accountsError ? <Alert variant="destructive">{t("Could not load accounts.")}
+                <Button type="button" variant="outline" size="sm" onClick={retryAccounts}>{t("Retry")}</Button>
+              </Alert> : !accountsBusy && accountIds.length !== value.account_ids.length &&
+                <Alert variant="warning">{t("Disconnected accounts will be removed from this track when you save.")}</Alert>}
+              <AccountPicker accounts={accounts} selected={accountIds} disabled={accountsBusy || accountsError} onToggle={(accountId, checked) => setValue(current => ({
+                ...current, account_ids: checked
+                  ? [...current.account_ids, accountId]
+                  : current.account_ids.filter(item => item !== accountId),
+              }))} />
+              {!accountsBusy && !accountsError && !accounts.length && (
+                <Button asChild variant="outline"><Link href="/settings?tab=social">{t("Connect social accounts")}</Link></Button>
+              )}
+            </FormSection>
 
-            <section aria-labelledby={id + "-approval-heading"} className="min-w-0 space-y-3 border-t pt-4">
-              <h3 id={id + "-approval-heading"} className="text-sm font-semibold">{t("Approval and activation")}</h3>
-              <div className="space-y-2">
-                <Label htmlFor={id + "-approval"}>{t("Approval mode")}</Label>
-                <select id={id + "-approval"} className={selectClass} value={value.approval_mode}
-                  onChange={event => setValue({ ...value, approval_mode: event.target.value === "auto" ? "auto" : "manual" })}>
-                  <option value="manual">{t("Approve before publishing")}</option>
-                  <option value="auto">{t("Publish automatically")}</option>
-                </select>
-              </div>
-              <div className="flex items-center gap-3 rounded-md border p-2.5">
-                <Checkbox id={id + "-active"} checked={value.is_active}
-                  onCheckedChange={checked => setValue({ ...value, is_active: checked === true })} />
-                <Label htmlFor={id + "-active"}>{t("Activate track")}</Label>
-              </div>
-            </section>
+            <FormSection title={t("Approval and activation")}>
+              <SegmentedControl label={t("Approval mode")} value={value.approval_mode} className="flex"
+                onChange={approval_mode => setValue({ ...value, approval_mode })}
+                options={[{ value: "manual", label: t("Approve before publishing") }, { value: "auto", label: t("Publish automatically") }]} />
+              <SettingRow label={t("Activate track")} htmlFor={id + "-active"}>
+                <Switch id={id + "-active"} checked={value.is_active} onCheckedChange={is_active => setValue({ ...value, is_active })} />
+              </SettingRow>
+            </FormSection>
           </fieldset>
           {(formError || save.isError) && <p role="alert" className="text-sm text-destructive">{formError || t(save.error?.message ?? "")}</p>}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={save.isPending} onClick={onClose}>{t("Cancel")}</Button>
-            <Button type="submit" disabled={save.isPending}>{t("Save track")}</Button>
+            <Button type="button" variant="outline" disabled={save.isPending} onClick={close}>{t("Cancel")}</Button>
+            <Button type="submit" disabled={save.isPending || accountsBusy || accountsError}>{t("Save track")}</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -209,12 +196,14 @@ function TrackEditor({ workspace, token, url, sources, accounts, track, onClose,
 export default function WorkspaceAutopilotPage({ workspace }: { workspace: WorkspaceSummary }) {
   const { t, language } = useTranslation();
   const { user, session } = useAuth();
+  const menuHidden = useMenuHidden();
   const token = session?.access_token ?? "";
   const userId = user?.id ?? "";
   const url = `/api/workspaces/${workspace.id}/autopilot`;
   const queryKey = [url, userId];
   const [editor, setEditor] = useState<WorkspaceAutopilotTrack | null>();
   const [deleting, setDeleting] = useState<WorkspaceAutopilotTrack>();
+  const [reviewId, setReviewId] = useState<string>();
   const canManage = roleCan(workspace.role, "edit_settings");
   const canReview = roleCan(workspace.role, "publish");
   const generation = useWorkspaceGeneration(workspace.id, token, userId);
@@ -225,6 +214,8 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
       token, "GET", `/api/workspaces/${workspace.id}/posts/publish-targets`, { signal },
     )),
     enabled: Boolean(token && canManage),
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
   const status = useQuery({
     queryKey,
@@ -237,102 +228,119 @@ export default function WorkspaceAutopilotPage({ workspace }: { workspace: Works
     void queryClient.invalidateQueries({ queryKey: [`/api/workspaces/${workspace.id}/posts`] });
   };
   const action = useMutation({
+    retry: false,
     mutationFn: ({ path, method, body }: { path: string; method: string; body?: unknown }) =>
       workspaceRequest(token, method, url + path, { body }),
-    onSuccess: () => { refresh(); setDeleting(undefined); },
+    onSuccess: () => { refresh(); setDeleting(undefined); setReviewId(undefined); },
   });
-  const canEditTrack = canManage && Boolean(sources.length && accounts.data?.length);
+  const review = status.data?.items.find(item => item.id === reviewId);
+  const tracks = new Map(status.data?.tracks.map(track => [track.id, track]));
+  const failure = reviewFailure(action.data);
+  function openReview(id: string) {
+    if (action.isPending) return;
+    action.reset();
+    setReviewId(id);
+  }
+  function submitReview(id: string, approve: boolean) {
+    if (!canReview || action.isPending) return;
+    action.mutate({ path: `/items/${id}/review`, method: "POST", body: { approve } });
+  }
+  const canEditTrack = canManage && Boolean(sources.length && accounts.data);
+  const canCreateTrack = canEditTrack && Boolean(accounts.data?.length);
+  function openEditor(track: WorkspaceAutopilotTrack | null) {
+    void accounts.refetch();
+    setEditor(track);
+  }
   return (
-    <div className="flex-1 overflow-auto" data-testid="workspace-autopilot-page">
-      <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-        <header className="flex flex-wrap items-center justify-between gap-3">
-          <div><p className="text-sm text-muted-foreground">{workspace.name}</p><h1 className="text-2xl font-bold">{t("Autopilot")}</h1></div>
-          {canEditTrack && <Button onClick={() => setEditor(null)}><Plus aria-hidden="true" />{t("New track")}</Button>}
-        </header>
-        {canManage && (
-          <div className="flex flex-wrap gap-2">
-            {generation.isSuccess && sources.length === 0 &&
-              <Button asChild variant="outline"><Link href="/settings?tab=generation">{t("Configure a generation source")}</Link></Button>}
-            {accounts.isSuccess && accounts.data.length === 0 &&
-              <Button asChild variant="outline"><Link href="/settings?tab=social">{t("Connect social accounts")}</Link></Button>}
-            {(generation.isError || accounts.isError) && <p role="alert" className="text-sm text-destructive">
-              {t(generation.error?.message ?? accounts.error?.message ?? "")}
-            </p>}
-          </div>
-        )}
-        {status.isPending && <p role="status">{t("Loading…")}</p>}
-        {status.isError && <Button variant="outline" onClick={() => void status.refetch()}>{t("Retry")}</Button>}
-        {status.isError && <p role="alert" className="text-sm text-destructive">{t(status.error.message)}</p>}
-        {action.isError && <p role="alert" className="text-sm text-destructive">{t(action.error.message)}</p>}
-        {status.data && <>
-          <section className="space-y-3" aria-labelledby="workspace-tracks-heading">
-            <h2 id="workspace-tracks-heading" className="text-lg font-semibold">{t("Tracks")}</h2>
-            {status.data.tracks.length === 0 && <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">{t("No tracks yet.")}</p>}
-            <div className="grid gap-3 md:grid-cols-2">
+    <Page testId="workspace-autopilot-page">
+      <PageHeader title={t("Autopilot")} eyebrow={menuHidden && workspace.name} actions={canCreateTrack && (
+        <Button onClick={() => openEditor(null)}><Plus aria-hidden="true" />{t("New track")}</Button>
+      )} />
+      {canManage && (generation.isError || accounts.isError) && (
+        <Alert variant="destructive">{t(generation.error?.message ?? accounts.error?.message ?? "")}
+          <Button variant="outline" size="sm" disabled={generation.isFetching || accounts.isFetching} onClick={() => {
+            if (generation.isError) void generation.refetch();
+            if (accounts.isError) void accounts.refetch();
+          }}>{t("Retry")}</Button>
+        </Alert>
+      )}
+      {action.isError && <Alert variant="destructive">{t(action.error.message)}</Alert>}
+      {failure && <Alert variant="destructive">{t(postStates[failure.status])} · {failure.message || t("Check each social account before trying again to avoid duplicate posts.")}</Alert>}
+      {status.isPending && <LoadingState />}
+      {status.isError && (
+        <EmptyState icon={CircleAlert} title={<span role="alert">{t(status.error.message)}</span>}
+          action={<Button variant="outline" onClick={() => void status.refetch()}>{t("Retry")}</Button>} />
+      )}
+      {status.data && <>
+        <Section title={t("Tracks")} id="workspace-tracks-heading">
+          {status.data.tracks.length === 0 ? (
+            <EmptyState compact icon={Bot} title={t("No tracks yet.")} action={canManage && !canCreateTrack && (
+              <div className="flex flex-wrap justify-center gap-2">
+                {generation.isSuccess && sources.length === 0 &&
+                  <Button asChild variant="outline"><Link href="/settings?tab=generation">{t("Configure a generation source")}</Link></Button>}
+                {accounts.isSuccess && accounts.data.length === 0 &&
+                  <Button asChild variant="outline"><Link href="/settings?tab=social">{t("Connect social accounts")}</Link></Button>}
+              </div>
+            )} />
+          ) : (
+            <div className={trackGridClass}>
               {status.data.tracks.map(track => (
-                <Card key={track.id}>
-                  <CardHeader><CardTitle className="flex items-center gap-2 text-base"><Bot className="h-4 w-4" />{track.name}</CardTitle></CardHeader>
-                  <CardContent className="space-y-3 text-sm">
-                    <p className="text-muted-foreground">{t(track.is_active ? "Active" : "Paused")} · {t(track.cadence === "daily" ? "Daily" : "Weekly")} · {track.posting_times.join(", ")} · {track.timezone}</p>
-                    <p>{t(track.approval_mode === "manual" ? "Approve before publishing" : "Publish automatically")}</p>
-                    {track.is_active && track.next_slot_at && <time dateTime={track.next_slot_at}>{new Date(track.next_slot_at).toLocaleString(language)}</time>}
-                    {track.paused_reason && <p className="text-destructive">{t(track.paused_reason)}</p>}
-                    {canManage && <div className="flex flex-wrap gap-2">
-                      {canEditTrack && <Button size="sm" variant="outline" onClick={() => setEditor(track)}>{t("Edit track")}</Button>}
-                      {track.is_active && <Button size="sm" variant="outline" disabled={action.isPending}
-                        onClick={() => action.mutate({ path: `/tracks/${track.id}/pause`, method: "POST" })}>{t("Pause")}</Button>}
-                      <Button size="sm" variant="ghost" onClick={() => setDeleting(track)}>{t("Delete track")}</Button>
-                    </div>}
-                  </CardContent>
-                </Card>
+                <TrackCard key={track.id} name={track.name}
+                  state={<Badge variant={track.is_active ? "success" : "secondary"}>{t(track.is_active ? "Active" : "Paused")}</Badge>}
+                  schedule={`${t(track.cadence === "daily" ? "Daily" : "Weekly")} · ${track.posting_times.join(", ")} · ${track.timezone}`}
+                  mode={t(track.approval_mode === "manual" ? "Approve before publishing" : "Publish automatically")}
+                  next={track.is_active && track.next_slot_at && <>{t("Next post")}: <time dateTime={track.next_slot_at}>
+                    {scheduledTime(track.next_slot_at, language, track.timezone)}</time></>}
+                  problem={track.paused_reason && <p className="text-destructive">{t(track.paused_reason)}</p>}
+                  actions={canManage && <>
+                    {canEditTrack && <Button size="sm" variant="secondary" onClick={() => openEditor(track)}>{t("Edit track")}</Button>}
+                    {track.is_active && <Button size="sm" variant="ghost" disabled={action.isPending}
+                      onClick={() => action.mutate({ path: `/tracks/${track.id}/pause`, method: "POST" })}>{t("Pause")}</Button>}
+                    <IconAction className="ml-auto" icon={Trash2} label={t("Delete track")} onClick={() => setDeleting(track)} />
+                  </>} />
               ))}
             </div>
-          </section>
-          <section className="space-y-3" aria-labelledby="workspace-upcoming-heading">
-            <h2 id="workspace-upcoming-heading" className="text-lg font-semibold">{t("Scheduled posts")}</h2>
-            {status.data.items.length === 0 && <p className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">{t("No scheduled posts yet.")}</p>}
-            <div className="grid gap-3 md:grid-cols-2">
-              {status.data.items.map(item => <Card key={item.id}>
-                <CardContent className="space-y-3 p-4">
-                  <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
-                    <time dateTime={item.scheduled_for}>{new Date(item.scheduled_for).toLocaleString(language)}</time>
-                    <span>{t(postStates[item.status])}</span>
-                  </div>
-                  {item.post?.image_url && <img className="max-h-56 w-full rounded-md bg-muted object-contain" src={item.post.image_url}
-                    alt="" loading="lazy" referrerPolicy="no-referrer" />}
-                  {item.post && <p className="whitespace-pre-wrap break-words text-sm">{item.post.caption}</p>}
-                  {item.error_message && <p className="text-sm text-destructive">{t(item.error_message)}</p>}
-                  {canReview && (item.status === "awaiting_approval" || item.status === "approved") && (
-                    <div className="flex gap-2">
-                      {item.status === "awaiting_approval" && item.post && <Button size="sm" disabled={action.isPending}
-                        onClick={() => action.mutate({ path: `/items/${item.id}/review`, method: "POST", body: { approve: true } })}>{t("Approve")}</Button>}
-                      <Button size="sm" variant="outline" disabled={action.isPending}
-                        onClick={() => action.mutate({ path: `/items/${item.id}/review`, method: "POST", body: { approve: false } })}>{t("Reject")}</Button>
-                    </div>
-                  )}
-                </CardContent>
-              </Card>)}
+          )}
+        </Section>
+        <Section title={t("Scheduled posts")} id="workspace-upcoming-heading">
+          {status.data.items.length === 0 ? <EmptyState compact icon={CalendarClock} title={t("No scheduled posts yet.")} /> : (
+            <div className={postGridClass}>
+              {status.data.items.map(item => (
+                <PostTile key={item.id} imageUrl={item.post?.image_url} caption={item.post?.caption}
+                  videoUrl={item.post?.video_url} stacked={Boolean(item.post?.image_urls)}
+                  openLabel={t("View post")} onOpen={item.post ? () => openReview(item.id) : undefined}
+                  meta={<time className="block whitespace-normal break-words" dateTime={item.scheduled_for}>{scheduledTime(item.scheduled_for, language, tracks.get(item.track_id)?.timezone)}</time>}
+                  footer={<>
+                    <Badge variant={postTones[item.status]}>{t(postStates[item.status])}</Badge>
+                    {item.error_message && <p className="w-full text-xs text-destructive">{t(item.error_message)}</p>}
+                    {canReview && (item.status === "awaiting_approval" || item.status === "approved") && (
+                      <div className="flex w-full flex-wrap gap-2">
+                        {item.status === "awaiting_approval" && item.post && <Button size="sm" className="flex-1" disabled={action.isPending}
+                          onClick={() => openReview(item.id)}>{t("Review post")}</Button>}
+                        <Button size="sm" variant="outline" className="flex-1" disabled={action.isPending}
+                          onClick={() => submitReview(item.id, false)}>{t("Reject")}</Button>
+                      </div>
+                    )}
+                  </>} />
+              ))}
             </div>
-          </section>
-        </>}
-      </div>
+          )}
+        </Section>
+      </>}
+      {review?.post && <ApprovalDialog itemId={review.id} title={tracks.get(review.track_id)?.name || workspace.name}
+        schedule={scheduledTime(review.scheduled_for, language, tracks.get(review.track_id)?.timezone)}
+        imageUrls={workspacePostImages(review.post)} videoUrl={review.post.video_url} caption={review.post.caption}
+        busy={action.isPending} error={action.error?.message} onClose={() => setReviewId(undefined)}
+        onApprove={canReview && review.status === "awaiting_approval" ? () => submitReview(review.id, true) : undefined}
+        onReject={canReview && (review.status === "awaiting_approval" || review.status === "approved") ? () => submitReview(review.id, false) : undefined} />}
       {editor !== undefined && accounts.data && <TrackEditor workspace={workspace} url={url} token={token} track={editor}
+        accountsBusy={accounts.isFetching} accountsError={accounts.isError} retryAccounts={() => void accounts.refetch()}
         sources={sources} accounts={accounts.data} onClose={() => setEditor(undefined)}
         onSave={() => { refresh(); setEditor(undefined); }} />}
-      <Dialog open={Boolean(deleting)} onOpenChange={open => { if (!open && !action.isPending) setDeleting(undefined); }}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t("Delete track")}</DialogTitle>
-            <DialogDescription>{deleting?.name} · {t("This removes its schedule. Generated posts stay in Posts.")}</DialogDescription>
-          </DialogHeader>
-          {action.isError && <p role="alert" className="text-sm text-destructive">{t(action.error.message)}</p>}
-          <DialogFooter>
-            <Button variant="outline" disabled={action.isPending} onClick={() => setDeleting(undefined)}>{t("Cancel")}</Button>
-            <Button variant="destructive" disabled={action.isPending || !deleting}
-              onClick={() => deleting && action.mutate({ path: `/tracks/${deleting.id}`, method: "DELETE" })}>{t("Delete track")}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
+      <ConfirmDialog open={Boolean(deleting)} onClose={() => setDeleting(undefined)} pending={action.isPending} destructive
+        title={t("Delete track")} confirmLabel={t("Delete track")}
+        description={`${deleting?.name} · ${t("This removes its schedule. Generated posts stay in Posts.")}`}
+        onConfirm={() => deleting && action.mutate({ path: `/tracks/${deleting.id}`, method: "DELETE" })} />
+    </Page>
   );
 }

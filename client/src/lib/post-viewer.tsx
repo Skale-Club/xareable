@@ -23,7 +23,7 @@ export function PostViewerProvider({ children }: { children: ReactNode }) {
 
     function updateViewingPost(patch: Partial<Post>) {
         setViewingPost((current) => {
-            if (!current) return current;
+            if (!current || current.id !== viewingPost?.id) return current;
             return { ...current, ...patch };
         });
     }

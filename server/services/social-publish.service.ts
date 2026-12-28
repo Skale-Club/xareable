@@ -155,14 +155,6 @@ function buildPlatformSpecificData(
     return { isAiGenerated: true, ...mapped };
 }
 
-/** True when a schedule request should publish immediately: none given, or <= 60s from now. */
-function isEffectivelyNow(scheduledFor: string | undefined): boolean {
-    if (!scheduledFor) return true;
-    const ms = Date.parse(scheduledFor);
-    if (!Number.isFinite(ms)) return true;
-    return ms <= Date.now() + 60_000;
-}
-
 /**
  * Build the Zernio `POST /v1/posts` payload for a publish request. Pure
  * (no I/O) except for throwing a `ValidationError` (statusCode 400) on an
@@ -185,7 +177,10 @@ export function buildZernioPostPayload(
         platformSpecificData: buildPlatformSpecificData(target.platform, post.content_type === "video", opts.instagram_options),
     }));
 
-    const timing = isEffectivelyNow(opts.scheduled_for)
+    if (opts.scheduled_for !== undefined && !(Date.parse(opts.scheduled_for) > Date.now() + 60_000)) {
+        throw new ValidationError("Choose a time more than one minute from now.");
+    }
+    const timing = opts.scheduled_for === undefined
         ? { publishNow: true as const }
         : { scheduledFor: opts.scheduled_for as string };
 
@@ -276,6 +271,13 @@ export async function publishPost(
         throw new ValidationError("Use the SimulaGol editorial queue to publish this post.");
     }
 
+    if (req.version_id) {
+        if (post.content_type === "carousel") throw new ValidationError("Select a carousel, not a single version.");
+        const { data: version, error } = await sb.from("post_versions").select("image_url")
+            .eq("post_id", post.id).eq("id", req.version_id).maybeSingle();
+        if (error || !version?.image_url) throw new ValidationError("This version is unavailable. Reopen the post.");
+        post.image_url = version.image_url;
+    }
     let slides: PublishSourceSlide[] = [];
     if (post.content_type === "carousel") {
         const { data: slideRows, error: slidesError } = await sb
@@ -285,6 +287,14 @@ export async function publishPost(
             .order("slide_number", { ascending: true });
         if (slidesError) throw new Error(`publishPost(${req.post_id}) [load slides]: ${slidesError.message}`);
         slides = slideRows || [];
+    }
+    // An original can be replaced, and carousel slides can change in another tab.
+    // Compare the preview, but only send media read from the owned post.
+    if (req.expected_media) {
+        const actual = post.content_type === "carousel" ? slides.map(s => s.image_url) : [post.image_url];
+        if (req.expected_media.length !== actual.length || req.expected_media.some((url, i) => url !== actual[i])) {
+            throw new ValidationError("The media changed. Reopen the post to review it.");
+        }
     }
 
     // connection_mode must match the mode the credentials resolved to — after
@@ -328,9 +338,8 @@ export async function publishPost(
             (p) => p.platform === account.platform && zernioAccountIdOf(p.accountId) === account.zernio_account_id,
         );
 
-        const status: PublicationStatus = isPublishNow
-            ? initialStatusFromZernio(platformEntry?.status, zernioPost?.status)
-            : "scheduled";
+        const reported = initialStatusFromZernio(platformEntry?.status, zernioPost?.status);
+        const status: PublicationStatus = !isPublishNow && reported === "pending" && zernioPostId ? "scheduled" : reported;
 
         return {
             user_id: userId,

@@ -23,6 +23,7 @@ const router = Router();
 const landingContentUpdateSchema = z
   .object({
     background_variant: z.string(),
+    hero_badge_text: z.string(),
     hero_headline: z.string(),
     hero_subtext: z.string(),
     hero_cta_text: z.string(),

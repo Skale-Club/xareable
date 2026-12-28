@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/hooks/useTranslation";
 import { TextStylePickerSheet } from "@/components/text-style-picker-sheet";
 import { type TextStyle } from "@shared/schema";
@@ -31,12 +32,18 @@ export function TypographySelector({
   );
 
   return (
-    <div className={cn("flex flex-wrap items-center gap-2 sm:gap-3", className)}>
-      <div className="flex items-center gap-3 mr-1">
-        <span className="text-sm font-medium text-foreground whitespace-nowrap">
-          {t(title)}
-        </span>
-        
+    <div className={cn("space-y-2", className)}>
+      <p className="text-sm font-medium">{t(title)}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        {selectedTextStyles.map((style) => (
+          <span key={style.id} className="inline-flex h-10 items-center gap-1 rounded-full border bg-muted/40 pl-4 pr-1 text-sm">
+            <span className="font-bold" style={{ fontFamily: style.preview.font_family }}>{style.label}</span>
+            <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={`${t("Remove")} ${style.label}`}
+              onClick={() => onChange(selectedIds.filter((id) => id !== style.id))}>
+              <X aria-hidden="true" />
+            </Button>
+          </span>
+        ))}
         <TextStylePickerSheet
           open={open}
           onOpenChange={onOpenChange}
@@ -46,50 +53,11 @@ export function TypographySelector({
           maxSelections={maxSelections}
           title={t("Choose Typography")}
           trigger={
-            <button
-              type="button"
-              onClick={() => onOpenChange(true)}
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-violet-400/30 bg-violet-400/5 text-violet-400 transition-all hover:border-violet-400/50 hover:bg-violet-400/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-400/40"
-              aria-label={t("Add Typography Style")}
-            >
-              <Plus className="h-5 w-5" />
-            </button>
+            <Button type="button" variant="outline" aria-label={t("Add Typography Style")}>
+              <Plus aria-hidden="true" />{t("Add")}
+            </Button>
           }
         />
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 bg-transparent rounded-xl">
-        {selectedTextStyles.length > 0 ? (
-          selectedTextStyles.map((style) => (
-            <div
-              key={style.id}
-              className="group relative flex h-10 items-center gap-3 overflow-hidden rounded-xl border border-border bg-card/40 pl-3 pr-2 shadow-sm transition-all hover:border-violet-400/40 hover:bg-violet-400/5"
-            >
-              <div className="flex flex-col justify-center min-w-[3rem]">
-                <span
-                  className="truncate text-[13px] leading-tight text-foreground"
-                  style={{ fontFamily: style.preview.font_family, fontWeight: 700 }}
-                >
-                  {style.label}
-                </span>
-              </div>
-              
-              <button
-                type="button"
-                onClick={() => {
-                  const newSelection = selectedIds.filter((id) => id !== style.id);
-                  onChange(newSelection);
-                }}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-border/40 text-muted-foreground opacity-60 transition-all hover:bg-destructive hover:text-destructive-foreground hover:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none"
-                aria-label={`Remove ${style.label}`}
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-          ))
-        ) : (
-          <div className="h-10" aria-hidden="true" />
-        )}
       </div>
     </div>
   );

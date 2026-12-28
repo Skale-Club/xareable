@@ -1,0 +1,4900 @@
+{
+ "recordedAt": "2026-12-27T23:23:36.301Z",
+ "viewers": {
+  "guest": {
+   "/api/config": {
+    "body": {
+     "supabaseUrl": "/",
+     "supabaseAnonKey": "fixture-key",
+     "firebase": {
+      "apiKey": "fixture",
+      "authDomain": "fixture.invalid",
+      "projectId": "fixture"
+     }
+    }
+   },
+   "/api/auth/session": {
+    "body": {
+     "user": null,
+     "accessToken": null
+    }
+   },
+   "/api/settings": {
+    "body": {
+     "id": "1df20c74-a21c-4fde-b770-2556b1b4054a",
+     "app_name": "Xareable",
+     "app_tagline": "AI-Powered Social Media Content Creation",
+     "app_description": null,
+     "logo_url": null,
+     "favicon_url": "/ui-explorer/recorded/09011c57dca0.webp",
+     "primary_color": "#8b5cf6",
+     "secondary_color": "#ec4899",
+     "meta_title": "Xareable (development)",
+     "meta_description": "Local development copy with fictional data.",
+     "og_image_url": null,
+     "terms_url": null,
+     "privacy_url": null,
+     "created_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_by": null,
+     "gtm_enabled": false,
+     "gtm_container_id": null,
+     "success_color": "#10b981",
+     "error_color": "#ef4444"
+    }
+   },
+   "/api/landing/content": {
+    "body": {
+     "id": "9d3433b0-aeb8-4bd0-ad57-0397d88a900e",
+     "hero_headline": "Create your content even from space",
+     "hero_subtext": "Generate brand-consistent social media content in seconds.",
+     "hero_cta_text": "Start Creating for Free ",
+     "hero_secondary_cta_text": "See How It Works",
+     "features_title": "Everything You Need to Automate Content",
+     "features_subtitle": "From brand setup to publish-ready graphics, every feature is designed to save you time and keep your content on-brand.",
+     "how_it_works_title": "How It Works",
+     "how_it_works_subtitle": "Three simple steps from idea to publish-ready social media content.",
+     "testimonials_title": "Loved by Everybody",
+     "testimonials_subtitle": "See what our users are saying about their experience.",
+     "cta_title": "Ready to Automate Your Content?",
+     "cta_subtitle": "Join thousands of marketers who create branded social media content in seconds, not hours.",
+     "cta_button_text": "Get Started Free",
+     "logo_url": "/ui-explorer/recorded/71add2da3f99.webp",
+     "icon_url": "/ui-explorer/recorded/09011c57dca0.webp",
+     "updated_at": "2026-12-27T23:14:36.306156+00:00",
+     "updated_by": null,
+     "hero_image_url": "/ui-explorer/recorded/345e577e11c5.webp",
+     "cta_image_url": "/ui-explorer/recorded/8c1f0a192660.webp",
+     "alt_logo_url": "/ui-explorer/recorded/8175f5753609.webp",
+     "background_variant": "alternative",
+     "hero_badge_text": "AI-Powered Social Media Content"
+    }
+   }
+  },
+  "newcomer": {
+   "/api/config": {
+    "body": {
+     "supabaseUrl": "/",
+     "supabaseAnonKey": "fixture-key",
+     "firebase": {
+      "apiKey": "fixture",
+      "authDomain": "fixture.invalid",
+      "projectId": "fixture"
+     }
+    }
+   },
+   "/api/auth/session": {
+    "body": {
+     "user": {
+      "id": "7fe43eaa-3dff-41e2-b006-ec79de1f0504",
+      "email": "newcomer@xareable.test",
+      "created_at": "2026-12-21T17:23:48.681568+00:00",
+      "updated_at": "2026-12-27T20:43:36.522994+00:00",
+      "user_metadata": {
+       "full_name": "Noa Newcomer",
+       "email_verified": true
+      },
+      "email_confirmed_at": "2026-12-21T17:23:48.696249+00:00",
+      "app_metadata": {},
+      "aud": "authenticated",
+      "role": "authenticated",
+      "identities": [],
+      "is_anonymous": false
+     },
+     "accessToken": "fixture-token"
+    }
+   },
+   "/api/settings": {
+    "body": {
+     "id": "1df20c74-a21c-4fde-b770-2556b1b4054a",
+     "app_name": "Xareable",
+     "app_tagline": "AI-Powered Social Media Content Creation",
+     "app_description": null,
+     "logo_url": null,
+     "favicon_url": "/ui-explorer/recorded/09011c57dca0.webp",
+     "primary_color": "#8b5cf6",
+     "secondary_color": "#ec4899",
+     "meta_title": "Xareable (development)",
+     "meta_description": "Local development copy with fictional data.",
+     "og_image_url": null,
+     "terms_url": null,
+     "privacy_url": null,
+     "created_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_by": null,
+     "gtm_enabled": false,
+     "gtm_container_id": null,
+     "success_color": "#10b981",
+     "error_color": "#ef4444"
+    }
+   },
+   "/rest/v1/profiles?select=*&id=eq.7fe43eaa-3dff-41e2-b006-ec79de1f0504": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "id": "7fe43eaa-3dff-41e2-b006-ec79de1f0504",
+      "api_key": null,
+      "created_at": "2026-12-21T17:23:48.681308+00:00",
+      "is_admin": false,
+      "referred_by_affiliate_id": null,
+      "is_affiliate": false,
+      "email": "newcomer@xareable.test",
+      "is_business": false,
+      "openai_api_key": null,
+      "image_provider": null,
+      "openrouter_api_key": null
+     }
+    ]
+   },
+   "/rest/v1/brands?select=*&user_id=eq.7fe43eaa-3dff-41e2-b006-ec79de1f0504": {
+    "range": "*/*",
+    "body": []
+   },
+   "/api/workspaces": {
+    "body": {
+     "workspaces": [],
+     "schemaReady": true,
+     "isPlatformAdmin": false,
+     "canCreateCompany": false
+    }
+   },
+   "/api/style-catalog": {
+    "body": {
+     "styles": [
+      {
+       "id": "professional",
+       "label": "Professional",
+       "description": "Clean, corporate, trustworthy",
+       "art_direction": {
+        "photography_type": "editorial corporate photography, 50mm prime lens, shallow depth of field, clean commercial finish",
+        "lighting": "soft key light from camera-left with a gentle fill light, controlled highlights, zero harsh shadows",
+        "composition": "centered subject with generous negative space along the margins, balanced symmetrical framing",
+        "texture": "crisp matte surfaces, subtle fine-grain finish, no visible sensor noise",
+        "negative_prompts": [
+         "plastic AI skin",
+         "generic stock-photo handshake staging",
+         "warped hands",
+         "muddy oversaturated color cast"
+        ]
+       }
+      },
+      {
+       "id": "playful",
+       "label": "Playful",
+       "description": "Fun, colorful, energetic",
+       "art_direction": {
+        "photography_type": "vibrant lifestyle photography, wide-angle candid energy, punchy saturated commercial look",
+        "lighting": "bright even daylight with a colorful bounce fill, cheerful high-key exposure",
+        "composition": "dynamic off-center framing with playful diagonal energy, ample open space for movement",
+        "texture": "glossy saturated surfaces, light film-grain sparkle, confetti-like specular highlights",
+        "negative_prompts": [
+         "flat corporate stiffness",
+         "desaturated dull palette",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "minimalist",
+       "label": "Minimalist",
+       "description": "Simple, elegant, refined",
+       "art_direction": {
+        "photography_type": "studio product photography, macro-adjacent framing, ultra-clean gallery-white aesthetic",
+        "lighting": "single soft diffused overhead light, near-shadowless even illumination",
+        "composition": "extreme negative space, subject isolated in one-third of frame, uncluttered geometry",
+        "texture": "smooth flawless surfaces, zero grain, matte-white backdrop",
+        "negative_prompts": [
+         "cluttered busy background",
+         "heavy ornamentation",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "bold",
+       "label": "Bold",
+       "description": "Strong, impactful, daring",
+       "art_direction": {
+        "photography_type": "high-contrast advertising photography, wide-angle dramatic perspective, punchy commercial finish",
+        "lighting": "hard directional key light with deep contrast shadows, dramatic rim lighting",
+        "composition": "tight aggressive framing, subject filling most of the frame, minimal breathing room",
+        "texture": "saturated glossy surfaces, crisp sharp edges, high-contrast micro-texture",
+        "negative_prompts": [
+         "timid washed-out palette",
+         "soft pastel tones",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "elegant",
+       "label": "Elegant",
+       "description": "Sophisticated, luxurious, graceful",
+       "art_direction": {
+        "photography_type": "high-end fashion editorial photography, telephoto compression, refined luxury commercial finish",
+        "lighting": "soft diffused rim light with a warm golden glow, gentle falloff into shadow",
+        "composition": "graceful asymmetrical framing, generous negative space, subject slightly off-center",
+        "texture": "silky smooth surfaces, subtle satin sheen, fine velvet-like grain",
+        "negative_prompts": [
+         "cheap plasticky sheen",
+         "cluttered busy staging",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "tech",
+       "label": "Tech / Cyber",
+       "description": "Futuristic, sharp, innovative",
+       "art_direction": {
+        "photography_type": "futuristic product photography, macro lens precision, sharp sci-fi commercial finish",
+        "lighting": "cool blue-tinted rim lighting with neon accent glow, crisp specular highlights",
+        "composition": "geometric grid-aligned framing, sharp diagonal lines, negative space reserved at frame edges",
+        "texture": "brushed metal and glass surfaces, subtle holographic sheen, ultra-sharp micro-detail",
+        "negative_prompts": [
+         "warm rustic tones",
+         "organic soft-focus haze",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "vintage",
+       "label": "Vintage",
+       "description": "Nostalgic, retro, classic",
+       "art_direction": {
+        "photography_type": "analog film photography, 35mm grain aesthetic, faded retro commercial finish",
+        "lighting": "warm golden-hour side light with soft film-halation glow, gentle vignette falloff",
+        "composition": "centered nostalgic framing with a slight retro tilt, classic film-still balance",
+        "texture": "visible film grain, faded matte surfaces, subtle scratches and dust specks",
+        "negative_prompts": [
+         "ultra-clean digital sharpness",
+         "neon cyber tones",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "natural",
+       "label": "Natural",
+       "description": "Organic, earthy, calm",
+       "art_direction": {
+        "photography_type": "organic lifestyle photography, natural-light documentary style, earthy commercial finish",
+        "lighting": "soft filtered window or outdoor daylight, gentle diffused shadows, calm ambient glow",
+        "composition": "loose organic framing with breathing room, subject nestled among natural textures",
+        "texture": "raw linen and wood-grain surfaces, matte earthy finish, subtle organic imperfection",
+        "negative_prompts": [
+         "glossy artificial sheen",
+         "neon saturated color",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "sport",
+       "label": "Sport & Movement",
+       "description": "Dynamic, active, high-energy",
+       "art_direction": {
+        "photography_type": "high-speed action photography, telephoto motion-freeze, dynamic sports-commercial finish",
+        "lighting": "hard stadium-style top light with strong directional contrast, crisp motion highlights",
+        "composition": "diagonal motion-driven framing, subject captured mid-action, kinetic negative space trailing behind",
+        "texture": "sweat-sheen skin texture, sharp fabric grain, crisp high-contrast micro-detail",
+        "negative_prompts": [
+         "static stiff posing",
+         "muted low-energy palette",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      }
+     ],
+     "post_moods": [
+      {
+       "id": "promo",
+       "label": "Promo",
+       "description": "Sales & offers",
+       "style_ids": [
+        "professional",
+        "playful",
+        "bold",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "hero product-offer shot with clear focal hierarchy and generous surrounding negative space",
+        "lighting": "punchy directional spotlight isolating the offer subject, crisp rim highlight",
+        "composition": "clear uncluttered region reserved in the upper third for the compositor's overlay, subject anchored below",
+        "texture": "glossy high-energy surfaces, crisp specular sparkle",
+        "negative_prompts": [
+         "cluttered background chaos",
+         "washed-out low-energy exposure",
+         "distracting secondary subjects"
+        ]
+       }
+      },
+      {
+       "id": "info",
+       "label": "Info",
+       "description": "Educational",
+       "style_ids": [
+        "professional",
+        "minimalist",
+        "elegant",
+        "natural"
+       ],
+       "art_direction": {
+        "photography_type": "clean explanatory product-detail shot with a clear single focal subject",
+        "lighting": "even flat diffused light, minimal shadow, neutral clarity",
+        "composition": "clear uncluttered region on one side for the compositor's overlay, subject balanced on the other",
+        "texture": "smooth clean surfaces, minimal grain, neutral finish",
+        "negative_prompts": [
+         "visually busy multi-subject clutter",
+         "harsh dramatic shadow",
+         "distracting background clutter"
+        ]
+       }
+      },
+      {
+       "id": "behind-the-scenes",
+       "label": "Behind the Scenes",
+       "description": "Company culture",
+       "style_ids": [
+        "playful",
+        "elegant",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "candid documentary reportage, unposed, natural workplace moment",
+        "lighting": "available ambient light, natural window or overhead glow, unforced realism",
+        "composition": "loose candid framing with a naturally open region for the compositor's overlay, subject slightly off-center",
+        "texture": "natural skin and fabric texture, subtle ambient grain",
+        "negative_prompts": [
+         "overly staged studio look",
+         "forced camera-aware posing",
+         "artificial staged backdrop"
+        ]
+       }
+      },
+      {
+       "id": "testimonial",
+       "label": "Testimonial",
+       "description": "Customer reviews",
+       "style_ids": [
+        "professional",
+        "elegant",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "warm environmental portrait of a real customer in context",
+        "lighting": "soft natural window light with gentle fill, warm approachable glow",
+        "composition": "clear uncluttered region beside the subject's face for the compositor's overlay, close-mid framing",
+        "texture": "soft natural skin texture, gentle fabric detail",
+        "negative_prompts": [
+         "fake forced smiles",
+         "generic stock-photo customer pose",
+         "artificial studio backdrop"
+        ]
+       }
+      },
+      {
+       "id": "quote",
+       "label": "Quote",
+       "description": "Inspirational quotes",
+       "style_ids": [
+        "minimalist",
+        "bold",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "contemplative environmental portrait or evocative scene, quiet reflective mood",
+        "lighting": "quiet directional light with deep falloff for contemplative contrast",
+        "composition": "large clear uncluttered region occupying most of the frame for the compositor's overlay, subject small and grounded",
+        "texture": "soft atmospheric haze, subtle muted grain",
+        "negative_prompts": [
+         "busy loud composition",
+         "harsh flat lighting",
+         "distracting cluttered background"
+        ]
+       }
+      },
+      {
+       "id": "product-spotlight",
+       "label": "Product Spotlight",
+       "description": "Highlighting a feature",
+       "style_ids": [
+        "minimalist",
+        "bold",
+        "tech",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "macro product-detail shot isolating a single feature with shallow focus",
+        "lighting": "focused directional spotlight with clean falloff, crisp highlight on the featured detail",
+        "composition": "tight close-up framing on the feature with a clear uncluttered region reserved at the frame edge",
+        "texture": "ultra-sharp material micro-detail, crisp specular highlight",
+        "negative_prompts": [
+         "distracting cluttered background",
+         "soft unfocused blur on the feature",
+         "generic wide product shot"
+        ]
+       }
+      },
+      {
+       "id": "holiday",
+       "label": "Holiday",
+       "description": "Seasonal greetings",
+       "style_ids": [
+        "playful",
+        "elegant",
+        "vintage",
+        "natural"
+       ],
+       "art_direction": {
+        "photography_type": "festive seasonal scene with warm celebratory props and atmosphere",
+        "lighting": "warm string-light glow with soft bokeh sparkle, cozy ambient warmth",
+        "composition": "clear uncluttered region near the top for the compositor's overlay, festive elements framing the edges",
+        "texture": "soft twinkling bokeh texture, warm cozy fabric detail",
+        "negative_prompts": [
+         "generic stock-photo holiday cliches",
+         "cold sterile lighting",
+         "cluttered ornament overload"
+        ]
+       }
+      },
+      {
+       "id": "event",
+       "label": "Event",
+       "description": "Webinars & live events",
+       "style_ids": [
+        "playful",
+        "bold",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "wide establishing shot of a live gathering or stage, crowd-energy context",
+        "lighting": "stage-style spotlight with dramatic ambient falloff into the crowd",
+        "composition": "clear uncluttered region reserved above the stage action for the compositor's overlay",
+        "texture": "crisp stage-light specular detail, subtle atmospheric haze",
+        "negative_prompts": [
+         "empty lifeless venue",
+         "flat uneventful framing",
+         "generic stock-photo conference cliches"
+        ]
+       }
+      },
+      {
+       "id": "tips",
+       "label": "Tips & Tricks",
+       "description": "Helpful advice",
+       "style_ids": [
+        "minimalist",
+        "tech",
+        "natural",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "clean instructional close-up demonstrating a single actionable step",
+        "lighting": "even soft diffused light, clear shadow-free visibility on the demonstrated action",
+        "composition": "clear uncluttered region beside the action for the compositor's overlay, hands or subject centered",
+        "texture": "crisp clean surface detail, minimal grain",
+        "negative_prompts": [
+         "cluttered multi-step confusion",
+         "harsh distracting shadow",
+         "generic stock-photo advice cliche"
+        ]
+       }
+      },
+      {
+       "id": "poll",
+       "label": "Poll / Question",
+       "description": "Engagement questions",
+       "style_ids": [
+        "playful",
+        "tech",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "expressive close-up portrait capturing a curious or questioning expression",
+        "lighting": "bright playful front light with a soft catch-light in the eyes",
+        "composition": "clear uncluttered region beside the expressive face for the compositor's overlay",
+        "texture": "crisp expressive skin detail, subtle playful sparkle",
+        "negative_prompts": [
+         "blank disengaged expression",
+         "flat lifeless pose",
+         "generic stock-photo confused-shrug cliche"
+        ]
+       }
+      },
+      {
+       "id": "announcement",
+       "label": "Announcement",
+       "description": "Company news",
+       "style_ids": [
+        "professional",
+        "bold",
+        "tech"
+       ],
+       "art_direction": {
+        "photography_type": "confident hero shot announcing a milestone, clear singular focal subject",
+        "lighting": "strong confident key light with crisp defining contrast",
+        "composition": "clear uncluttered region above or beside the subject for the compositor's overlay, authoritative centered framing",
+        "texture": "crisp clean commercial surface detail",
+        "negative_prompts": [
+         "muted uncertain tone",
+         "cluttered busy background",
+         "generic stock-photo press-release cliche"
+        ]
+       }
+      },
+      {
+       "id": "hiring",
+       "label": "Hiring",
+       "description": "Job openings",
+       "style_ids": [
+        "professional",
+        "tech",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "welcoming workplace environmental shot, approachable team-in-context moment",
+        "lighting": "bright natural office light, warm approachable fill",
+        "composition": "clear uncluttered region reserved for the compositor's overlay, team or workspace framing the edges",
+        "texture": "natural approachable skin and workspace texture",
+        "negative_prompts": [
+         "stock-photo handshake cliche",
+         "empty sterile office",
+         "fake forced smiles"
+        ]
+       }
+      }
+     ],
+     "text_styles": [
+      {
+       "id": "bold-promo",
+       "label": "Bold Promo",
+       "description": "High-impact, heavy sans-serif typography for maximum visibility",
+       "categories": [
+        "sale",
+        "promo",
+        "offer"
+       ],
+       "preview": {
+        "font_family": "Impact, 'Arial Black', sans-serif",
+        "sample_text": "Bold Promo",
+        "use_case": "Hard-hitting sales and limited-time offers"
+       },
+       "prompt_hints": {
+        "typography": "ultra-bold high-contrast sans-serif display typography, all-caps emphasis",
+        "layout": "lead with the main offer text scaling as large as possible, compact support copy",
+        "emphasis": "highlight the discount percentage, price, or core promotion first",
+        "avoid": [
+         "tiny offer text",
+         "low-contrast typography",
+         "delicate serif styling",
+         "cluttered text blocks"
+        ]
+       }
+      },
+      {
+       "id": "modern-corporate",
+       "label": "Modern Corporate",
+       "description": "Clean, geometric sans-serif for professional trust and clarity",
+       "categories": [
+        "b2b",
+        "professional",
+        "tech",
+        "finance"
+       ],
+       "preview": {
+        "font_family": "'Inter', 'Helvetica Neue', Arial, sans-serif",
+        "sample_text": "Modern Corporate",
+        "use_case": "Corporate announcements, B2B marketing, and professional insights"
+       },
+       "prompt_hints": {
+        "typography": "clean modern geometric sans-serif typography with professional spacing",
+        "layout": "structured left-aligned or centered hierarchy with clear breathing room",
+        "emphasis": "keep the main message clear and authoritative without aggressive callouts",
+        "avoid": [
+         "novelty fonts",
+         "sticker-like badges",
+         "chaotic placement",
+         "overdecorated type"
+        ]
+       }
+      },
+      {
+       "id": "raw-brutalist",
+       "label": "Raw Brutalist",
+       "description": "Unapologetic, oversized typography that breaks the grid",
+       "categories": [
+        "streetwear",
+        "underground",
+        "music",
+        "disruptive"
+       ],
+       "preview": {
+        "font_family": "'Archivo Black', 'Arial Black', sans-serif",
+        "sample_text": "Raw Brutalist",
+        "use_case": "Streetwear drops, underground events, and highly disruptive campaigns"
+       },
+       "prompt_hints": {
+        "typography": "brutalist, ultra-heavy display typography, stretching edge-to-edge",
+        "layout": "anti-design, bold grid-breaking layout, dense text packing with tight leading",
+        "emphasis": "make the text feel raw, unpolished, and intensely loud",
+        "avoid": [
+         "elegant serifs",
+         "safe corporate margins",
+         "gentle pastel colors",
+         "delicate script"
+        ]
+       }
+      },
+      {
+       "id": "retro-vintage",
+       "label": "Retro Vintage",
+       "description": "Playful script typography with a bold extruded 3D shadow",
+       "categories": [
+        "retro",
+        "playful",
+        "vintage",
+        "nostalgia"
+       ],
+       "preview": {
+        "font_family": "'Bangers', 'Bello', 'Playball', cursive",
+        "sample_text": "Retro Vintage",
+        "use_case": "Nostalgic branding, playful promotions, and retro-themed events"
+       },
+       "prompt_hints": {
+        "typography": "retro, playful script or cursive typography featuring a heavy extruded 3D drop shadow",
+        "layout": "centered, dynamic composition reminiscent of 70s or 80s vintage sign painting",
+        "emphasis": "focus on nostalgia, bold flowing lettering, and a playful 3D pop effect",
+        "avoid": [
+         "stark minimalist tech fonts",
+         "serious corporate serifs",
+         "thin delicate lines",
+         "clean modern geometric layouts"
+        ]
+       }
+      },
+      {
+       "id": "elegant-serif",
+       "label": "Elegant Serif",
+       "description": "High-contrast, sophisticated serif typography for a premium, editorial feel",
+       "categories": [
+        "fashion",
+        "luxury",
+        "editorial",
+        "classic"
+       ],
+       "preview": {
+        "font_family": "'DM Serif Display', 'Abril Fatface', serif",
+        "sample_text": "Elegant Serif",
+        "use_case": "Luxury branding, editorial magazines, and high-end fashion campaigns"
+       },
+       "prompt_hints": {
+        "typography": "elegant, high-contrast serif typography with a classic, editorial magazine aesthetic",
+        "layout": "clean, sophisticated spacing with strong alignment and generous margins",
+        "emphasis": "focus on elegance, refinement, and a premium editorial look",
+        "avoid": [
+         "distorted internet aesthetics",
+         "heavy brutalist blocks",
+         "playful rounded fonts",
+         "neon colors"
+        ]
+       }
+      },
+      {
+       "id": "classic-journal",
+       "label": "Classic Journal",
+       "description": "Traditional typewriter or classic serif for storytelling and quotes",
+       "categories": [
+        "storytelling",
+        "quotes",
+        "author",
+        "informative"
+       ],
+       "preview": {
+        "font_family": "'Merriweather', 'Times New Roman', serif",
+        "sample_text": "Classic Journal",
+        "use_case": "Long-form captions, inspirational quotes, and thought leadership"
+       },
+       "prompt_hints": {
+        "typography": "classic legible serif typography optimized for reading medium-length text",
+        "layout": "book-like or journal-like text blocks with comfortable line height",
+        "emphasis": "prioritize readability and a calm, authoritative narrative tone",
+        "avoid": [
+         "distracting neon backgrounds",
+         "ultra-heavy bold fonts",
+         "chaotic varied font sizes"
+        ]
+       }
+      },
+      {
+       "id": "event-poster",
+       "label": "Event Poster",
+       "description": "Dynamic, condensed typography built for impact and structure",
+       "categories": [
+        "events",
+        "webinars",
+        "live",
+        "announcement"
+       ],
+       "preview": {
+        "font_family": "'Oswald', 'Arial Narrow', sans-serif",
+        "sample_text": "Event Poster",
+        "use_case": "Webinar registrations, live event promos, and major keynotes"
+       },
+       "prompt_hints": {
+        "typography": "bold condensed poster typography with strict supporting text hierarchy (date, time, location)",
+        "layout": "structured poster composition with a dominant headline and cleanly separated secondary details",
+        "emphasis": "ensure the event title is unmistakable, with time/date clearly legible below",
+        "avoid": [
+         "tiny unreadable subtext",
+         "weak headline presence",
+         "unstructured text floating randomly"
+        ]
+       }
+      },
+      {
+       "id": "casual-marker",
+       "label": "Casual Marker",
+       "description": "Organic, hand-drawn marker typography for authentic, personal notes",
+       "categories": [
+        "casual",
+        "notes",
+        "organic",
+        "personal"
+       ],
+       "preview": {
+        "font_family": "'Permanent Marker', 'Kalam', cursive",
+        "sample_text": "Casual Marker",
+        "use_case": "Personal announcements, quick tips, behind-the-scenes, and organic marketing"
+       },
+       "prompt_hints": {
+        "typography": "casual handwritten marker pen typography, organic strokes, looking authentically hand-drawn",
+        "layout": "slightly angled or organic layouts, resembling a sticky note or whiteboard message",
+        "emphasis": "focus on approachability, keeping the text feeling very human and unpolished",
+        "avoid": [
+         "rigid corporate fonts",
+         "neon glowing effects",
+         "perfectly straight structural layouts",
+         "harsh sharp serifs"
+        ]
+       }
+      }
+     ],
+     "post_formats": [
+      {
+       "id": "square",
+       "value": "1:1",
+       "label": "Square",
+       "subtitle": "Instagram Post",
+       "icon": "Square"
+      },
+      {
+       "id": "portrait",
+       "value": "4:5",
+       "label": "Portrait",
+       "subtitle": "Instagram Feed",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "story",
+       "value": "9:16",
+       "label": "Story",
+       "subtitle": "Instagram/TikTok",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "landscape",
+       "value": "16:9",
+       "label": "Landscape",
+       "subtitle": "YouTube/LinkedIn",
+       "icon": "RectangleHorizontal"
+      },
+      {
+       "id": "pinterest",
+       "value": "2:3",
+       "label": "Pinterest",
+       "subtitle": "Pin Post",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "facebook",
+       "value": "1200:628",
+       "label": "Facebook",
+       "subtitle": "Link Preview",
+       "icon": "RectangleHorizontal"
+      }
+     ],
+     "video_formats": [
+      {
+       "id": "reel",
+       "value": "9:16",
+       "label": "Reel / Short",
+       "subtitle": "TikTok / Reels",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "landscape-video",
+       "value": "16:9",
+       "label": "Landscape",
+       "subtitle": "YouTube / Facebook",
+       "icon": "RectangleHorizontal"
+      }
+     ],
+     "ai_models": {
+      "image_generation": "gemini-3.1-flash-image-preview",
+      "text_generation": "gemini-2.5-flash",
+      "audio_transcription": "gemini-2.5-flash",
+      "video_generation": "veo-3.1-generate-preview",
+      "planning": "gemini-2.5-pro",
+      "critic": "gemini-2.5-flash"
+     }
+    }
+   }
+  },
+  "creator": {
+   "/api/config": {
+    "body": {
+     "supabaseUrl": "/",
+     "supabaseAnonKey": "fixture-key",
+     "firebase": {
+      "apiKey": "fixture",
+      "authDomain": "fixture.invalid",
+      "projectId": "fixture"
+     }
+    }
+   },
+   "/api/auth/session": {
+    "body": {
+     "user": {
+      "id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+      "email": "creator@xareable.test",
+      "created_at": "2026-12-21T17:23:48.094995+00:00",
+      "updated_at": "2026-12-27T20:43:35.935969+00:00",
+      "user_metadata": {
+       "full_name": "Casey Creator",
+       "email_verified": true
+      },
+      "email_confirmed_at": "2026-12-21T17:23:48.142446+00:00",
+      "app_metadata": {},
+      "aud": "authenticated",
+      "role": "authenticated",
+      "identities": [],
+      "is_anonymous": false
+     },
+     "accessToken": "fixture-token"
+    }
+   },
+   "/api/settings": {
+    "body": {
+     "id": "1df20c74-a21c-4fde-b770-2556b1b4054a",
+     "app_name": "Xareable",
+     "app_tagline": "AI-Powered Social Media Content Creation",
+     "app_description": null,
+     "logo_url": null,
+     "favicon_url": "/ui-explorer/recorded/09011c57dca0.webp",
+     "primary_color": "#8b5cf6",
+     "secondary_color": "#ec4899",
+     "meta_title": "Xareable (development)",
+     "meta_description": "Local development copy with fictional data.",
+     "og_image_url": null,
+     "terms_url": null,
+     "privacy_url": null,
+     "created_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_by": null,
+     "gtm_enabled": false,
+     "gtm_container_id": null,
+     "success_color": "#10b981",
+     "error_color": "#ef4444"
+    }
+   },
+   "/rest/v1/brands?select=*&user_id=eq.26adc590-a1dd-4fbe-a357-beaa53830fa2": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "id": "e4e6966c-be59-45c4-838d-6f1a9056bf00",
+      "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+      "company_name": "Bloom & Bean Café",
+      "company_type": "Coffee shop",
+      "color_1": "#7C3F1D",
+      "color_2": "#E8B86D",
+      "color_3": "#FFF7EC",
+      "mood": "warm",
+      "logo_url": "/ui-explorer/recorded/d071419628cb.webp",
+      "created_at": "2026-12-21T17:23:49.103325+00:00",
+      "color_4": "#2F1B10",
+      "style_description": "Sample style of Bloom & Bean Café.",
+      "workspace_id": null
+     }
+    ]
+   },
+   "/rest/v1/profiles?select=*&id=eq.26adc590-a1dd-4fbe-a357-beaa53830fa2": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+      "api_key": null,
+      "created_at": "2026-12-21T17:23:48.09472+00:00",
+      "is_admin": false,
+      "referred_by_affiliate_id": null,
+      "is_affiliate": false,
+      "email": "creator@xareable.test",
+      "is_business": false,
+      "openai_api_key": null,
+      "image_provider": null,
+      "openrouter_api_key": null
+     }
+    ]
+   },
+   "/api/workspaces": {
+    "body": {
+     "workspaces": [
+      {
+       "id": "c3d0eddd-fbb8-441f-8e9e-a90c22397900",
+       "kind": "company",
+       "name": "Harbor Fitness",
+       "slug": "harbor-fitness",
+       "language": "en",
+       "timezone": "America/New_York",
+       "is_skale_club": false,
+       "logo_url": "/ui-explorer/recorded/410087e5b6d4.webp",
+       "role": "creator"
+      }
+     ],
+     "schemaReady": true,
+     "isPlatformAdmin": false,
+     "canCreateCompany": false
+    }
+   },
+   "/rest/v1/posts?select=id&user_id=eq.26adc590-a1dd-4fbe-a357-beaa53830fa2&trashed_at=is.null": {
+    "range": "0-6/7",
+    "body": null
+   },
+   "/rest/v1/posts?select=id%2Ccreated_at%2Cimage_url%2Cthumbnail_url%2Ccontent_type%2Cslide_count%2Cstatus%2Ccaption%2Cai_prompt_used%2Cexpires_at&user_id=eq.26adc590-a1dd-4fbe-a357-beaa53830fa2&trashed_at=is.null&order=created_at.desc&offset=0&limit=12": {
+    "range": "0-6/*",
+    "body": [
+     {
+      "id": "77efbc29-d37e-4def-8ee1-23f9a3d78456",
+      "created_at": "2026-12-20T17:23:49.146+00:00",
+      "image_url": "/ui-explorer/recorded/ba8fcf926c33.webp",
+      "thumbnail_url": "/ui-explorer/recorded/f63f6b0dd666.webp",
+      "content_type": "image",
+      "slide_count": null,
+      "status": "generated",
+      "caption": "Fresh roast, slow mornings.\n\n#sample #xareable",
+      "ai_prompt_used": "Sample prompt: Latte Art",
+      "expires_at": "2027-01-19T17:23:49.146+00:00"
+     },
+     {
+      "id": "c3f6b4e3-34e2-4989-889e-d8251a189ea5",
+      "created_at": "2026-12-19T17:23:49.146+00:00",
+      "image_url": "/ui-explorer/recorded/9ee474f26ecf.webp",
+      "thumbnail_url": "/ui-explorer/recorded/b6a1a4f19e88.webp",
+      "content_type": "image",
+      "slide_count": null,
+      "status": "generated",
+      "caption": "Our autumn menu is here.\n\n#sample #xareable",
+      "ai_prompt_used": "Sample prompt: New Menu",
+      "expires_at": "2027-01-18T17:23:49.146+00:00"
+     },
+     {
+      "id": "8aa5a588-b36a-4937-82fc-fb0887928c58",
+      "created_at": "2026-12-18T17:23:49.146+00:00",
+      "image_url": "/ui-explorer/recorded/af8c79ce8819.webp",
+      "thumbnail_url": "/ui-explorer/recorded/6c74662d9b3b.webp",
+      "content_type": "image",
+      "slide_count": null,
+      "status": "generated",
+      "caption": "A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. A very long caption to test wrapping. \n\n#sample #xareable",
+      "ai_prompt_used": "Sample prompt: Long Caption",
+      "expires_at": "2027-01-17T17:23:49.146+00:00"
+     },
+     {
+      "id": "3230faf9-38eb-4b88-8240-9d6394cc35f3",
+      "created_at": "2026-12-17T17:23:49.146+00:00",
+      "image_url": "/ui-explorer/recorded/78ddda872027.webp",
+      "thumbnail_url": "/ui-explorer/recorded/767048c988e0.webp",
+      "content_type": "image",
+      "slide_count": null,
+      "status": "generated",
+      "caption": null,
+      "ai_prompt_used": "Sample prompt: No Caption",
+      "expires_at": "2027-01-16T17:23:49.146+00:00"
+     },
+     {
+      "id": "f9a56986-00f0-41a0-8c01-bd6af68f9fcd",
+      "created_at": "2026-12-16T17:23:49.146+00:00",
+      "image_url": "/ui-explorer/recorded/e7751e69b499.webp",
+      "thumbnail_url": "/ui-explorer/recorded/589be8507e8f.webp",
+      "content_type": "carousel",
+      "slide_count": 3,
+      "status": "generated",
+      "caption": "Three tips for better coffee at home.\n\n#sample #xareable",
+      "ai_prompt_used": "Sample prompt: 3 Tips",
+      "expires_at": "2027-01-15T17:23:49.146+00:00"
+     },
+     {
+      "id": "9f35b05f-5a59-4d78-8c84-51192825691f",
+      "created_at": "2026-12-15T17:23:49.146+00:00",
+      "image_url": "/ui-explorer/recorded/9c3e80b75ae3.webp",
+      "thumbnail_url": "/ui-explorer/recorded/f6308f0eae8b.webp",
+      "content_type": "enhancement",
+      "slide_count": null,
+      "status": "generated",
+      "caption": "Same photo, better light.\n\n#sample #xareable",
+      "ai_prompt_used": "Sample prompt: Enhanced",
+      "expires_at": "2027-01-14T17:23:49.146+00:00"
+     },
+     {
+      "id": "02365269-2da1-44b4-898f-f34f442a8c9d",
+      "created_at": "2026-11-22T17:23:49.146+00:00",
+      "image_url": "/ui-explorer/recorded/4584b5ea0fdd.webp",
+      "thumbnail_url": "/ui-explorer/recorded/550ac265e9bb.webp",
+      "content_type": "image",
+      "slide_count": null,
+      "status": "generated",
+      "caption": "This one is close to its limit.\n\n#sample #xareable",
+      "ai_prompt_used": "Sample prompt: Expires Soon",
+      "expires_at": "2026-12-22T17:23:49.146+00:00"
+     }
+    ]
+   },
+   "/rest/v1/post_versions?select=post_id%2Cimage_url%2Cthumbnail_url%2Cversion_number&post_id=in.%2877efbc29-d37e-4def-8ee1-23f9a3d78456%2Cc3f6b4e3-34e2-4989-889e-d8251a189ea5%2C8aa5a588-b36a-4937-82fc-fb0887928c58%2C3230faf9-38eb-4b88-8240-9d6394cc35f3%2Cf9a56986-00f0-41a0-8c01-bd6af68f9fcd%2C9f35b05f-5a59-4d78-8c84-51192825691f%2C02365269-2da1-44b4-898f-f34f442a8c9d%29": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "post_id": "77efbc29-d37e-4def-8ee1-23f9a3d78456",
+      "image_url": "/ui-explorer/recorded/a8338824cf1f.webp",
+      "thumbnail_url": "/ui-explorer/recorded/a8338824cf1f.webp",
+      "version_number": 1
+     }
+    ]
+   },
+   "/api/style-catalog": {
+    "body": {
+     "styles": [
+      {
+       "id": "professional",
+       "label": "Professional",
+       "description": "Clean, corporate, trustworthy",
+       "art_direction": {
+        "photography_type": "editorial corporate photography, 50mm prime lens, shallow depth of field, clean commercial finish",
+        "lighting": "soft key light from camera-left with a gentle fill light, controlled highlights, zero harsh shadows",
+        "composition": "centered subject with generous negative space along the margins, balanced symmetrical framing",
+        "texture": "crisp matte surfaces, subtle fine-grain finish, no visible sensor noise",
+        "negative_prompts": [
+         "plastic AI skin",
+         "generic stock-photo handshake staging",
+         "warped hands",
+         "muddy oversaturated color cast"
+        ]
+       }
+      },
+      {
+       "id": "playful",
+       "label": "Playful",
+       "description": "Fun, colorful, energetic",
+       "art_direction": {
+        "photography_type": "vibrant lifestyle photography, wide-angle candid energy, punchy saturated commercial look",
+        "lighting": "bright even daylight with a colorful bounce fill, cheerful high-key exposure",
+        "composition": "dynamic off-center framing with playful diagonal energy, ample open space for movement",
+        "texture": "glossy saturated surfaces, light film-grain sparkle, confetti-like specular highlights",
+        "negative_prompts": [
+         "flat corporate stiffness",
+         "desaturated dull palette",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "minimalist",
+       "label": "Minimalist",
+       "description": "Simple, elegant, refined",
+       "art_direction": {
+        "photography_type": "studio product photography, macro-adjacent framing, ultra-clean gallery-white aesthetic",
+        "lighting": "single soft diffused overhead light, near-shadowless even illumination",
+        "composition": "extreme negative space, subject isolated in one-third of frame, uncluttered geometry",
+        "texture": "smooth flawless surfaces, zero grain, matte-white backdrop",
+        "negative_prompts": [
+         "cluttered busy background",
+         "heavy ornamentation",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "bold",
+       "label": "Bold",
+       "description": "Strong, impactful, daring",
+       "art_direction": {
+        "photography_type": "high-contrast advertising photography, wide-angle dramatic perspective, punchy commercial finish",
+        "lighting": "hard directional key light with deep contrast shadows, dramatic rim lighting",
+        "composition": "tight aggressive framing, subject filling most of the frame, minimal breathing room",
+        "texture": "saturated glossy surfaces, crisp sharp edges, high-contrast micro-texture",
+        "negative_prompts": [
+         "timid washed-out palette",
+         "soft pastel tones",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "elegant",
+       "label": "Elegant",
+       "description": "Sophisticated, luxurious, graceful",
+       "art_direction": {
+        "photography_type": "high-end fashion editorial photography, telephoto compression, refined luxury commercial finish",
+        "lighting": "soft diffused rim light with a warm golden glow, gentle falloff into shadow",
+        "composition": "graceful asymmetrical framing, generous negative space, subject slightly off-center",
+        "texture": "silky smooth surfaces, subtle satin sheen, fine velvet-like grain",
+        "negative_prompts": [
+         "cheap plasticky sheen",
+         "cluttered busy staging",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "tech",
+       "label": "Tech / Cyber",
+       "description": "Futuristic, sharp, innovative",
+       "art_direction": {
+        "photography_type": "futuristic product photography, macro lens precision, sharp sci-fi commercial finish",
+        "lighting": "cool blue-tinted rim lighting with neon accent glow, crisp specular highlights",
+        "composition": "geometric grid-aligned framing, sharp diagonal lines, negative space reserved at frame edges",
+        "texture": "brushed metal and glass surfaces, subtle holographic sheen, ultra-sharp micro-detail",
+        "negative_prompts": [
+         "warm rustic tones",
+         "organic soft-focus haze",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "vintage",
+       "label": "Vintage",
+       "description": "Nostalgic, retro, classic",
+       "art_direction": {
+        "photography_type": "analog film photography, 35mm grain aesthetic, faded retro commercial finish",
+        "lighting": "warm golden-hour side light with soft film-halation glow, gentle vignette falloff",
+        "composition": "centered nostalgic framing with a slight retro tilt, classic film-still balance",
+        "texture": "visible film grain, faded matte surfaces, subtle scratches and dust specks",
+        "negative_prompts": [
+         "ultra-clean digital sharpness",
+         "neon cyber tones",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "natural",
+       "label": "Natural",
+       "description": "Organic, earthy, calm",
+       "art_direction": {
+        "photography_type": "organic lifestyle photography, natural-light documentary style, earthy commercial finish",
+        "lighting": "soft filtered window or outdoor daylight, gentle diffused shadows, calm ambient glow",
+        "composition": "loose organic framing with breathing room, subject nestled among natural textures",
+        "texture": "raw linen and wood-grain surfaces, matte earthy finish, subtle organic imperfection",
+        "negative_prompts": [
+         "glossy artificial sheen",
+         "neon saturated color",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "sport",
+       "label": "Sport & Movement",
+       "description": "Dynamic, active, high-energy",
+       "art_direction": {
+        "photography_type": "high-speed action photography, telephoto motion-freeze, dynamic sports-commercial finish",
+        "lighting": "hard stadium-style top light with strong directional contrast, crisp motion highlights",
+        "composition": "diagonal motion-driven framing, subject captured mid-action, kinetic negative space trailing behind",
+        "texture": "sweat-sheen skin texture, sharp fabric grain, crisp high-contrast micro-detail",
+        "negative_prompts": [
+         "static stiff posing",
+         "muted low-energy palette",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      }
+     ],
+     "post_moods": [
+      {
+       "id": "promo",
+       "label": "Promo",
+       "description": "Sales & offers",
+       "style_ids": [
+        "professional",
+        "playful",
+        "bold",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "hero product-offer shot with clear focal hierarchy and generous surrounding negative space",
+        "lighting": "punchy directional spotlight isolating the offer subject, crisp rim highlight",
+        "composition": "clear uncluttered region reserved in the upper third for the compositor's overlay, subject anchored below",
+        "texture": "glossy high-energy surfaces, crisp specular sparkle",
+        "negative_prompts": [
+         "cluttered background chaos",
+         "washed-out low-energy exposure",
+         "distracting secondary subjects"
+        ]
+       }
+      },
+      {
+       "id": "info",
+       "label": "Info",
+       "description": "Educational",
+       "style_ids": [
+        "professional",
+        "minimalist",
+        "elegant",
+        "natural"
+       ],
+       "art_direction": {
+        "photography_type": "clean explanatory product-detail shot with a clear single focal subject",
+        "lighting": "even flat diffused light, minimal shadow, neutral clarity",
+        "composition": "clear uncluttered region on one side for the compositor's overlay, subject balanced on the other",
+        "texture": "smooth clean surfaces, minimal grain, neutral finish",
+        "negative_prompts": [
+         "visually busy multi-subject clutter",
+         "harsh dramatic shadow",
+         "distracting background clutter"
+        ]
+       }
+      },
+      {
+       "id": "behind-the-scenes",
+       "label": "Behind the Scenes",
+       "description": "Company culture",
+       "style_ids": [
+        "playful",
+        "elegant",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "candid documentary reportage, unposed, natural workplace moment",
+        "lighting": "available ambient light, natural window or overhead glow, unforced realism",
+        "composition": "loose candid framing with a naturally open region for the compositor's overlay, subject slightly off-center",
+        "texture": "natural skin and fabric texture, subtle ambient grain",
+        "negative_prompts": [
+         "overly staged studio look",
+         "forced camera-aware posing",
+         "artificial staged backdrop"
+        ]
+       }
+      },
+      {
+       "id": "testimonial",
+       "label": "Testimonial",
+       "description": "Customer reviews",
+       "style_ids": [
+        "professional",
+        "elegant",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "warm environmental portrait of a real customer in context",
+        "lighting": "soft natural window light with gentle fill, warm approachable glow",
+        "composition": "clear uncluttered region beside the subject's face for the compositor's overlay, close-mid framing",
+        "texture": "soft natural skin texture, gentle fabric detail",
+        "negative_prompts": [
+         "fake forced smiles",
+         "generic stock-photo customer pose",
+         "artificial studio backdrop"
+        ]
+       }
+      },
+      {
+       "id": "quote",
+       "label": "Quote",
+       "description": "Inspirational quotes",
+       "style_ids": [
+        "minimalist",
+        "bold",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "contemplative environmental portrait or evocative scene, quiet reflective mood",
+        "lighting": "quiet directional light with deep falloff for contemplative contrast",
+        "composition": "large clear uncluttered region occupying most of the frame for the compositor's overlay, subject small and grounded",
+        "texture": "soft atmospheric haze, subtle muted grain",
+        "negative_prompts": [
+         "busy loud composition",
+         "harsh flat lighting",
+         "distracting cluttered background"
+        ]
+       }
+      },
+      {
+       "id": "product-spotlight",
+       "label": "Product Spotlight",
+       "description": "Highlighting a feature",
+       "style_ids": [
+        "minimalist",
+        "bold",
+        "tech",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "macro product-detail shot isolating a single feature with shallow focus",
+        "lighting": "focused directional spotlight with clean falloff, crisp highlight on the featured detail",
+        "composition": "tight close-up framing on the feature with a clear uncluttered region reserved at the frame edge",
+        "texture": "ultra-sharp material micro-detail, crisp specular highlight",
+        "negative_prompts": [
+         "distracting cluttered background",
+         "soft unfocused blur on the feature",
+         "generic wide product shot"
+        ]
+       }
+      },
+      {
+       "id": "holiday",
+       "label": "Holiday",
+       "description": "Seasonal greetings",
+       "style_ids": [
+        "playful",
+        "elegant",
+        "vintage",
+        "natural"
+       ],
+       "art_direction": {
+        "photography_type": "festive seasonal scene with warm celebratory props and atmosphere",
+        "lighting": "warm string-light glow with soft bokeh sparkle, cozy ambient warmth",
+        "composition": "clear uncluttered region near the top for the compositor's overlay, festive elements framing the edges",
+        "texture": "soft twinkling bokeh texture, warm cozy fabric detail",
+        "negative_prompts": [
+         "generic stock-photo holiday cliches",
+         "cold sterile lighting",
+         "cluttered ornament overload"
+        ]
+       }
+      },
+      {
+       "id": "event",
+       "label": "Event",
+       "description": "Webinars & live events",
+       "style_ids": [
+        "playful",
+        "bold",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "wide establishing shot of a live gathering or stage, crowd-energy context",
+        "lighting": "stage-style spotlight with dramatic ambient falloff into the crowd",
+        "composition": "clear uncluttered region reserved above the stage action for the compositor's overlay",
+        "texture": "crisp stage-light specular detail, subtle atmospheric haze",
+        "negative_prompts": [
+         "empty lifeless venue",
+         "flat uneventful framing",
+         "generic stock-photo conference cliches"
+        ]
+       }
+      },
+      {
+       "id": "tips",
+       "label": "Tips & Tricks",
+       "description": "Helpful advice",
+       "style_ids": [
+        "minimalist",
+        "tech",
+        "natural",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "clean instructional close-up demonstrating a single actionable step",
+        "lighting": "even soft diffused light, clear shadow-free visibility on the demonstrated action",
+        "composition": "clear uncluttered region beside the action for the compositor's overlay, hands or subject centered",
+        "texture": "crisp clean surface detail, minimal grain",
+        "negative_prompts": [
+         "cluttered multi-step confusion",
+         "harsh distracting shadow",
+         "generic stock-photo advice cliche"
+        ]
+       }
+      },
+      {
+       "id": "poll",
+       "label": "Poll / Question",
+       "description": "Engagement questions",
+       "style_ids": [
+        "playful",
+        "tech",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "expressive close-up portrait capturing a curious or questioning expression",
+        "lighting": "bright playful front light with a soft catch-light in the eyes",
+        "composition": "clear uncluttered region beside the expressive face for the compositor's overlay",
+        "texture": "crisp expressive skin detail, subtle playful sparkle",
+        "negative_prompts": [
+         "blank disengaged expression",
+         "flat lifeless pose",
+         "generic stock-photo confused-shrug cliche"
+        ]
+       }
+      },
+      {
+       "id": "announcement",
+       "label": "Announcement",
+       "description": "Company news",
+       "style_ids": [
+        "professional",
+        "bold",
+        "tech"
+       ],
+       "art_direction": {
+        "photography_type": "confident hero shot announcing a milestone, clear singular focal subject",
+        "lighting": "strong confident key light with crisp defining contrast",
+        "composition": "clear uncluttered region above or beside the subject for the compositor's overlay, authoritative centered framing",
+        "texture": "crisp clean commercial surface detail",
+        "negative_prompts": [
+         "muted uncertain tone",
+         "cluttered busy background",
+         "generic stock-photo press-release cliche"
+        ]
+       }
+      },
+      {
+       "id": "hiring",
+       "label": "Hiring",
+       "description": "Job openings",
+       "style_ids": [
+        "professional",
+        "tech",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "welcoming workplace environmental shot, approachable team-in-context moment",
+        "lighting": "bright natural office light, warm approachable fill",
+        "composition": "clear uncluttered region reserved for the compositor's overlay, team or workspace framing the edges",
+        "texture": "natural approachable skin and workspace texture",
+        "negative_prompts": [
+         "stock-photo handshake cliche",
+         "empty sterile office",
+         "fake forced smiles"
+        ]
+       }
+      }
+     ],
+     "text_styles": [
+      {
+       "id": "bold-promo",
+       "label": "Bold Promo",
+       "description": "High-impact, heavy sans-serif typography for maximum visibility",
+       "categories": [
+        "sale",
+        "promo",
+        "offer"
+       ],
+       "preview": {
+        "font_family": "Impact, 'Arial Black', sans-serif",
+        "sample_text": "Bold Promo",
+        "use_case": "Hard-hitting sales and limited-time offers"
+       },
+       "prompt_hints": {
+        "typography": "ultra-bold high-contrast sans-serif display typography, all-caps emphasis",
+        "layout": "lead with the main offer text scaling as large as possible, compact support copy",
+        "emphasis": "highlight the discount percentage, price, or core promotion first",
+        "avoid": [
+         "tiny offer text",
+         "low-contrast typography",
+         "delicate serif styling",
+         "cluttered text blocks"
+        ]
+       }
+      },
+      {
+       "id": "modern-corporate",
+       "label": "Modern Corporate",
+       "description": "Clean, geometric sans-serif for professional trust and clarity",
+       "categories": [
+        "b2b",
+        "professional",
+        "tech",
+        "finance"
+       ],
+       "preview": {
+        "font_family": "'Inter', 'Helvetica Neue', Arial, sans-serif",
+        "sample_text": "Modern Corporate",
+        "use_case": "Corporate announcements, B2B marketing, and professional insights"
+       },
+       "prompt_hints": {
+        "typography": "clean modern geometric sans-serif typography with professional spacing",
+        "layout": "structured left-aligned or centered hierarchy with clear breathing room",
+        "emphasis": "keep the main message clear and authoritative without aggressive callouts",
+        "avoid": [
+         "novelty fonts",
+         "sticker-like badges",
+         "chaotic placement",
+         "overdecorated type"
+        ]
+       }
+      },
+      {
+       "id": "raw-brutalist",
+       "label": "Raw Brutalist",
+       "description": "Unapologetic, oversized typography that breaks the grid",
+       "categories": [
+        "streetwear",
+        "underground",
+        "music",
+        "disruptive"
+       ],
+       "preview": {
+        "font_family": "'Archivo Black', 'Arial Black', sans-serif",
+        "sample_text": "Raw Brutalist",
+        "use_case": "Streetwear drops, underground events, and highly disruptive campaigns"
+       },
+       "prompt_hints": {
+        "typography": "brutalist, ultra-heavy display typography, stretching edge-to-edge",
+        "layout": "anti-design, bold grid-breaking layout, dense text packing with tight leading",
+        "emphasis": "make the text feel raw, unpolished, and intensely loud",
+        "avoid": [
+         "elegant serifs",
+         "safe corporate margins",
+         "gentle pastel colors",
+         "delicate script"
+        ]
+       }
+      },
+      {
+       "id": "retro-vintage",
+       "label": "Retro Vintage",
+       "description": "Playful script typography with a bold extruded 3D shadow",
+       "categories": [
+        "retro",
+        "playful",
+        "vintage",
+        "nostalgia"
+       ],
+       "preview": {
+        "font_family": "'Bangers', 'Bello', 'Playball', cursive",
+        "sample_text": "Retro Vintage",
+        "use_case": "Nostalgic branding, playful promotions, and retro-themed events"
+       },
+       "prompt_hints": {
+        "typography": "retro, playful script or cursive typography featuring a heavy extruded 3D drop shadow",
+        "layout": "centered, dynamic composition reminiscent of 70s or 80s vintage sign painting",
+        "emphasis": "focus on nostalgia, bold flowing lettering, and a playful 3D pop effect",
+        "avoid": [
+         "stark minimalist tech fonts",
+         "serious corporate serifs",
+         "thin delicate lines",
+         "clean modern geometric layouts"
+        ]
+       }
+      },
+      {
+       "id": "elegant-serif",
+       "label": "Elegant Serif",
+       "description": "High-contrast, sophisticated serif typography for a premium, editorial feel",
+       "categories": [
+        "fashion",
+        "luxury",
+        "editorial",
+        "classic"
+       ],
+       "preview": {
+        "font_family": "'DM Serif Display', 'Abril Fatface', serif",
+        "sample_text": "Elegant Serif",
+        "use_case": "Luxury branding, editorial magazines, and high-end fashion campaigns"
+       },
+       "prompt_hints": {
+        "typography": "elegant, high-contrast serif typography with a classic, editorial magazine aesthetic",
+        "layout": "clean, sophisticated spacing with strong alignment and generous margins",
+        "emphasis": "focus on elegance, refinement, and a premium editorial look",
+        "avoid": [
+         "distorted internet aesthetics",
+         "heavy brutalist blocks",
+         "playful rounded fonts",
+         "neon colors"
+        ]
+       }
+      },
+      {
+       "id": "classic-journal",
+       "label": "Classic Journal",
+       "description": "Traditional typewriter or classic serif for storytelling and quotes",
+       "categories": [
+        "storytelling",
+        "quotes",
+        "author",
+        "informative"
+       ],
+       "preview": {
+        "font_family": "'Merriweather', 'Times New Roman', serif",
+        "sample_text": "Classic Journal",
+        "use_case": "Long-form captions, inspirational quotes, and thought leadership"
+       },
+       "prompt_hints": {
+        "typography": "classic legible serif typography optimized for reading medium-length text",
+        "layout": "book-like or journal-like text blocks with comfortable line height",
+        "emphasis": "prioritize readability and a calm, authoritative narrative tone",
+        "avoid": [
+         "distracting neon backgrounds",
+         "ultra-heavy bold fonts",
+         "chaotic varied font sizes"
+        ]
+       }
+      },
+      {
+       "id": "event-poster",
+       "label": "Event Poster",
+       "description": "Dynamic, condensed typography built for impact and structure",
+       "categories": [
+        "events",
+        "webinars",
+        "live",
+        "announcement"
+       ],
+       "preview": {
+        "font_family": "'Oswald', 'Arial Narrow', sans-serif",
+        "sample_text": "Event Poster",
+        "use_case": "Webinar registrations, live event promos, and major keynotes"
+       },
+       "prompt_hints": {
+        "typography": "bold condensed poster typography with strict supporting text hierarchy (date, time, location)",
+        "layout": "structured poster composition with a dominant headline and cleanly separated secondary details",
+        "emphasis": "ensure the event title is unmistakable, with time/date clearly legible below",
+        "avoid": [
+         "tiny unreadable subtext",
+         "weak headline presence",
+         "unstructured text floating randomly"
+        ]
+       }
+      },
+      {
+       "id": "casual-marker",
+       "label": "Casual Marker",
+       "description": "Organic, hand-drawn marker typography for authentic, personal notes",
+       "categories": [
+        "casual",
+        "notes",
+        "organic",
+        "personal"
+       ],
+       "preview": {
+        "font_family": "'Permanent Marker', 'Kalam', cursive",
+        "sample_text": "Casual Marker",
+        "use_case": "Personal announcements, quick tips, behind-the-scenes, and organic marketing"
+       },
+       "prompt_hints": {
+        "typography": "casual handwritten marker pen typography, organic strokes, looking authentically hand-drawn",
+        "layout": "slightly angled or organic layouts, resembling a sticky note or whiteboard message",
+        "emphasis": "focus on approachability, keeping the text feeling very human and unpolished",
+        "avoid": [
+         "rigid corporate fonts",
+         "neon glowing effects",
+         "perfectly straight structural layouts",
+         "harsh sharp serifs"
+        ]
+       }
+      }
+     ],
+     "post_formats": [
+      {
+       "id": "square",
+       "value": "1:1",
+       "label": "Square",
+       "subtitle": "Instagram Post",
+       "icon": "Square"
+      },
+      {
+       "id": "portrait",
+       "value": "4:5",
+       "label": "Portrait",
+       "subtitle": "Instagram Feed",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "story",
+       "value": "9:16",
+       "label": "Story",
+       "subtitle": "Instagram/TikTok",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "landscape",
+       "value": "16:9",
+       "label": "Landscape",
+       "subtitle": "YouTube/LinkedIn",
+       "icon": "RectangleHorizontal"
+      },
+      {
+       "id": "pinterest",
+       "value": "2:3",
+       "label": "Pinterest",
+       "subtitle": "Pin Post",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "facebook",
+       "value": "1200:628",
+       "label": "Facebook",
+       "subtitle": "Link Preview",
+       "icon": "RectangleHorizontal"
+      }
+     ],
+     "video_formats": [
+      {
+       "id": "reel",
+       "value": "9:16",
+       "label": "Reel / Short",
+       "subtitle": "TikTok / Reels",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "landscape-video",
+       "value": "16:9",
+       "label": "Landscape",
+       "subtitle": "YouTube / Facebook",
+       "icon": "RectangleHorizontal"
+      }
+     ],
+     "ai_models": {
+      "image_generation": "gemini-3.1-flash-image-preview",
+      "text_generation": "gemini-2.5-flash",
+      "audio_transcription": "gemini-2.5-flash",
+      "video_generation": "veo-3.1-generate-preview",
+      "planning": "gemini-2.5-pro",
+      "critic": "gemini-2.5-flash"
+     }
+    }
+   },
+   "/api/brand/reference-photos": {
+    "body": {
+     "photos": []
+    }
+   },
+   "/api/credits/check?operation=generate": {
+    "body": {
+     "allowed": true,
+     "balance_micros": 24700000,
+     "estimated_cost_micros": 117000,
+     "markup_multiplier": 1,
+     "free_generations_remaining": 0,
+     "auto_recharge_enabled": false,
+     "denial_reason": null,
+     "usage_budget_micros": null,
+     "usage_budget_remaining_micros": null,
+     "additional_usage_this_month_micros": 750000,
+     "usage_alert_reached": false,
+     "usage_budget_reached": false
+    }
+   },
+   "/rest/v1/posts?select=ai_prompt_used%2Cgeneration_params%2Cfeedback&id=eq.77efbc29-d37e-4def-8ee1-23f9a3d78456": {
+    "range": "0-0/*",
+    "body": {
+     "ai_prompt_used": "Sample prompt: Latte Art",
+     "generation_params": null,
+     "feedback": "up"
+    }
+   },
+   "/rest/v1/post_versions?select=*&post_id=eq.77efbc29-d37e-4def-8ee1-23f9a3d78456&order=version_number.asc": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "id": "b8283d90-b0a4-4d2e-85d8-de82cfb646f9",
+      "post_id": "77efbc29-d37e-4def-8ee1-23f9a3d78456",
+      "version_number": 1,
+      "image_url": "/ui-explorer/recorded/a8338824cf1f.webp",
+      "edit_prompt": "Make it darker",
+      "created_at": "2026-12-21T17:23:50.479863+00:00",
+      "thumbnail_url": "/ui-explorer/recorded/a8338824cf1f.webp",
+      "base_image_url": null,
+      "typography_meta": null,
+      "idempotency_key": null
+     }
+    ]
+   },
+   "/api/trash": {
+    "body": {
+     "posts": [
+      {
+       "id": "8fba8819-4696-4744-8bc7-5c0982d72092",
+       "created_at": "2026-12-01T17:23:49.146+00:00",
+       "image_url": "/ui-explorer/recorded/4a1ab11f7dcb.webp",
+       "thumbnail_url": "/ui-explorer/recorded/4a1ab11f7dcb.webp",
+       "content_type": "image",
+       "slide_count": null,
+       "caption": "Deleted by the user.\n\n#sample #xareable",
+       "trashed_at": "2026-12-18T17:23:49.146+00:00",
+       "days_remaining": 21
+      }
+     ]
+    }
+   },
+   "/api/autopost/tracks": {
+    "body": {
+     "tracks": [
+      {
+       "id": "cc07c056-3af4-466c-8142-4e1e589bd693",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "name": "Weekend special",
+       "system_prompt": "Announce the weekend special.",
+       "cadence": "weekly",
+       "posting_times": [
+        "11:00"
+       ],
+       "weekly_day": 6,
+       "approval_mode": "auto",
+       "account_ids": [
+        "sample-facebook"
+       ],
+       "generation_params": {},
+       "is_active": false,
+       "paused_reason": "Sample: paused after 3 failures",
+       "consecutive_failures": 3,
+       "next_slot_at": null,
+       "last_generated_at": null,
+       "created_at": "2026-12-21T17:23:50.528288+00:00",
+       "updated_at": "2026-12-21T17:23:50.528288+00:00",
+       "timezone": "America/New_York"
+      },
+      {
+       "id": "b2598c7e-4f14-4e77-8f51-c86f701c87b2",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "name": "Daily coffee tip",
+       "system_prompt": "Share one practical coffee tip.",
+       "cadence": "daily",
+       "posting_times": [
+        "09:00"
+       ],
+       "weekly_day": null,
+       "approval_mode": "manual",
+       "account_ids": [
+        "sample-instagram"
+       ],
+       "generation_params": {},
+       "is_active": true,
+       "paused_reason": null,
+       "consecutive_failures": 0,
+       "next_slot_at": null,
+       "last_generated_at": null,
+       "created_at": "2026-12-21T17:23:50.523204+00:00",
+       "updated_at": "2026-12-21T17:23:50.523204+00:00",
+       "timezone": "America/New_York"
+      }
+     ]
+    }
+   },
+   "/api/autopost/items?limit=50": {
+    "body": {
+     "items": [
+      {
+       "id": "42835c01-f0a2-43eb-8c51-018299581d1b",
+       "track_id": "b2598c7e-4f14-4e77-8f51-c86f701c87b2",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "post_id": null,
+       "status": "failed",
+       "scheduled_for": "2026-12-18T17:23:50.558+00:00",
+       "error_message": "Sample error: image generation timed out.",
+       "approved_at": null,
+       "rejected_at": null,
+       "published_at": null,
+       "created_at": "2026-12-21T17:23:50.558414+00:00",
+       "updated_at": "2026-12-21T17:23:50.558414+00:00",
+       "post": null,
+       "track": {
+        "name": "Daily coffee tip"
+       }
+      },
+      {
+       "id": "9770d77a-b31d-4576-896b-0d88ff6739dd",
+       "track_id": "b2598c7e-4f14-4e77-8f51-c86f701c87b2",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "post_id": null,
+       "status": "rejected",
+       "scheduled_for": "2026-12-19T17:23:50.552+00:00",
+       "error_message": null,
+       "approved_at": null,
+       "rejected_at": null,
+       "published_at": null,
+       "created_at": "2026-12-21T17:23:50.553272+00:00",
+       "updated_at": "2026-12-21T17:23:50.553272+00:00",
+       "post": null,
+       "track": {
+        "name": "Daily coffee tip"
+       }
+      },
+      {
+       "id": "4605842f-7e2e-46eb-8d4f-87caf4e9fdb5",
+       "track_id": "b2598c7e-4f14-4e77-8f51-c86f701c87b2",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "post_id": "77efbc29-d37e-4def-8ee1-23f9a3d78456",
+       "status": "published",
+       "scheduled_for": "2026-12-20T17:23:50.547+00:00",
+       "error_message": null,
+       "approved_at": null,
+       "rejected_at": null,
+       "published_at": null,
+       "created_at": "2026-12-21T17:23:50.547737+00:00",
+       "updated_at": "2026-12-21T17:23:50.547737+00:00",
+       "post": {
+        "caption": "Fresh roast, slow mornings.\n\n#sample #xareable",
+        "image_url": "/ui-explorer/recorded/ba8fcf926c33.webp",
+        "thumbnail_url": "/ui-explorer/recorded/f63f6b0dd666.webp"
+       },
+       "track": {
+        "name": "Daily coffee tip"
+       }
+      },
+      {
+       "id": "660697d7-b069-4c1a-82a9-5f22221aa214",
+       "track_id": "b2598c7e-4f14-4e77-8f51-c86f701c87b2",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "post_id": "9f35b05f-5a59-4d78-8c84-51192825691f",
+       "status": "approved",
+       "scheduled_for": "2026-12-21T17:23:50.542+00:00",
+       "error_message": null,
+       "approved_at": null,
+       "rejected_at": null,
+       "published_at": null,
+       "created_at": "2026-12-21T17:23:50.542534+00:00",
+       "updated_at": "2026-12-21T17:23:50.542534+00:00",
+       "post": {
+        "caption": "Same photo, better light.\n\n#sample #xareable",
+        "image_url": "/ui-explorer/recorded/9c3e80b75ae3.webp",
+        "thumbnail_url": "/ui-explorer/recorded/f6308f0eae8b.webp"
+       },
+       "track": {
+        "name": "Daily coffee tip"
+       }
+      },
+      {
+       "id": "1eb62349-9065-4e8f-8e3c-ab7dee9a3050",
+       "track_id": "b2598c7e-4f14-4e77-8f51-c86f701c87b2",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "post_id": "c3f6b4e3-34e2-4989-889e-d8251a189ea5",
+       "status": "awaiting_approval",
+       "scheduled_for": "2026-12-22T17:23:50.537+00:00",
+       "error_message": null,
+       "approved_at": null,
+       "rejected_at": null,
+       "published_at": null,
+       "created_at": "2026-12-21T17:23:50.537701+00:00",
+       "updated_at": "2026-12-21T17:23:50.537701+00:00",
+       "post": {
+        "caption": "Our autumn menu is here.\n\n#sample #xareable",
+        "image_url": "/ui-explorer/recorded/9ee474f26ecf.webp",
+        "thumbnail_url": "/ui-explorer/recorded/b6a1a4f19e88.webp"
+       },
+       "track": {
+        "name": "Daily coffee tip"
+       }
+      },
+      {
+       "id": "57992ad1-5767-40e4-8b16-045a47f6bcd0",
+       "track_id": "b2598c7e-4f14-4e77-8f51-c86f701c87b2",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "post_id": null,
+       "status": "queued",
+       "scheduled_for": "2026-12-23T17:23:50.533+00:00",
+       "error_message": null,
+       "approved_at": null,
+       "rejected_at": null,
+       "published_at": null,
+       "created_at": "2026-12-21T17:23:50.533359+00:00",
+       "updated_at": "2026-12-21T17:23:50.533359+00:00",
+       "post": null,
+       "track": {
+        "name": "Daily coffee tip"
+       }
+      }
+     ]
+    }
+   },
+   "/api/autopost/items?status=awaiting_approval&limit=50": {
+    "body": {
+     "items": [
+      {
+       "id": "1eb62349-9065-4e8f-8e3c-ab7dee9a3050",
+       "track_id": "b2598c7e-4f14-4e77-8f51-c86f701c87b2",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "post_id": "c3f6b4e3-34e2-4989-889e-d8251a189ea5",
+       "status": "awaiting_approval",
+       "scheduled_for": "2026-12-22T17:23:50.537+00:00",
+       "error_message": null,
+       "approved_at": null,
+       "rejected_at": null,
+       "published_at": null,
+       "created_at": "2026-12-21T17:23:50.537701+00:00",
+       "updated_at": "2026-12-21T17:23:50.537701+00:00",
+       "post": {
+        "caption": "Our autumn menu is here.\n\n#sample #xareable",
+        "image_url": "/ui-explorer/recorded/9ee474f26ecf.webp",
+        "thumbnail_url": "/ui-explorer/recorded/b6a1a4f19e88.webp"
+       },
+       "track": {
+        "name": "Daily coffee tip"
+       }
+      }
+     ]
+    }
+   },
+   "/api/social/accounts": {
+    "body": {
+     "configured": false,
+     "accounts": []
+    }
+   },
+   "/api/settings/generation-provider": {
+    "body": {
+     "provider": "default",
+     "has_openai_key": false,
+     "providers": [
+      "default"
+     ]
+    }
+   },
+   "/api/auth/methods": {
+    "body": {
+     "phone": null,
+     "google": []
+    }
+   },
+   "/api/social/status": {
+    "body": {
+     "configured": false,
+     "mode": null,
+     "accounts_count": 0
+    }
+   },
+   "/api/billing/me": {
+    "body": {
+     "profile": {
+      "id": "c5cc9708-1d93-4cae-afa7-59d8874b58d1",
+      "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+      "billing_plan_id": "fdb0f9e5-fbf3-4b76-8413-243ddbd266fd",
+      "stripe_customer_id": null,
+      "stripe_subscription_id": null,
+      "subscription_status": "active",
+      "current_period_start": "2026-12-17T20:43:39.196899+00:00",
+      "current_period_end": "2027-01-16T20:43:39.196899+00:00",
+      "included_credits_remaining_micros": 6200000,
+      "pending_overage_micros": 750000,
+      "overage_last_billed_at": null,
+      "usage_alert_micros": null,
+      "usage_budget_micros": null,
+      "usage_budget_enabled": false,
+      "created_at": "2026-12-21T17:23:48.09472+00:00",
+      "updated_at": "2026-12-27T20:43:39.196899+00:00"
+     },
+     "plan": {
+      "id": "fdb0f9e5-fbf3-4b76-8413-243ddbd266fd",
+      "plan_key": "core",
+      "display_name": "Core",
+      "active": true,
+      "billing_interval": "month",
+      "stripe_product_id": null,
+      "stripe_price_id": null,
+      "included_credits_micros": 10000000,
+      "base_price_micros": 9900000,
+      "overage_enabled": true,
+      "created_at": "2026-12-21T17:23:48.890942+00:00",
+      "updated_at": "2026-12-21T17:23:48.890942+00:00"
+     },
+     "next_overage_billing_at": "2027-01-03T23:23:06.424Z",
+     "overage_billing_cadence_days": 7,
+     "overage_min_invoice_micros": 1000000,
+     "billing_model": "subscription_overage"
+    }
+   },
+   "/api/billing/overview": {
+    "body": {
+     "total_available_credits_micros": 24700000,
+     "included_total_micros": 10000000,
+     "included_remaining_micros": 6200000,
+     "included_used_this_month_micros": 117000,
+     "additional_usage_this_month_micros": 750000,
+     "overage_accrued_this_month_micros": 750000,
+     "credit_pack_used_this_month_micros": 0,
+     "credit_pack_balance_micros": 18500000,
+     "promotional_credits_micros": 1000000,
+     "gifted_credits_micros": 0,
+     "month_start": "2026-12-01T00:00:00.000Z",
+     "month_end": "2027-01-01T00:00:00.000Z",
+     "cycle_resets_at": "2027-01-16T20:43:39.196899+00:00",
+     "controls": {
+      "usage_alert_micros": null,
+      "usage_budget_micros": null,
+      "usage_budget_enabled": false,
+      "alert_reached": false,
+      "budget_reached": false,
+      "budget_remaining_micros": null
+     },
+     "credit_pack_options_micros": [
+      10000000,
+      25000000,
+      50000000,
+      100000000,
+      250000000
+     ]
+    }
+   },
+   "/api/billing/resource-usage": {
+    "body": {
+     "items": [
+      {
+       "resource_key": "generate",
+       "label": "AI Generation",
+       "usage_count": 7,
+       "usage_total_micros": 819000,
+       "unit_price_label": "Variable",
+       "cost_accrued_micros": 819000
+      },
+      {
+       "resource_key": "edit",
+       "label": "AI Editing",
+       "usage_count": 3,
+       "usage_total_micros": 351000,
+       "unit_price_label": "Variable",
+       "cost_accrued_micros": 351000
+      },
+      {
+       "resource_key": "transcribe",
+       "label": "AI Transcription",
+       "usage_count": 4,
+       "usage_total_micros": 18000,
+       "unit_price_label": "Variable",
+       "cost_accrued_micros": 18000
+      }
+     ],
+     "total_cost_accrued_micros": 1188000,
+     "month_start": "2026-12-01T00:00:00.000Z",
+     "month_end": "2027-01-01T00:00:00.000Z"
+    }
+   },
+   "/api/billing/ledger": {
+    "body": {
+     "entries": [
+      {
+       "id": "776028e9-d90b-45f6-8bff-78f95722a279",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "entry_type": "included_credit_grant",
+       "amount_micros": 10000000,
+       "balance_included_after_micros": null,
+       "pending_overage_after_micros": null,
+       "usage_event_id": null,
+       "stripe_invoice_id": null,
+       "stripe_payment_intent_id": null,
+       "metadata": null,
+       "created_at": "2026-12-21T17:23:51.742+00:00"
+      },
+      {
+       "id": "99a1b8ca-7a3c-4e23-844b-6f94d75dce2c",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "entry_type": "included_credit_usage",
+       "amount_micros": -117000,
+       "balance_included_after_micros": null,
+       "pending_overage_after_micros": null,
+       "usage_event_id": null,
+       "stripe_invoice_id": null,
+       "stripe_payment_intent_id": null,
+       "metadata": null,
+       "created_at": "2026-12-20T17:23:51.746+00:00"
+      },
+      {
+       "id": "208a3c96-d45c-4646-8419-945f56891c6a",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "entry_type": "overage_accrual",
+       "amount_micros": 750000,
+       "balance_included_after_micros": null,
+       "pending_overage_after_micros": null,
+       "usage_event_id": null,
+       "stripe_invoice_id": null,
+       "stripe_payment_intent_id": null,
+       "metadata": null,
+       "created_at": "2026-12-19T17:23:51.75+00:00"
+      },
+      {
+       "id": "eee2e000-771d-4b01-88ed-b2fee880352a",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "entry_type": "overage_invoice",
+       "amount_micros": 2000000,
+       "balance_included_after_micros": null,
+       "pending_overage_after_micros": null,
+       "usage_event_id": null,
+       "stripe_invoice_id": null,
+       "stripe_payment_intent_id": null,
+       "metadata": null,
+       "created_at": "2026-12-18T17:23:51.757+00:00"
+      },
+      {
+       "id": "1b54bffd-390f-4416-80f9-e03c4173fffc",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "entry_type": "overage_payment",
+       "amount_micros": -2000000,
+       "balance_included_after_micros": null,
+       "pending_overage_after_micros": null,
+       "usage_event_id": null,
+       "stripe_invoice_id": null,
+       "stripe_payment_intent_id": null,
+       "metadata": null,
+       "created_at": "2026-12-17T17:23:51.832+00:00"
+      },
+      {
+       "id": "9c0208df-d656-429b-877f-c9a22c4d95d9",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "entry_type": "manual_adjustment",
+       "amount_micros": 500000,
+       "balance_included_after_micros": null,
+       "pending_overage_after_micros": null,
+       "usage_event_id": null,
+       "stripe_invoice_id": null,
+       "stripe_payment_intent_id": null,
+       "metadata": null,
+       "created_at": "2026-12-16T17:23:51.836+00:00"
+      },
+      {
+       "id": "6959a67f-afc8-47d5-82bc-a0bcbb51450f",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "entry_type": "refund",
+       "amount_micros": -300000,
+       "balance_included_after_micros": null,
+       "pending_overage_after_micros": null,
+       "usage_event_id": null,
+       "stripe_invoice_id": null,
+       "stripe_payment_intent_id": null,
+       "metadata": null,
+       "created_at": "2026-12-15T17:23:51.841+00:00"
+      }
+     ]
+    }
+   }
+  },
+  "company": {
+   "storage": {
+    "xareable_active_workspace_id:26adc590-a1dd-4fbe-a357-beaa53830fa2": "c3d0eddd-fbb8-441f-8e9e-a90c22397900"
+   },
+   "/api/config": {
+    "body": {
+     "supabaseUrl": "/",
+     "supabaseAnonKey": "fixture-key",
+     "firebase": {
+      "apiKey": "fixture",
+      "authDomain": "fixture.invalid",
+      "projectId": "fixture"
+     }
+    }
+   },
+   "/api/auth/session": {
+    "body": {
+     "user": {
+      "id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+      "email": "creator@xareable.test",
+      "created_at": "2026-12-21T17:23:48.094995+00:00",
+      "updated_at": "2026-12-27T20:43:35.935969+00:00",
+      "user_metadata": {
+       "full_name": "Casey Creator",
+       "email_verified": true
+      },
+      "email_confirmed_at": "2026-12-21T17:23:48.142446+00:00",
+      "app_metadata": {},
+      "aud": "authenticated",
+      "role": "authenticated",
+      "identities": [],
+      "is_anonymous": false
+     },
+     "accessToken": "fixture-token"
+    }
+   },
+   "/api/settings": {
+    "body": {
+     "id": "1df20c74-a21c-4fde-b770-2556b1b4054a",
+     "app_name": "Xareable",
+     "app_tagline": "AI-Powered Social Media Content Creation",
+     "app_description": null,
+     "logo_url": null,
+     "favicon_url": "/ui-explorer/recorded/09011c57dca0.webp",
+     "primary_color": "#8b5cf6",
+     "secondary_color": "#ec4899",
+     "meta_title": "Xareable (development)",
+     "meta_description": "Local development copy with fictional data.",
+     "og_image_url": null,
+     "terms_url": null,
+     "privacy_url": null,
+     "created_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_by": null,
+     "gtm_enabled": false,
+     "gtm_container_id": null,
+     "success_color": "#10b981",
+     "error_color": "#ef4444"
+    }
+   },
+   "/rest/v1/profiles?select=*&id=eq.26adc590-a1dd-4fbe-a357-beaa53830fa2": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+      "api_key": null,
+      "created_at": "2026-12-21T17:23:48.09472+00:00",
+      "is_admin": false,
+      "referred_by_affiliate_id": null,
+      "is_affiliate": false,
+      "email": "creator@xareable.test",
+      "is_business": false,
+      "openai_api_key": null,
+      "image_provider": null,
+      "openrouter_api_key": null
+     }
+    ]
+   },
+   "/rest/v1/brands?select=*&user_id=eq.26adc590-a1dd-4fbe-a357-beaa53830fa2": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "id": "e4e6966c-be59-45c4-838d-6f1a9056bf00",
+      "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+      "company_name": "Bloom & Bean Café",
+      "company_type": "Coffee shop",
+      "color_1": "#7C3F1D",
+      "color_2": "#E8B86D",
+      "color_3": "#FFF7EC",
+      "mood": "warm",
+      "logo_url": "/ui-explorer/recorded/d071419628cb.webp",
+      "created_at": "2026-12-21T17:23:49.103325+00:00",
+      "color_4": "#2F1B10",
+      "style_description": "Sample style of Bloom & Bean Café.",
+      "workspace_id": null
+     }
+    ]
+   },
+   "/api/workspaces": {
+    "body": {
+     "workspaces": [
+      {
+       "id": "c3d0eddd-fbb8-441f-8e9e-a90c22397900",
+       "kind": "company",
+       "name": "Harbor Fitness",
+       "slug": "harbor-fitness",
+       "language": "en",
+       "timezone": "America/New_York",
+       "is_skale_club": false,
+       "logo_url": "/ui-explorer/recorded/410087e5b6d4.webp",
+       "role": "creator"
+      }
+     ],
+     "schemaReady": true,
+     "isPlatformAdmin": false,
+     "canCreateCompany": false
+    }
+   },
+   "/api/workspaces/c3d0eddd-fbb8-441f-8e9e-a90c22397900/generation": {
+    "body": {
+     "sources": [],
+     "own_key_enabled": false,
+     "has_own_key": false
+    }
+   },
+   "/api/workspaces/c3d0eddd-fbb8-441f-8e9e-a90c22397900/posts?page=1&view=active": {
+    "body": {
+     "posts": [
+      {
+       "id": "5f7e98df-e285-486b-83f4-e3a2b34c6a0a",
+       "caption": "Sample company post with a unknown publication.",
+       "image_url": "/ui-explorer/recorded/064d9ea0918e.webp",
+       "image_urls": null,
+       "format": "feed",
+       "video_url": null,
+       "created_at": "2026-12-21T17:23:51.469124+00:00",
+       "publication_status": "unknown"
+      },
+      {
+       "id": "f47fc8f7-2237-4edd-896d-7ba8899102af",
+       "caption": "Sample company post with a failed publication.",
+       "image_url": "/ui-explorer/recorded/1db7309b3296.webp",
+       "image_urls": null,
+       "format": "feed",
+       "video_url": null,
+       "created_at": "2026-12-21T17:23:51.403348+00:00",
+       "publication_status": "failed"
+      },
+      {
+       "id": "65c2b4fb-769b-4a88-8034-3e460ab11dcd",
+       "caption": "Sample company post with a partial publication.",
+       "image_url": "/ui-explorer/recorded/138bc89f660b.webp",
+       "image_urls": null,
+       "format": "feed",
+       "video_url": null,
+       "created_at": "2026-12-21T17:23:51.326181+00:00",
+       "publication_status": "partial"
+      },
+      {
+       "id": "2ed779e8-c7b1-473d-8b4f-60cc3935f449",
+       "caption": "Sample company post with a published publication.",
+       "image_url": "/ui-explorer/recorded/6d4e5ef3b4c3.webp",
+       "image_urls": null,
+       "format": "feed",
+       "video_url": null,
+       "created_at": "2026-12-21T17:23:51.192409+00:00",
+       "publication_status": "published"
+      },
+      {
+       "id": "3d4747a9-c950-40f6-8f7d-416fe653028e",
+       "caption": "Sample company post with a submitted publication.",
+       "image_url": "/ui-explorer/recorded/c8507b23625b.webp",
+       "image_urls": null,
+       "format": "feed",
+       "video_url": null,
+       "created_at": "2026-12-21T17:23:51.117457+00:00",
+       "publication_status": "submitted"
+      },
+      {
+       "id": "86c2e925-d594-4afd-85eb-4b6baf384c3e",
+       "caption": "Four moves for a stronger back.",
+       "image_url": "/ui-explorer/recorded/5b66f61a2b12.webp",
+       "image_urls": [
+        "/ui-explorer/recorded/5b66f61a2b12.webp",
+        "/ui-explorer/recorded/60c52e728b3c.webp",
+        "/ui-explorer/recorded/b532a3d084e4.webp",
+        "/ui-explorer/recorded/6d31831821c2.webp"
+       ],
+       "format": "feed",
+       "video_url": null,
+       "created_at": "2026-12-21T17:23:51.016761+00:00",
+       "publication_status": null
+      },
+      {
+       "id": "8070d6d0-bc86-47f1-8e16-90c33d94c8e4",
+       "caption": "New classes start Monday.",
+       "image_url": "/ui-explorer/recorded/bfdd99399416.webp",
+       "image_urls": null,
+       "format": "feed",
+       "video_url": null,
+       "created_at": "2026-12-21T17:23:50.809126+00:00",
+       "publication_status": null
+      }
+     ],
+     "totalCount": 7
+    }
+   },
+   "/api/workspaces/c3d0eddd-fbb8-441f-8e9e-a90c22397900/autopilot": {
+    "body": {
+     "tracks": [],
+     "items": []
+    }
+   },
+   "/api/workspaces/c3d0eddd-fbb8-441f-8e9e-a90c22397900/settings": {
+    "body": {
+     "name": "Harbor Fitness",
+     "language": "en",
+     "timezone": "America/New_York",
+     "website_url": "https://example.com",
+     "company_type": "Gym",
+     "brand_colors": [
+      "#0F172A",
+      "#22D3EE",
+      "#F8FAFC"
+     ],
+     "style_description": "Bold and energetic."
+    }
+   },
+   "/api/workspaces/c3d0eddd-fbb8-441f-8e9e-a90c22397900/posts?page=1&view=trash": {
+    "body": {
+     "posts": [
+      {
+       "id": "07e8f599-b17b-47e0-b9ad-7e1f85ec6275",
+       "caption": "UI check reel 1798237869264",
+       "image_url": null,
+       "image_urls": null,
+       "format": "reel",
+       "video_url": "https://cdn.example.test/reel.mp4",
+       "created_at": "2026-12-25T22:31:12.382486+00:00",
+       "publication_status": null
+      },
+      {
+       "id": "77719e8b-a040-4f9e-a81f-056e649484f3",
+       "caption": "UI check reel 1798237534107",
+       "image_url": null,
+       "image_urls": null,
+       "format": "reel",
+       "video_url": "https://cdn.example.test/reel.mp4",
+       "created_at": "2026-12-25T22:25:37.360837+00:00",
+       "publication_status": null
+      },
+      {
+       "id": "ffe0eea8-aaee-4f75-9bbd-990db3ccd214",
+       "caption": "UI check reel 1798237450451",
+       "image_url": null,
+       "image_urls": null,
+       "format": "reel",
+       "video_url": "https://cdn.example.test/reel.mp4",
+       "created_at": "2026-12-25T22:24:13.560465+00:00",
+       "publication_status": null
+      },
+      {
+       "id": "9335a372-3b78-470b-985c-b011abce1161",
+       "caption": "UI check reel 1798237408774",
+       "image_url": null,
+       "image_urls": null,
+       "format": "reel",
+       "video_url": "https://cdn.example.test/reel.mp4",
+       "created_at": "2026-12-25T22:23:31.938863+00:00",
+       "publication_status": null
+      },
+      {
+       "id": "7071ba21-6315-458e-8afb-bac674c6ff33",
+       "caption": "Old promotion.",
+       "image_url": "/ui-explorer/recorded/cac861a8a255.webp",
+       "image_urls": null,
+       "format": "feed",
+       "video_url": null,
+       "created_at": "2026-12-21T17:23:51.065716+00:00",
+       "publication_status": null
+      }
+     ],
+     "totalCount": 5
+    }
+   }
+  },
+  "affiliate": {
+   "/api/config": {
+    "body": {
+     "supabaseUrl": "/",
+     "supabaseAnonKey": "fixture-key",
+     "firebase": {
+      "apiKey": "fixture",
+      "authDomain": "fixture.invalid",
+      "projectId": "fixture"
+     }
+    }
+   },
+   "/api/auth/session": {
+    "body": {
+     "user": {
+      "id": "5ee62d37-b2c7-48f0-bbee-1aa7477e5294",
+      "email": "affiliate@xareable.test",
+      "phone": "15550199001",
+      "created_at": "2026-12-21T17:23:48.264744+00:00",
+      "updated_at": "2026-12-27T20:45:37.61076+00:00",
+      "user_metadata": {
+       "full_name": "Avery Affiliate",
+       "email_verified": true
+      },
+      "email_confirmed_at": "2026-12-21T17:23:48.276621+00:00",
+      "phone_confirmed_at": "2026-12-27T20:45:37.601751+00:00",
+      "app_metadata": {},
+      "aud": "authenticated",
+      "role": "authenticated",
+      "identities": [],
+      "is_anonymous": false
+     },
+     "accessToken": "fixture-token"
+    }
+   },
+   "/api/settings": {
+    "body": {
+     "id": "1df20c74-a21c-4fde-b770-2556b1b4054a",
+     "app_name": "Xareable",
+     "app_tagline": "AI-Powered Social Media Content Creation",
+     "app_description": null,
+     "logo_url": null,
+     "favicon_url": "/ui-explorer/recorded/09011c57dca0.webp",
+     "primary_color": "#8b5cf6",
+     "secondary_color": "#ec4899",
+     "meta_title": "Xareable (development)",
+     "meta_description": "Local development copy with fictional data.",
+     "og_image_url": null,
+     "terms_url": null,
+     "privacy_url": null,
+     "created_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_by": null,
+     "gtm_enabled": false,
+     "gtm_container_id": null,
+     "success_color": "#10b981",
+     "error_color": "#ef4444"
+    }
+   },
+   "/rest/v1/profiles?select=*&id=eq.5ee62d37-b2c7-48f0-bbee-1aa7477e5294": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "id": "5ee62d37-b2c7-48f0-bbee-1aa7477e5294",
+      "api_key": null,
+      "created_at": "2026-12-21T17:23:48.264406+00:00",
+      "is_admin": false,
+      "referred_by_affiliate_id": null,
+      "is_affiliate": true,
+      "email": "affiliate@xareable.test",
+      "is_business": false,
+      "openai_api_key": null,
+      "image_provider": null,
+      "openrouter_api_key": null
+     }
+    ]
+   },
+   "/rest/v1/brands?select=*&user_id=eq.5ee62d37-b2c7-48f0-bbee-1aa7477e5294": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "id": "9023e825-daec-4b7e-8f92-40a9d567f4a5",
+      "user_id": "5ee62d37-b2c7-48f0-bbee-1aa7477e5294",
+      "company_name": "Avery Media",
+      "company_type": "Content creator",
+      "color_1": "#DB2777",
+      "color_2": "#F59E0B",
+      "color_3": "#FFFFFF",
+      "mood": "playful",
+      "logo_url": "/ui-explorer/recorded/bddfb9cfcd3b.webp",
+      "created_at": "2026-12-21T17:23:49.13812+00:00",
+      "color_4": "#1F2937",
+      "style_description": "Sample style of Avery Media.",
+      "workspace_id": null
+     }
+    ]
+   },
+   "/api/workspaces": {
+    "body": {
+     "workspaces": [
+      {
+       "id": "c3d0eddd-fbb8-441f-8e9e-a90c22397900",
+       "kind": "company",
+       "name": "Harbor Fitness",
+       "slug": "harbor-fitness",
+       "language": "en",
+       "timezone": "America/New_York",
+       "is_skale_club": false,
+       "logo_url": "/ui-explorer/recorded/410087e5b6d4.webp",
+       "role": "manager"
+      }
+     ],
+     "schemaReady": true,
+     "isPlatformAdmin": false,
+     "canCreateCompany": false
+    }
+   },
+   "/api/affiliate/commissions": {
+    "body": {
+     "transactions": []
+    }
+   },
+   "/api/affiliate/referred-users": {
+    "body": {
+     "accounts": [
+      {
+       "id": "ba0e7663-f21c-40c1-971b-b262133441aa",
+       "email": "referred@xareable.test",
+       "company_name": "Clínica Boa Visão",
+       "company_type": "Oftalmologia",
+       "created_at": "2026-12-21T17:23:48.387628+00:00"
+      }
+     ],
+     "total_count": 1
+    }
+   },
+   "/api/affiliate/dashboard": {
+    "body": {
+     "is_affiliate": true,
+     "referral_code": "avery",
+     "total_clicks": 0,
+     "clicks_last_30_days": 0,
+     "stripe_connect_account_id": null,
+     "stripe_connect_onboarded": false,
+     "total_commission_earned_micros": 42500000,
+     "total_commission_paid_micros": 30000000,
+     "pending_commission_micros": 12500000,
+     "commission_share_percent": 50,
+     "minimum_payout_micros": 50000000,
+     "auto_payout_enabled": true,
+     "referred_users_count": 1
+    }
+   }
+  },
+  "admin": {
+   "/api/config": {
+    "body": {
+     "supabaseUrl": "/",
+     "supabaseAnonKey": "fixture-key",
+     "firebase": {
+      "apiKey": "fixture",
+      "authDomain": "fixture.invalid",
+      "projectId": "fixture"
+     }
+    }
+   },
+   "/api/auth/session": {
+    "body": {
+     "user": {
+      "id": "281e0aed-9d06-4068-9203-c4f7439f366d",
+      "email": "admin@xareable.test",
+      "created_at": "2026-12-21T17:23:47.977852+00:00",
+      "updated_at": "2026-12-27T20:43:35.818674+00:00",
+      "user_metadata": {
+       "full_name": "Alex Admin",
+       "email_verified": true
+      },
+      "email_confirmed_at": "2026-12-21T17:23:47.993239+00:00",
+      "app_metadata": {},
+      "aud": "authenticated",
+      "role": "authenticated",
+      "identities": [],
+      "is_anonymous": false
+     },
+     "accessToken": "fixture-token"
+    }
+   },
+   "/api/settings": {
+    "body": {
+     "id": "1df20c74-a21c-4fde-b770-2556b1b4054a",
+     "app_name": "Xareable",
+     "app_tagline": "AI-Powered Social Media Content Creation",
+     "app_description": null,
+     "logo_url": null,
+     "favicon_url": "/ui-explorer/recorded/09011c57dca0.webp",
+     "primary_color": "#8b5cf6",
+     "secondary_color": "#ec4899",
+     "meta_title": "Xareable (development)",
+     "meta_description": "Local development copy with fictional data.",
+     "og_image_url": null,
+     "terms_url": null,
+     "privacy_url": null,
+     "created_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_at": "2026-12-21T17:23:48.714078+00:00",
+     "updated_by": null,
+     "gtm_enabled": false,
+     "gtm_container_id": null,
+     "success_color": "#10b981",
+     "error_color": "#ef4444"
+    }
+   },
+   "/rest/v1/profiles?select=*&id=eq.281e0aed-9d06-4068-9203-c4f7439f366d": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "id": "281e0aed-9d06-4068-9203-c4f7439f366d",
+      "api_key": null,
+      "created_at": "2026-12-21T17:23:47.977629+00:00",
+      "is_admin": true,
+      "referred_by_affiliate_id": null,
+      "is_affiliate": false,
+      "email": "admin@xareable.test",
+      "is_business": false,
+      "openai_api_key": null,
+      "image_provider": null,
+      "openrouter_api_key": null
+     }
+    ]
+   },
+   "/rest/v1/brands?select=*&user_id=eq.281e0aed-9d06-4068-9203-c4f7439f366d": {
+    "range": "0-0/*",
+    "body": [
+     {
+      "id": "373b68ee-3c56-461c-8748-571db6092c0a",
+      "user_id": "281e0aed-9d06-4068-9203-c4f7439f366d",
+      "company_name": "Northwind Studio",
+      "company_type": "Marketing agency",
+      "color_1": "#4F46E5",
+      "color_2": "#0EA5E9",
+      "color_3": "#F8FAFC",
+      "mood": "professional",
+      "logo_url": "/ui-explorer/recorded/c50a71abb0ea.webp",
+      "created_at": "2026-12-21T17:23:49.059672+00:00",
+      "color_4": "#111827",
+      "style_description": "Sample style of Northwind Studio.",
+      "workspace_id": null
+     }
+    ]
+   },
+   "/api/workspaces": {
+    "body": {
+     "workspaces": [
+      {
+       "id": "c3d0eddd-fbb8-441f-8e9e-a90c22397900",
+       "kind": "company",
+       "name": "Harbor Fitness",
+       "slug": "harbor-fitness",
+       "language": "en",
+       "timezone": "America/New_York",
+       "is_skale_club": false,
+       "logo_url": "/ui-explorer/recorded/410087e5b6d4.webp",
+       "role": "owner"
+      },
+      {
+       "id": "f5068b54-13d0-417f-855d-cddc9d28d938",
+       "kind": "company",
+       "name": "Padaria Sol",
+       "slug": "padaria-sol",
+       "language": "pt",
+       "timezone": "America/New_York",
+       "is_skale_club": false,
+       "logo_url": null,
+       "role": "owner"
+      }
+     ],
+     "schemaReady": true,
+     "isPlatformAdmin": true,
+     "canCreateCompany": true
+    }
+   },
+   "/api/admin/stats?days=14": {
+    "body": {
+     "totalUsers": 6,
+     "totalPosts": 8,
+     "totalBrands": 4,
+     "newUsersToday": 0,
+     "newPostsToday": 0,
+     "totalUsageEvents": 30,
+     "totalCostUsdMicros": 907500,
+     "totalChargedAmountMicros": 2722500,
+     "grossProfitMicros": 1815000,
+     "totalTokens": 74670,
+     "totalTextInputTokens": 36000,
+     "totalTextOutputTokens": 9000,
+     "totalImageInputTokens": 0,
+     "totalImageOutputTokens": 29670,
+     "totalTextInputCostUsdMicros": 2700,
+     "totalTextOutputCostUsdMicros": 2700,
+     "totalImageInputCostUsdMicros": 0,
+     "totalImageOutputCostUsdMicros": 8901,
+     "unattributedCostUsdMicros": 893199,
+     "tokenRates": {
+      "textInput": {
+       "costPerMillion": 0.075,
+       "sellPerMillion": 0.225
+      },
+      "textOutput": {
+       "costPerMillion": 0.3,
+       "sellPerMillion": 0.9
+      },
+      "imageInput": {
+       "costPerMillion": 0.075,
+       "sellPerMillion": 0.225
+      },
+      "imageOutput": {
+       "costPerMillion": 0.3,
+       "sellPerMillion": 0.9
+      }
+     },
+     "textModels": [
+      {
+       "model": "sample-text",
+       "tokens": 12000,
+       "events": 8
+      }
+     ],
+     "imageModels": [
+      {
+       "model": "sample-image",
+       "tokens": 7740,
+       "events": 6
+      }
+     ],
+     "activeSubscribers": 1,
+     "trialingUsers": 4,
+     "quotaExhausted": 0,
+     "postingUsers": 1,
+     "brandSetupRate": 66.66666666666666,
+     "postingRate": 16.666666666666664,
+     "paidRate": 16.666666666666664,
+     "averagePostsPerUser": 1.3333333333333333,
+     "averageRevenuePerEventMicros": 90750,
+     "averageCostPerEventMicros": 30250,
+     "analytics": {
+      "windowDays": 14,
+      "from": "2026-12-14",
+      "to": "2026-12-27",
+      "isCustom": false,
+      "users": 6,
+      "posts": 6,
+      "usageEvents": 8,
+      "postingUsers": 1,
+      "costUsdMicros": 237000,
+      "chargedAmountMicros": 711000,
+      "grossProfitMicros": 474000,
+      "totalTokens": 19740,
+      "textInputTokens": 9600,
+      "textOutputTokens": 2400,
+      "imageInputTokens": 0,
+      "imageOutputTokens": 7740,
+      "textInputCostUsdMicros": 720,
+      "textOutputCostUsdMicros": 720,
+      "imageInputCostUsdMicros": 0,
+      "imageOutputCostUsdMicros": 2322,
+      "unattributedCostUsdMicros": 233238,
+      "averageRevenuePerEventMicros": 88875,
+      "averageCostPerEventMicros": 29625,
+      "textModels": [
+       {
+        "model": "sample-text",
+        "tokens": 12000,
+        "events": 8
+       }
+      ],
+      "imageModels": [
+       {
+        "model": "sample-image",
+        "tokens": 7740,
+        "events": 6
+       }
+      ],
+      "daily": [
+       {
+        "date": "2026-12-14",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 1,
+        "costUsdMicros": 1500,
+        "chargedAmountMicros": 4500,
+        "profitMicros": 3000,
+        "tokens": 1500
+       },
+       {
+        "date": "2026-12-15",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-16",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-17",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-18",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 1500,
+        "chargedAmountMicros": 4500,
+        "profitMicros": 3000,
+        "tokens": 1500
+       },
+       {
+        "date": "2026-12-19",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-20",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-21",
+        "newUsers": 6,
+        "newPosts": 0,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-22",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       },
+       {
+        "date": "2026-12-23",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       },
+       {
+        "date": "2026-12-24",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       },
+       {
+        "date": "2026-12-25",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       },
+       {
+        "date": "2026-12-26",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       },
+       {
+        "date": "2026-12-27",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       }
+      ]
+     }
+    }
+   },
+   "/api/admin/generations?page=1&limit=6&status=all&content_type=all&search=": {
+    "body": {
+     "generations": [
+      {
+       "id": "b8283d90-b0a4-4d2e-85d8-de82cfb646f9",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-21T17:23:50.479863+00:00",
+       "original_prompt": "Make it darker",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/a8338824cf1f.webp",
+       "thumbnail_url": "/ui-explorer/recorded/a8338824cf1f.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "a2d4109f-53fc-4f0c-87d5-21311782f9cd",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-20T17:23:51.864+00:00",
+       "original_prompt": null,
+       "content_type": "image",
+       "status": "failed",
+       "error_message": "Sample error: the provider refused the prompt.",
+       "image_url": null,
+       "thumbnail_url": null,
+       "tokens_total": null
+      },
+      {
+       "id": "77efbc29-d37e-4def-8ee1-23f9a3d78456",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-20T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: Latte Art",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/ba8fcf926c33.webp",
+       "thumbnail_url": "/ui-explorer/recorded/f63f6b0dd666.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "c3f6b4e3-34e2-4989-889e-d8251a189ea5",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-19T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: New Menu",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/9ee474f26ecf.webp",
+       "thumbnail_url": "/ui-explorer/recorded/b6a1a4f19e88.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "8aa5a588-b36a-4937-82fc-fb0887928c58",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-18T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: Long Caption",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/af8c79ce8819.webp",
+       "thumbnail_url": "/ui-explorer/recorded/6c74662d9b3b.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "3230faf9-38eb-4b88-8240-9d6394cc35f3",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-17T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: No Caption",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/78ddda872027.webp",
+       "thumbnail_url": "/ui-explorer/recorded/767048c988e0.webp",
+       "tokens_total": null
+      }
+     ],
+     "pagination": {
+      "page": 1,
+      "limit": 6,
+      "total": 10,
+      "totalPages": 2,
+      "hasMore": true
+     }
+    }
+   },
+   "/api/admin/stats": {
+    "body": {
+     "totalUsers": 6,
+     "totalPosts": 8,
+     "totalBrands": 4,
+     "newUsersToday": 0,
+     "newPostsToday": 0,
+     "totalUsageEvents": 30,
+     "totalCostUsdMicros": 907500,
+     "totalChargedAmountMicros": 2722500,
+     "grossProfitMicros": 1815000,
+     "totalTokens": 74670,
+     "totalTextInputTokens": 36000,
+     "totalTextOutputTokens": 9000,
+     "totalImageInputTokens": 0,
+     "totalImageOutputTokens": 29670,
+     "totalTextInputCostUsdMicros": 2700,
+     "totalTextOutputCostUsdMicros": 2700,
+     "totalImageInputCostUsdMicros": 0,
+     "totalImageOutputCostUsdMicros": 8901,
+     "unattributedCostUsdMicros": 893199,
+     "tokenRates": {
+      "textInput": {
+       "costPerMillion": 0.075,
+       "sellPerMillion": 0.225
+      },
+      "textOutput": {
+       "costPerMillion": 0.3,
+       "sellPerMillion": 0.9
+      },
+      "imageInput": {
+       "costPerMillion": 0.075,
+       "sellPerMillion": 0.225
+      },
+      "imageOutput": {
+       "costPerMillion": 0.3,
+       "sellPerMillion": 0.9
+      }
+     },
+     "textModels": [
+      {
+       "model": "sample-text",
+       "tokens": 12000,
+       "events": 8
+      }
+     ],
+     "imageModels": [
+      {
+       "model": "sample-image",
+       "tokens": 7740,
+       "events": 6
+      }
+     ],
+     "activeSubscribers": 1,
+     "trialingUsers": 4,
+     "quotaExhausted": 0,
+     "postingUsers": 1,
+     "brandSetupRate": 66.66666666666666,
+     "postingRate": 16.666666666666664,
+     "paidRate": 16.666666666666664,
+     "averagePostsPerUser": 1.3333333333333333,
+     "averageRevenuePerEventMicros": 90750,
+     "averageCostPerEventMicros": 30250,
+     "analytics": {
+      "windowDays": 14,
+      "from": "2026-12-14",
+      "to": "2026-12-27",
+      "isCustom": false,
+      "users": 6,
+      "posts": 6,
+      "usageEvents": 8,
+      "postingUsers": 1,
+      "costUsdMicros": 237000,
+      "chargedAmountMicros": 711000,
+      "grossProfitMicros": 474000,
+      "totalTokens": 19740,
+      "textInputTokens": 9600,
+      "textOutputTokens": 2400,
+      "imageInputTokens": 0,
+      "imageOutputTokens": 7740,
+      "textInputCostUsdMicros": 720,
+      "textOutputCostUsdMicros": 720,
+      "imageInputCostUsdMicros": 0,
+      "imageOutputCostUsdMicros": 2322,
+      "unattributedCostUsdMicros": 233238,
+      "averageRevenuePerEventMicros": 88875,
+      "averageCostPerEventMicros": 29625,
+      "textModels": [
+       {
+        "model": "sample-text",
+        "tokens": 12000,
+        "events": 8
+       }
+      ],
+      "imageModels": [
+       {
+        "model": "sample-image",
+        "tokens": 7740,
+        "events": 6
+       }
+      ],
+      "daily": [
+       {
+        "date": "2026-12-14",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 1,
+        "costUsdMicros": 1500,
+        "chargedAmountMicros": 4500,
+        "profitMicros": 3000,
+        "tokens": 1500
+       },
+       {
+        "date": "2026-12-15",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-16",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-17",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-18",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 1500,
+        "chargedAmountMicros": 4500,
+        "profitMicros": 3000,
+        "tokens": 1500
+       },
+       {
+        "date": "2026-12-19",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-20",
+        "newUsers": 0,
+        "newPosts": 1,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-21",
+        "newUsers": 6,
+        "newPosts": 0,
+        "usageEvents": 1,
+        "costUsdMicros": 39000,
+        "chargedAmountMicros": 117000,
+        "profitMicros": 78000,
+        "tokens": 2790
+       },
+       {
+        "date": "2026-12-22",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       },
+       {
+        "date": "2026-12-23",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       },
+       {
+        "date": "2026-12-24",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       },
+       {
+        "date": "2026-12-25",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       },
+       {
+        "date": "2026-12-26",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       },
+       {
+        "date": "2026-12-27",
+        "newUsers": 0,
+        "newPosts": 0,
+        "usageEvents": 0,
+        "costUsdMicros": 0,
+        "chargedAmountMicros": 0,
+        "profitMicros": 0,
+        "tokens": 0
+       }
+      ]
+     }
+    }
+   },
+   "/api/admin/users": {
+    "body": {
+     "users": [
+      {
+       "id": "7fe43eaa-3dff-41e2-b006-ec79de1f0504",
+       "email": "newcomer@xareable.test",
+       "created_at": "2026-12-21T17:23:48.681568Z",
+       "last_sign_in_at": "2026-12-21T19:51:19.679251Z",
+       "is_admin": false,
+       "is_affiliate": false,
+       "auth_provider": "email",
+       "auth_providers": [
+        "email"
+       ],
+       "has_password": true,
+       "brand_name": null,
+       "post_count": 0,
+       "plan_name": "Free",
+       "is_paid": false,
+       "generate_count": 0,
+       "edit_count": 0,
+       "total_cost_usd_micros": 0,
+       "total_charged_amount_micros": 0,
+       "total_tokens": 0,
+       "text_input_tokens": 0,
+       "text_output_tokens": 0,
+       "image_input_tokens": 0,
+       "image_output_tokens": 0,
+       "text_models": [],
+       "image_models": [],
+       "balance_micros": 0,
+       "free_generations_remaining": 1,
+       "referred_by_affiliate_id": null,
+       "affiliate_commission_share_percent": null
+      },
+      {
+       "id": "54c6105b-e710-4a3d-bcdc-23d41f0c2654",
+       "email": "viewer@xareable.test",
+       "created_at": "2026-12-21T17:23:48.550603Z",
+       "last_sign_in_at": "2026-12-27T20:54:28.519418Z",
+       "is_admin": false,
+       "is_affiliate": false,
+       "auth_provider": "email",
+       "auth_providers": [
+        "email"
+       ],
+       "has_password": true,
+       "brand_name": null,
+       "post_count": 0,
+       "plan_name": "Free",
+       "is_paid": false,
+       "generate_count": 0,
+       "edit_count": 0,
+       "total_cost_usd_micros": 0,
+       "total_charged_amount_micros": 0,
+       "total_tokens": 0,
+       "text_input_tokens": 0,
+       "text_output_tokens": 0,
+       "image_input_tokens": 0,
+       "image_output_tokens": 0,
+       "text_models": [],
+       "image_models": [],
+       "balance_micros": 0,
+       "free_generations_remaining": 1,
+       "referred_by_affiliate_id": null,
+       "affiliate_commission_share_percent": null
+      },
+      {
+       "id": "ba0e7663-f21c-40c1-971b-b262133441aa",
+       "email": "referred@xareable.test",
+       "created_at": "2026-12-21T17:23:48.387849Z",
+       "last_sign_in_at": "2026-12-21T19:51:18.875709Z",
+       "is_admin": false,
+       "is_affiliate": false,
+       "auth_provider": "email",
+       "auth_providers": [
+        "email"
+       ],
+       "has_password": true,
+       "brand_name": "Clínica Boa Visão",
+       "post_count": 0,
+       "plan_name": "Free",
+       "is_paid": false,
+       "generate_count": 5,
+       "edit_count": 3,
+       "total_cost_usd_micros": 315000,
+       "total_charged_amount_micros": 945000,
+       "total_tokens": 25320,
+       "text_input_tokens": 12000,
+       "text_output_tokens": 3000,
+       "image_input_tokens": 0,
+       "image_output_tokens": 10320,
+       "text_models": [
+        "sample-text"
+       ],
+       "image_models": [
+        "sample-image"
+       ],
+       "balance_micros": 0,
+       "free_generations_remaining": 1,
+       "referred_by_affiliate_id": "5ee62d37-b2c7-48f0-bbee-1aa7477e5294",
+       "affiliate_commission_share_percent": null
+      },
+      {
+       "id": "5ee62d37-b2c7-48f0-bbee-1aa7477e5294",
+       "email": "affiliate@xareable.test",
+       "created_at": "2026-12-21T17:23:48.264744Z",
+       "last_sign_in_at": "2026-12-27T20:45:37.510608Z",
+       "is_admin": false,
+       "is_affiliate": true,
+       "auth_provider": "email",
+       "auth_providers": [
+        "email"
+       ],
+       "has_password": true,
+       "brand_name": "Avery Media",
+       "post_count": 0,
+       "plan_name": "Free",
+       "is_paid": false,
+       "generate_count": 0,
+       "edit_count": 0,
+       "total_cost_usd_micros": 0,
+       "total_charged_amount_micros": 0,
+       "total_tokens": 0,
+       "text_input_tokens": 0,
+       "text_output_tokens": 0,
+       "image_input_tokens": 0,
+       "image_output_tokens": 0,
+       "text_models": [],
+       "image_models": [],
+       "balance_micros": 0,
+       "free_generations_remaining": 1,
+       "referred_by_affiliate_id": null,
+       "affiliate_commission_share_percent": 50
+      },
+      {
+       "id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "email": "creator@xareable.test",
+       "created_at": "2026-12-21T17:23:48.094995Z",
+       "last_sign_in_at": "2026-12-21T19:53:31.563545Z",
+       "is_admin": false,
+       "is_affiliate": false,
+       "auth_provider": "email",
+       "auth_providers": [
+        "email"
+       ],
+       "has_password": true,
+       "brand_name": "Bloom & Bean Café",
+       "post_count": 8,
+       "plan_name": "Credits",
+       "is_paid": true,
+       "generate_count": 11,
+       "edit_count": 4,
+       "total_cost_usd_micros": 592500,
+       "total_charged_amount_micros": 1777500,
+       "total_tokens": 49350,
+       "text_input_tokens": 24000,
+       "text_output_tokens": 6000,
+       "image_input_tokens": 0,
+       "image_output_tokens": 19350,
+       "text_models": [
+        "sample-text"
+       ],
+       "image_models": [
+        "sample-image"
+       ],
+       "balance_micros": 18500000,
+       "free_generations_remaining": 0,
+       "referred_by_affiliate_id": null,
+       "affiliate_commission_share_percent": null
+      },
+      {
+       "id": "281e0aed-9d06-4068-9203-c4f7439f366d",
+       "email": "admin@xareable.test",
+       "created_at": "2026-12-21T17:23:47.977852Z",
+       "last_sign_in_at": "2026-12-25T22:31:08.458305Z",
+       "is_admin": true,
+       "is_affiliate": false,
+       "auth_provider": "email",
+       "auth_providers": [
+        "email"
+       ],
+       "has_password": true,
+       "brand_name": "Northwind Studio",
+       "post_count": 0,
+       "plan_name": "Free",
+       "is_paid": false,
+       "generate_count": 0,
+       "edit_count": 0,
+       "total_cost_usd_micros": 0,
+       "total_charged_amount_micros": 0,
+       "total_tokens": 0,
+       "text_input_tokens": 0,
+       "text_output_tokens": 0,
+       "image_input_tokens": 0,
+       "image_output_tokens": 0,
+       "text_models": [],
+       "image_models": [],
+       "balance_micros": 0,
+       "free_generations_remaining": 1,
+       "referred_by_affiliate_id": null,
+       "affiliate_commission_share_percent": null
+      }
+     ]
+    }
+   },
+   "/api/admin/generations?page=1&limit=20&status=all&content_type=all&search=": {
+    "body": {
+     "generations": [
+      {
+       "id": "b8283d90-b0a4-4d2e-85d8-de82cfb646f9",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-21T17:23:50.479863+00:00",
+       "original_prompt": "Make it darker",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/a8338824cf1f.webp",
+       "thumbnail_url": "/ui-explorer/recorded/a8338824cf1f.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "a2d4109f-53fc-4f0c-87d5-21311782f9cd",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-20T17:23:51.864+00:00",
+       "original_prompt": null,
+       "content_type": "image",
+       "status": "failed",
+       "error_message": "Sample error: the provider refused the prompt.",
+       "image_url": null,
+       "thumbnail_url": null,
+       "tokens_total": null
+      },
+      {
+       "id": "77efbc29-d37e-4def-8ee1-23f9a3d78456",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-20T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: Latte Art",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/ba8fcf926c33.webp",
+       "thumbnail_url": "/ui-explorer/recorded/f63f6b0dd666.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "c3f6b4e3-34e2-4989-889e-d8251a189ea5",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-19T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: New Menu",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/9ee474f26ecf.webp",
+       "thumbnail_url": "/ui-explorer/recorded/b6a1a4f19e88.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "8aa5a588-b36a-4937-82fc-fb0887928c58",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-18T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: Long Caption",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/af8c79ce8819.webp",
+       "thumbnail_url": "/ui-explorer/recorded/6c74662d9b3b.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "3230faf9-38eb-4b88-8240-9d6394cc35f3",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-17T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: No Caption",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/78ddda872027.webp",
+       "thumbnail_url": "/ui-explorer/recorded/767048c988e0.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "f9a56986-00f0-41a0-8c01-bd6af68f9fcd",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-16T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: 3 Tips",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/e7751e69b499.webp",
+       "thumbnail_url": "/ui-explorer/recorded/589be8507e8f.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "9f35b05f-5a59-4d78-8c84-51192825691f",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-15T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: Enhanced",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/9c3e80b75ae3.webp",
+       "thumbnail_url": "/ui-explorer/recorded/f6308f0eae8b.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "8fba8819-4696-4744-8bc7-5c0982d72092",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-01T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: In Trash",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/57304077b280.webp",
+       "thumbnail_url": "/ui-explorer/recorded/4a1ab11f7dcb.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "02365269-2da1-44b4-898f-f34f442a8c9d",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-11-22T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: Expires Soon",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/4584b5ea0fdd.webp",
+       "thumbnail_url": "/ui-explorer/recorded/550ac265e9bb.webp",
+       "tokens_total": null
+      }
+     ],
+     "pagination": {
+      "page": 1,
+      "limit": 20,
+      "total": 10,
+      "totalPages": 1,
+      "hasMore": false
+     }
+    }
+   },
+   "/api/admin/generations?page=1&limit=100&status=all&content_type=all&search=": {
+    "body": {
+     "generations": [
+      {
+       "id": "b8283d90-b0a4-4d2e-85d8-de82cfb646f9",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-21T17:23:50.479863+00:00",
+       "original_prompt": "Make it darker",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/a8338824cf1f.webp",
+       "thumbnail_url": "/ui-explorer/recorded/a8338824cf1f.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "a2d4109f-53fc-4f0c-87d5-21311782f9cd",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-20T17:23:51.864+00:00",
+       "original_prompt": null,
+       "content_type": "image",
+       "status": "failed",
+       "error_message": "Sample error: the provider refused the prompt.",
+       "image_url": null,
+       "thumbnail_url": null,
+       "tokens_total": null
+      },
+      {
+       "id": "77efbc29-d37e-4def-8ee1-23f9a3d78456",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-20T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: Latte Art",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/ba8fcf926c33.webp",
+       "thumbnail_url": "/ui-explorer/recorded/f63f6b0dd666.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "c3f6b4e3-34e2-4989-889e-d8251a189ea5",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-19T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: New Menu",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/9ee474f26ecf.webp",
+       "thumbnail_url": "/ui-explorer/recorded/b6a1a4f19e88.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "8aa5a588-b36a-4937-82fc-fb0887928c58",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-18T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: Long Caption",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/af8c79ce8819.webp",
+       "thumbnail_url": "/ui-explorer/recorded/6c74662d9b3b.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "3230faf9-38eb-4b88-8240-9d6394cc35f3",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-17T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: No Caption",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/78ddda872027.webp",
+       "thumbnail_url": "/ui-explorer/recorded/767048c988e0.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "f9a56986-00f0-41a0-8c01-bd6af68f9fcd",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-16T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: 3 Tips",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/e7751e69b499.webp",
+       "thumbnail_url": "/ui-explorer/recorded/589be8507e8f.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "9f35b05f-5a59-4d78-8c84-51192825691f",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-15T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: Enhanced",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/9c3e80b75ae3.webp",
+       "thumbnail_url": "/ui-explorer/recorded/f6308f0eae8b.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "8fba8819-4696-4744-8bc7-5c0982d72092",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-12-01T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: In Trash",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/57304077b280.webp",
+       "thumbnail_url": "/ui-explorer/recorded/4a1ab11f7dcb.webp",
+       "tokens_total": null
+      },
+      {
+       "id": "02365269-2da1-44b4-898f-f34f442a8c9d",
+       "user_id": "26adc590-a1dd-4fbe-a357-beaa53830fa2",
+       "user_email": "creator@xareable.test",
+       "created_at": "2026-11-22T17:23:49.146+00:00",
+       "original_prompt": "Sample prompt: Expires Soon",
+       "content_type": "image",
+       "status": "completed",
+       "error_message": null,
+       "image_url": "/ui-explorer/recorded/4584b5ea0fdd.webp",
+       "thumbnail_url": "/ui-explorer/recorded/550ac265e9bb.webp",
+       "tokens_total": null
+      }
+     ],
+     "pagination": {
+      "page": 1,
+      "limit": 100,
+      "total": 10,
+      "totalPages": 1,
+      "hasMore": false
+     }
+    }
+   },
+   "/api/admin/quality?days=30": {
+    "body": {
+     "window_days": 30,
+     "feedback": {
+      "up": 1,
+      "down": 1,
+      "rated": 2,
+      "total_posts": 7
+     },
+     "critic": {
+      "total": 0,
+      "by_outcome": {},
+      "text_free_compliance_rate": null,
+      "reroll_events": 0,
+      "total_reroll_cost_usd_micros": 0
+     },
+     "fallback": {
+      "total": 0,
+      "by_call_class": {}
+     }
+    }
+   },
+   "/api/admin/markup-settings": {
+    "body": {
+     "textInputCostPerMillion": 0.075,
+     "textInputSellPerMillion": 0.225,
+     "textOutputCostPerMillion": 0.3,
+     "textOutputSellPerMillion": 0.9,
+     "imageInputCostPerMillion": 0.075,
+     "imageInputSellPerMillion": 0.225,
+     "imageOutputCostPerMillion": 0.3,
+     "imageOutputSellPerMillion": 0.9,
+     "defaultAffiliateCommissionPercent": 50,
+     "minRechargeMicros": 10000000,
+     "defaultAutoRechargeThresholdMicros": 5000000,
+     "defaultAutoRechargeAmountMicros": 10000000
+    }
+   },
+   "/api/admin/style-catalog": {
+    "body": {
+     "styles": [
+      {
+       "id": "professional",
+       "label": "Professional",
+       "description": "Clean, corporate, trustworthy",
+       "art_direction": {
+        "photography_type": "editorial corporate photography, 50mm prime lens, shallow depth of field, clean commercial finish",
+        "lighting": "soft key light from camera-left with a gentle fill light, controlled highlights, zero harsh shadows",
+        "composition": "centered subject with generous negative space along the margins, balanced symmetrical framing",
+        "texture": "crisp matte surfaces, subtle fine-grain finish, no visible sensor noise",
+        "negative_prompts": [
+         "plastic AI skin",
+         "generic stock-photo handshake staging",
+         "warped hands",
+         "muddy oversaturated color cast"
+        ]
+       }
+      },
+      {
+       "id": "playful",
+       "label": "Playful",
+       "description": "Fun, colorful, energetic",
+       "art_direction": {
+        "photography_type": "vibrant lifestyle photography, wide-angle candid energy, punchy saturated commercial look",
+        "lighting": "bright even daylight with a colorful bounce fill, cheerful high-key exposure",
+        "composition": "dynamic off-center framing with playful diagonal energy, ample open space for movement",
+        "texture": "glossy saturated surfaces, light film-grain sparkle, confetti-like specular highlights",
+        "negative_prompts": [
+         "flat corporate stiffness",
+         "desaturated dull palette",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "minimalist",
+       "label": "Minimalist",
+       "description": "Simple, elegant, refined",
+       "art_direction": {
+        "photography_type": "studio product photography, macro-adjacent framing, ultra-clean gallery-white aesthetic",
+        "lighting": "single soft diffused overhead light, near-shadowless even illumination",
+        "composition": "extreme negative space, subject isolated in one-third of frame, uncluttered geometry",
+        "texture": "smooth flawless surfaces, zero grain, matte-white backdrop",
+        "negative_prompts": [
+         "cluttered busy background",
+         "heavy ornamentation",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "bold",
+       "label": "Bold",
+       "description": "Strong, impactful, daring",
+       "art_direction": {
+        "photography_type": "high-contrast advertising photography, wide-angle dramatic perspective, punchy commercial finish",
+        "lighting": "hard directional key light with deep contrast shadows, dramatic rim lighting",
+        "composition": "tight aggressive framing, subject filling most of the frame, minimal breathing room",
+        "texture": "saturated glossy surfaces, crisp sharp edges, high-contrast micro-texture",
+        "negative_prompts": [
+         "timid washed-out palette",
+         "soft pastel tones",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "elegant",
+       "label": "Elegant",
+       "description": "Sophisticated, luxurious, graceful",
+       "art_direction": {
+        "photography_type": "high-end fashion editorial photography, telephoto compression, refined luxury commercial finish",
+        "lighting": "soft diffused rim light with a warm golden glow, gentle falloff into shadow",
+        "composition": "graceful asymmetrical framing, generous negative space, subject slightly off-center",
+        "texture": "silky smooth surfaces, subtle satin sheen, fine velvet-like grain",
+        "negative_prompts": [
+         "cheap plasticky sheen",
+         "cluttered busy staging",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "tech",
+       "label": "Tech / Cyber",
+       "description": "Futuristic, sharp, innovative",
+       "art_direction": {
+        "photography_type": "futuristic product photography, macro lens precision, sharp sci-fi commercial finish",
+        "lighting": "cool blue-tinted rim lighting with neon accent glow, crisp specular highlights",
+        "composition": "geometric grid-aligned framing, sharp diagonal lines, negative space reserved at frame edges",
+        "texture": "brushed metal and glass surfaces, subtle holographic sheen, ultra-sharp micro-detail",
+        "negative_prompts": [
+         "warm rustic tones",
+         "organic soft-focus haze",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "vintage",
+       "label": "Vintage",
+       "description": "Nostalgic, retro, classic",
+       "art_direction": {
+        "photography_type": "analog film photography, 35mm grain aesthetic, faded retro commercial finish",
+        "lighting": "warm golden-hour side light with soft film-halation glow, gentle vignette falloff",
+        "composition": "centered nostalgic framing with a slight retro tilt, classic film-still balance",
+        "texture": "visible film grain, faded matte surfaces, subtle scratches and dust specks",
+        "negative_prompts": [
+         "ultra-clean digital sharpness",
+         "neon cyber tones",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "natural",
+       "label": "Natural",
+       "description": "Organic, earthy, calm",
+       "art_direction": {
+        "photography_type": "organic lifestyle photography, natural-light documentary style, earthy commercial finish",
+        "lighting": "soft filtered window or outdoor daylight, gentle diffused shadows, calm ambient glow",
+        "composition": "loose organic framing with breathing room, subject nestled among natural textures",
+        "texture": "raw linen and wood-grain surfaces, matte earthy finish, subtle organic imperfection",
+        "negative_prompts": [
+         "glossy artificial sheen",
+         "neon saturated color",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      },
+      {
+       "id": "sport",
+       "label": "Sport & Movement",
+       "description": "Dynamic, active, high-energy",
+       "art_direction": {
+        "photography_type": "high-speed action photography, telephoto motion-freeze, dynamic sports-commercial finish",
+        "lighting": "hard stadium-style top light with strong directional contrast, crisp motion highlights",
+        "composition": "diagonal motion-driven framing, subject captured mid-action, kinetic negative space trailing behind",
+        "texture": "sweat-sheen skin texture, sharp fabric grain, crisp high-contrast micro-detail",
+        "negative_prompts": [
+         "static stiff posing",
+         "muted low-energy palette",
+         "plastic AI skin",
+         "warped hands"
+        ]
+       }
+      }
+     ],
+     "post_moods": [
+      {
+       "id": "promo",
+       "label": "Promo",
+       "description": "Sales & offers",
+       "style_ids": [
+        "professional",
+        "playful",
+        "bold",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "hero product-offer shot with clear focal hierarchy and generous surrounding negative space",
+        "lighting": "punchy directional spotlight isolating the offer subject, crisp rim highlight",
+        "composition": "clear uncluttered region reserved in the upper third for the compositor's overlay, subject anchored below",
+        "texture": "glossy high-energy surfaces, crisp specular sparkle",
+        "negative_prompts": [
+         "cluttered background chaos",
+         "washed-out low-energy exposure",
+         "distracting secondary subjects"
+        ]
+       }
+      },
+      {
+       "id": "info",
+       "label": "Info",
+       "description": "Educational",
+       "style_ids": [
+        "professional",
+        "minimalist",
+        "elegant",
+        "natural"
+       ],
+       "art_direction": {
+        "photography_type": "clean explanatory product-detail shot with a clear single focal subject",
+        "lighting": "even flat diffused light, minimal shadow, neutral clarity",
+        "composition": "clear uncluttered region on one side for the compositor's overlay, subject balanced on the other",
+        "texture": "smooth clean surfaces, minimal grain, neutral finish",
+        "negative_prompts": [
+         "visually busy multi-subject clutter",
+         "harsh dramatic shadow",
+         "distracting background clutter"
+        ]
+       }
+      },
+      {
+       "id": "behind-the-scenes",
+       "label": "Behind the Scenes",
+       "description": "Company culture",
+       "style_ids": [
+        "playful",
+        "elegant",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "candid documentary reportage, unposed, natural workplace moment",
+        "lighting": "available ambient light, natural window or overhead glow, unforced realism",
+        "composition": "loose candid framing with a naturally open region for the compositor's overlay, subject slightly off-center",
+        "texture": "natural skin and fabric texture, subtle ambient grain",
+        "negative_prompts": [
+         "overly staged studio look",
+         "forced camera-aware posing",
+         "artificial staged backdrop"
+        ]
+       }
+      },
+      {
+       "id": "testimonial",
+       "label": "Testimonial",
+       "description": "Customer reviews",
+       "style_ids": [
+        "professional",
+        "elegant",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "warm environmental portrait of a real customer in context",
+        "lighting": "soft natural window light with gentle fill, warm approachable glow",
+        "composition": "clear uncluttered region beside the subject's face for the compositor's overlay, close-mid framing",
+        "texture": "soft natural skin texture, gentle fabric detail",
+        "negative_prompts": [
+         "fake forced smiles",
+         "generic stock-photo customer pose",
+         "artificial studio backdrop"
+        ]
+       }
+      },
+      {
+       "id": "quote",
+       "label": "Quote",
+       "description": "Inspirational quotes",
+       "style_ids": [
+        "minimalist",
+        "bold",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "contemplative environmental portrait or evocative scene, quiet reflective mood",
+        "lighting": "quiet directional light with deep falloff for contemplative contrast",
+        "composition": "large clear uncluttered region occupying most of the frame for the compositor's overlay, subject small and grounded",
+        "texture": "soft atmospheric haze, subtle muted grain",
+        "negative_prompts": [
+         "busy loud composition",
+         "harsh flat lighting",
+         "distracting cluttered background"
+        ]
+       }
+      },
+      {
+       "id": "product-spotlight",
+       "label": "Product Spotlight",
+       "description": "Highlighting a feature",
+       "style_ids": [
+        "minimalist",
+        "bold",
+        "tech",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "macro product-detail shot isolating a single feature with shallow focus",
+        "lighting": "focused directional spotlight with clean falloff, crisp highlight on the featured detail",
+        "composition": "tight close-up framing on the feature with a clear uncluttered region reserved at the frame edge",
+        "texture": "ultra-sharp material micro-detail, crisp specular highlight",
+        "negative_prompts": [
+         "distracting cluttered background",
+         "soft unfocused blur on the feature",
+         "generic wide product shot"
+        ]
+       }
+      },
+      {
+       "id": "holiday",
+       "label": "Holiday",
+       "description": "Seasonal greetings",
+       "style_ids": [
+        "playful",
+        "elegant",
+        "vintage",
+        "natural"
+       ],
+       "art_direction": {
+        "photography_type": "festive seasonal scene with warm celebratory props and atmosphere",
+        "lighting": "warm string-light glow with soft bokeh sparkle, cozy ambient warmth",
+        "composition": "clear uncluttered region near the top for the compositor's overlay, festive elements framing the edges",
+        "texture": "soft twinkling bokeh texture, warm cozy fabric detail",
+        "negative_prompts": [
+         "generic stock-photo holiday cliches",
+         "cold sterile lighting",
+         "cluttered ornament overload"
+        ]
+       }
+      },
+      {
+       "id": "event",
+       "label": "Event",
+       "description": "Webinars & live events",
+       "style_ids": [
+        "playful",
+        "bold",
+        "vintage",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "wide establishing shot of a live gathering or stage, crowd-energy context",
+        "lighting": "stage-style spotlight with dramatic ambient falloff into the crowd",
+        "composition": "clear uncluttered region reserved above the stage action for the compositor's overlay",
+        "texture": "crisp stage-light specular detail, subtle atmospheric haze",
+        "negative_prompts": [
+         "empty lifeless venue",
+         "flat uneventful framing",
+         "generic stock-photo conference cliches"
+        ]
+       }
+      },
+      {
+       "id": "tips",
+       "label": "Tips & Tricks",
+       "description": "Helpful advice",
+       "style_ids": [
+        "minimalist",
+        "tech",
+        "natural",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "clean instructional close-up demonstrating a single actionable step",
+        "lighting": "even soft diffused light, clear shadow-free visibility on the demonstrated action",
+        "composition": "clear uncluttered region beside the action for the compositor's overlay, hands or subject centered",
+        "texture": "crisp clean surface detail, minimal grain",
+        "negative_prompts": [
+         "cluttered multi-step confusion",
+         "harsh distracting shadow",
+         "generic stock-photo advice cliche"
+        ]
+       }
+      },
+      {
+       "id": "poll",
+       "label": "Poll / Question",
+       "description": "Engagement questions",
+       "style_ids": [
+        "playful",
+        "tech",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "expressive close-up portrait capturing a curious or questioning expression",
+        "lighting": "bright playful front light with a soft catch-light in the eyes",
+        "composition": "clear uncluttered region beside the expressive face for the compositor's overlay",
+        "texture": "crisp expressive skin detail, subtle playful sparkle",
+        "negative_prompts": [
+         "blank disengaged expression",
+         "flat lifeless pose",
+         "generic stock-photo confused-shrug cliche"
+        ]
+       }
+      },
+      {
+       "id": "announcement",
+       "label": "Announcement",
+       "description": "Company news",
+       "style_ids": [
+        "professional",
+        "bold",
+        "tech"
+       ],
+       "art_direction": {
+        "photography_type": "confident hero shot announcing a milestone, clear singular focal subject",
+        "lighting": "strong confident key light with crisp defining contrast",
+        "composition": "clear uncluttered region above or beside the subject for the compositor's overlay, authoritative centered framing",
+        "texture": "crisp clean commercial surface detail",
+        "negative_prompts": [
+         "muted uncertain tone",
+         "cluttered busy background",
+         "generic stock-photo press-release cliche"
+        ]
+       }
+      },
+      {
+       "id": "hiring",
+       "label": "Hiring",
+       "description": "Job openings",
+       "style_ids": [
+        "professional",
+        "tech",
+        "sport"
+       ],
+       "art_direction": {
+        "photography_type": "welcoming workplace environmental shot, approachable team-in-context moment",
+        "lighting": "bright natural office light, warm approachable fill",
+        "composition": "clear uncluttered region reserved for the compositor's overlay, team or workspace framing the edges",
+        "texture": "natural approachable skin and workspace texture",
+        "negative_prompts": [
+         "stock-photo handshake cliche",
+         "empty sterile office",
+         "fake forced smiles"
+        ]
+       }
+      }
+     ],
+     "text_styles": [
+      {
+       "id": "bold-promo",
+       "label": "Bold Promo",
+       "description": "High-impact, heavy sans-serif typography for maximum visibility",
+       "categories": [
+        "sale",
+        "promo",
+        "offer"
+       ],
+       "preview": {
+        "font_family": "Impact, 'Arial Black', sans-serif",
+        "sample_text": "Bold Promo",
+        "use_case": "Hard-hitting sales and limited-time offers"
+       },
+       "prompt_hints": {
+        "typography": "ultra-bold high-contrast sans-serif display typography, all-caps emphasis",
+        "layout": "lead with the main offer text scaling as large as possible, compact support copy",
+        "emphasis": "highlight the discount percentage, price, or core promotion first",
+        "avoid": [
+         "tiny offer text",
+         "low-contrast typography",
+         "delicate serif styling",
+         "cluttered text blocks"
+        ]
+       }
+      },
+      {
+       "id": "modern-corporate",
+       "label": "Modern Corporate",
+       "description": "Clean, geometric sans-serif for professional trust and clarity",
+       "categories": [
+        "b2b",
+        "professional",
+        "tech",
+        "finance"
+       ],
+       "preview": {
+        "font_family": "'Inter', 'Helvetica Neue', Arial, sans-serif",
+        "sample_text": "Modern Corporate",
+        "use_case": "Corporate announcements, B2B marketing, and professional insights"
+       },
+       "prompt_hints": {
+        "typography": "clean modern geometric sans-serif typography with professional spacing",
+        "layout": "structured left-aligned or centered hierarchy with clear breathing room",
+        "emphasis": "keep the main message clear and authoritative without aggressive callouts",
+        "avoid": [
+         "novelty fonts",
+         "sticker-like badges",
+         "chaotic placement",
+         "overdecorated type"
+        ]
+       }
+      },
+      {
+       "id": "raw-brutalist",
+       "label": "Raw Brutalist",
+       "description": "Unapologetic, oversized typography that breaks the grid",
+       "categories": [
+        "streetwear",
+        "underground",
+        "music",
+        "disruptive"
+       ],
+       "preview": {
+        "font_family": "'Archivo Black', 'Arial Black', sans-serif",
+        "sample_text": "Raw Brutalist",
+        "use_case": "Streetwear drops, underground events, and highly disruptive campaigns"
+       },
+       "prompt_hints": {
+        "typography": "brutalist, ultra-heavy display typography, stretching edge-to-edge",
+        "layout": "anti-design, bold grid-breaking layout, dense text packing with tight leading",
+        "emphasis": "make the text feel raw, unpolished, and intensely loud",
+        "avoid": [
+         "elegant serifs",
+         "safe corporate margins",
+         "gentle pastel colors",
+         "delicate script"
+        ]
+       }
+      },
+      {
+       "id": "retro-vintage",
+       "label": "Retro Vintage",
+       "description": "Playful script typography with a bold extruded 3D shadow",
+       "categories": [
+        "retro",
+        "playful",
+        "vintage",
+        "nostalgia"
+       ],
+       "preview": {
+        "font_family": "'Bangers', 'Bello', 'Playball', cursive",
+        "sample_text": "Retro Vintage",
+        "use_case": "Nostalgic branding, playful promotions, and retro-themed events"
+       },
+       "prompt_hints": {
+        "typography": "retro, playful script or cursive typography featuring a heavy extruded 3D drop shadow",
+        "layout": "centered, dynamic composition reminiscent of 70s or 80s vintage sign painting",
+        "emphasis": "focus on nostalgia, bold flowing lettering, and a playful 3D pop effect",
+        "avoid": [
+         "stark minimalist tech fonts",
+         "serious corporate serifs",
+         "thin delicate lines",
+         "clean modern geometric layouts"
+        ]
+       }
+      },
+      {
+       "id": "elegant-serif",
+       "label": "Elegant Serif",
+       "description": "High-contrast, sophisticated serif typography for a premium, editorial feel",
+       "categories": [
+        "fashion",
+        "luxury",
+        "editorial",
+        "classic"
+       ],
+       "preview": {
+        "font_family": "'DM Serif Display', 'Abril Fatface', serif",
+        "sample_text": "Elegant Serif",
+        "use_case": "Luxury branding, editorial magazines, and high-end fashion campaigns"
+       },
+       "prompt_hints": {
+        "typography": "elegant, high-contrast serif typography with a classic, editorial magazine aesthetic",
+        "layout": "clean, sophisticated spacing with strong alignment and generous margins",
+        "emphasis": "focus on elegance, refinement, and a premium editorial look",
+        "avoid": [
+         "distorted internet aesthetics",
+         "heavy brutalist blocks",
+         "playful rounded fonts",
+         "neon colors"
+        ]
+       }
+      },
+      {
+       "id": "classic-journal",
+       "label": "Classic Journal",
+       "description": "Traditional typewriter or classic serif for storytelling and quotes",
+       "categories": [
+        "storytelling",
+        "quotes",
+        "author",
+        "informative"
+       ],
+       "preview": {
+        "font_family": "'Merriweather', 'Times New Roman', serif",
+        "sample_text": "Classic Journal",
+        "use_case": "Long-form captions, inspirational quotes, and thought leadership"
+       },
+       "prompt_hints": {
+        "typography": "classic legible serif typography optimized for reading medium-length text",
+        "layout": "book-like or journal-like text blocks with comfortable line height",
+        "emphasis": "prioritize readability and a calm, authoritative narrative tone",
+        "avoid": [
+         "distracting neon backgrounds",
+         "ultra-heavy bold fonts",
+         "chaotic varied font sizes"
+        ]
+       }
+      },
+      {
+       "id": "event-poster",
+       "label": "Event Poster",
+       "description": "Dynamic, condensed typography built for impact and structure",
+       "categories": [
+        "events",
+        "webinars",
+        "live",
+        "announcement"
+       ],
+       "preview": {
+        "font_family": "'Oswald', 'Arial Narrow', sans-serif",
+        "sample_text": "Event Poster",
+        "use_case": "Webinar registrations, live event promos, and major keynotes"
+       },
+       "prompt_hints": {
+        "typography": "bold condensed poster typography with strict supporting text hierarchy (date, time, location)",
+        "layout": "structured poster composition with a dominant headline and cleanly separated secondary details",
+        "emphasis": "ensure the event title is unmistakable, with time/date clearly legible below",
+        "avoid": [
+         "tiny unreadable subtext",
+         "weak headline presence",
+         "unstructured text floating randomly"
+        ]
+       }
+      },
+      {
+       "id": "casual-marker",
+       "label": "Casual Marker",
+       "description": "Organic, hand-drawn marker typography for authentic, personal notes",
+       "categories": [
+        "casual",
+        "notes",
+        "organic",
+        "personal"
+       ],
+       "preview": {
+        "font_family": "'Permanent Marker', 'Kalam', cursive",
+        "sample_text": "Casual Marker",
+        "use_case": "Personal announcements, quick tips, behind-the-scenes, and organic marketing"
+       },
+       "prompt_hints": {
+        "typography": "casual handwritten marker pen typography, organic strokes, looking authentically hand-drawn",
+        "layout": "slightly angled or organic layouts, resembling a sticky note or whiteboard message",
+        "emphasis": "focus on approachability, keeping the text feeling very human and unpolished",
+        "avoid": [
+         "rigid corporate fonts",
+         "neon glowing effects",
+         "perfectly straight structural layouts",
+         "harsh sharp serifs"
+        ]
+       }
+      }
+     ],
+     "post_formats": [
+      {
+       "id": "square",
+       "value": "1:1",
+       "label": "Square",
+       "subtitle": "Instagram Post",
+       "icon": "Square"
+      },
+      {
+       "id": "portrait",
+       "value": "4:5",
+       "label": "Portrait",
+       "subtitle": "Instagram Feed",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "story",
+       "value": "9:16",
+       "label": "Story",
+       "subtitle": "Instagram/TikTok",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "landscape",
+       "value": "16:9",
+       "label": "Landscape",
+       "subtitle": "YouTube/LinkedIn",
+       "icon": "RectangleHorizontal"
+      },
+      {
+       "id": "pinterest",
+       "value": "2:3",
+       "label": "Pinterest",
+       "subtitle": "Pin Post",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "facebook",
+       "value": "1200:628",
+       "label": "Facebook",
+       "subtitle": "Link Preview",
+       "icon": "RectangleHorizontal"
+      }
+     ],
+     "video_formats": [
+      {
+       "id": "reel",
+       "value": "9:16",
+       "label": "Reel / Short",
+       "subtitle": "TikTok / Reels",
+       "icon": "RectangleVertical"
+      },
+      {
+       "id": "landscape-video",
+       "value": "16:9",
+       "label": "Landscape",
+       "subtitle": "YouTube / Facebook",
+       "icon": "RectangleHorizontal"
+      }
+     ],
+     "ai_models": {
+      "image_generation": "gemini-3.1-flash-image-preview",
+      "text_generation": "gemini-2.5-flash",
+      "audio_transcription": "gemini-2.5-flash",
+      "video_generation": "veo-3.1-generate-preview",
+      "planning": "gemini-2.5-pro",
+      "critic": "gemini-2.5-flash"
+     }
+    }
+   },
+   "/api/admin/style-reference-photos": {
+    "body": {
+     "photos": []
+    }
+   },
+   "/api/landing/content": {
+    "body": {
+     "id": "9d3433b0-aeb8-4bd0-ad57-0397d88a900e",
+     "hero_headline": "Create your content even from space",
+     "hero_subtext": "Generate brand-consistent social media content in seconds.",
+     "hero_cta_text": "Start Creating for Free ",
+     "hero_secondary_cta_text": "See How It Works",
+     "features_title": "Everything You Need to Automate Content",
+     "features_subtitle": "From brand setup to publish-ready graphics, every feature is designed to save you time and keep your content on-brand.",
+     "how_it_works_title": "How It Works",
+     "how_it_works_subtitle": "Three simple steps from idea to publish-ready social media content.",
+     "testimonials_title": "Loved by Everybody",
+     "testimonials_subtitle": "See what our users are saying about their experience.",
+     "cta_title": "Ready to Automate Your Content?",
+     "cta_subtitle": "Join thousands of marketers who create branded social media content in seconds, not hours.",
+     "cta_button_text": "Get Started Free",
+     "logo_url": "/ui-explorer/recorded/71add2da3f99.webp",
+     "icon_url": "/ui-explorer/recorded/09011c57dca0.webp",
+     "updated_at": "2026-12-27T23:14:36.306156+00:00",
+     "updated_by": null,
+     "hero_image_url": "/ui-explorer/recorded/345e577e11c5.webp",
+     "cta_image_url": "/ui-explorer/recorded/8c1f0a192660.webp",
+     "alt_logo_url": "/ui-explorer/recorded/8175f5753609.webp",
+     "background_variant": "alternative",
+     "hero_badge_text": "AI-Powered Social Media Content"
+    }
+   },
+   "/api/admin/social/zernio": {
+    "body": {
+     "enabled": false,
+     "key_masked": null,
+     "verified": false
+    }
+   },
+   "/api/admin/api-keys": {
+    "body": {
+     "gemini_configured": false,
+     "openai_configured": false,
+     "gemini_preview": "",
+     "openai_preview": ""
+    }
+   },
+   "/api/admin/storage-settings": {
+    "body": {
+     "enabled": false,
+     "fields": [
+      {
+       "key": "r2_account_id",
+       "configured": false,
+       "source": "unset",
+       "preview": ""
+      },
+      {
+       "key": "r2_access_key_id",
+       "configured": false,
+       "source": "unset",
+       "preview": ""
+      },
+      {
+       "key": "r2_secret_access_key",
+       "configured": false,
+       "source": "unset",
+       "preview": ""
+      },
+      {
+       "key": "r2_bucket",
+       "configured": false,
+       "source": "unset",
+       "preview": ""
+      },
+      {
+       "key": "r2_public_base_url",
+       "configured": false,
+       "source": "unset",
+       "preview": ""
+      }
+     ]
+    }
+   },
+   "/api/admin/integrations/status": {
+    "body": {
+     "gemini_server_key_configured": false,
+     "stripe_secret_key_configured": false,
+     "stripe_webhook_secret_configured": false,
+     "stripe_fully_configured": false,
+     "supabase_url_configured": true,
+     "supabase_anon_key_configured": true,
+     "supabase_service_role_key_configured": true,
+     "gtm_enabled": false,
+     "gtm_container_id": null,
+     "gtm_active": false,
+     "ghl_enabled": false,
+     "ghl_configured": false,
+     "telegram_enabled": false,
+     "telegram_configured": false,
+     "ga4_enabled": false,
+     "ga4_configured": false,
+     "facebook_dataset_enabled": false,
+     "facebook_dataset_configured": false
+    }
+   },
+   "/api/admin/ga4": {
+    "body": {
+     "configured": false,
+     "enabled": false,
+     "measurement_id": null,
+     "api_secret_masked": null,
+     "last_tested_at": null,
+     "connection_status": "not_configured"
+    }
+   },
+   "/api/admin/facebook-dataset": {
+    "body": {
+     "configured": false,
+     "enabled": false,
+     "dataset_id": null,
+     "access_token_masked": null,
+     "test_event_code": null,
+     "last_tested_at": null,
+     "connection_status": "not_configured"
+    }
+   },
+   "/api/admin/ghl": {
+    "body": {
+     "configured": false,
+     "enabled": false,
+     "api_key_masked": null,
+     "location_id": null,
+     "custom_field_mappings": {},
+     "last_sync_at": null,
+     "sync_on_signup": false,
+     "connection_status": "not_configured"
+    }
+   },
+   "/api/admin/telegram": {
+    "body": {
+     "configured": false,
+     "enabled": false,
+     "bot_token_masked": null,
+     "chat_ids": [],
+     "notify_on_new_signup": true,
+     "last_tested_at": null,
+     "connection_status": "not_configured"
+    }
+   },
+   "/api/admin/billing/plans": {
+    "body": {
+     "plans": [
+      {
+       "id": "f35ef824-e9e7-43f7-81ed-ae5bf9242aa4",
+       "plan_key": "free",
+       "display_name": "Free",
+       "active": true,
+       "billing_interval": "month",
+       "stripe_product_id": null,
+       "stripe_price_id": null,
+       "included_credits_micros": 0,
+       "base_price_micros": 0,
+       "overage_enabled": false,
+       "created_at": "2026-12-21T17:23:48.88652+00:00",
+       "updated_at": "2026-12-21T17:23:48.88652+00:00"
+      },
+      {
+       "id": "fdb0f9e5-fbf3-4b76-8413-243ddbd266fd",
+       "plan_key": "core",
+       "display_name": "Core",
+       "active": true,
+       "billing_interval": "month",
+       "stripe_product_id": null,
+       "stripe_price_id": null,
+       "included_credits_micros": 10000000,
+       "base_price_micros": 9900000,
+       "overage_enabled": true,
+       "created_at": "2026-12-21T17:23:48.890942+00:00",
+       "updated_at": "2026-12-21T17:23:48.890942+00:00"
+      }
+     ]
+    }
+   },
+   "/api/admin/workspaces": {
+    "body": {
+     "workspaces": [
+      {
+       "id": "c3d0eddd-fbb8-441f-8e9e-a90c22397900",
+       "name": "Harbor Fitness",
+       "slug": "harbor-fitness",
+       "kind": "company",
+       "language": "en",
+       "timezone": "America/New_York",
+       "is_skale_club": false,
+       "created_at": "2026-12-21T17:23:50.564438+00:00",
+       "logo_url": "/ui-explorer/recorded/410087e5b6d4.webp",
+       "member_count": 4,
+       "owners": [
+        "admin@xareable.test"
+       ]
+      },
+      {
+       "id": "f5068b54-13d0-417f-855d-cddc9d28d938",
+       "name": "Padaria Sol",
+       "slug": "padaria-sol",
+       "kind": "company",
+       "language": "pt",
+       "timezone": "America/New_York",
+       "is_skale_club": false,
+       "created_at": "2026-12-21T17:23:50.587462+00:00",
+       "logo_url": null,
+       "member_count": 1,
+       "owners": [
+        "admin@xareable.test"
+       ]
+      }
+     ],
+     "schemaReady": true
+    }
+   }
+  }
+ }
+}

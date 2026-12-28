@@ -120,6 +120,7 @@ export class CarouselInvalidAspectError extends Error {
 
 export interface CarouselGenerationParams {
     userId: string;
+    referenceImages?: ReferenceImage[];
     apiKey: string; // user's Gemini key (used for text/master-plan call — NOT replaced by provider)
     imageProvider: ImageProvider; // Phase 12 — injected by route
     imageApiKey?: string; // overrides apiKey for image calls when provider != gemini
@@ -586,8 +587,6 @@ export async function generateCarousel(
 
     // Phase 25 (PLAN-07): carousels had NO reference-image mechanism at all. They
     // now use the SAME three-tier resolver and 4-slot cap as the single-image path.
-    // The user tier is empty — carouselRequestSchema has no reference_images field
-    // and this phase deliberately adds no creator-UI control for one.
     // resolveGenerationReferenceImages() applies planReferenceImageSlots(
     // (server/services/style-reference.service.ts) to compute the cap arithmetic —
     // the same shared merge generate.routes.ts's single-image path (25-09) uses.
@@ -599,7 +598,7 @@ export async function generateCarousel(
         .from("brand_reference_photos").select("photo_url")
         .eq("brand_id", params.brand.id).order("position", { ascending: true });
     const referenceResolution = await resolveGenerationReferenceImages({
-        userImages: [],
+        userImages: params.referenceImages ?? [],
         brandPhotoUrls: (brandPhotos ?? []).map((p: { photo_url: string }) => p.photo_url),
         brandStyleId: params.brand.mood,
         postMoodId: params.postMood,

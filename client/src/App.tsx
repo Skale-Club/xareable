@@ -1,10 +1,12 @@
+import { Spinner } from "@/components/ui/spinner";
 import { Suspense, useEffect, useRef } from "react";
 import { lazyWithRetry as lazy } from "@/lib/lazy-with-retry";
-import { Switch, Route, Redirect, useLocation } from "wouter";
+import { Router, Switch, Route, Redirect, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { APP_BASE, appPath } from "@/lib/app-path";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { PostCreatorProvider, usePostCreator } from "@/lib/post-creator";
 import { PostViewerProvider, usePostViewer } from "@/lib/post-viewer";
@@ -16,13 +18,14 @@ import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Seo, buildPageTitle } from "@/components/seo";
 import { LanguageToggle } from "@/components/ui/LanguageToggle";
-import { Loader2, Shield, ShieldOff } from "lucide-react";
+import { Shield, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageLoader } from "@/components/page-loader";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { AuthDialogProvider, useAuthDialog, type AuthDialogTab } from "@/lib/auth-dialog";
 import { WorkspaceProvider, useWorkspace } from "@/lib/workspace";
 import { takeMcpGoogleReturn } from "@/lib/mcp-google-return";
+import { useBackGuard, useGuardedLocation } from "@/hooks/use-unsaved-changes";
 
 const LandingPage = lazy(() => import("@/pages/landing"));
 const PrivacyPage = lazy(() => import("@/pages/privacy"));
@@ -52,7 +55,7 @@ function FullScreenSuspenseFallback() {
 function ContentSuspenseFallback() {
   return (
     <div className="flex-1 flex items-center justify-center">
-      <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+      <Spinner className="w-6 h-6 text-muted-foreground" />
     </div>
   );
 }
@@ -80,7 +83,7 @@ function LazyPostViewerDialogMount() {
 
   return (
     <Suspense fallback={null}>
-      <PostViewerDialog />
+      <PostViewerDialog key={viewingPost.id} />
     </Suspense>
   );
 }
@@ -152,6 +155,7 @@ function AppContent() {
   const { t } = useTranslation();
   const [location, setLocation] = useLocation();
   const appName = settings?.app_name || "";
+  const appLogoUrl = settings?.logo_url;
   const privateDescription =
     settings?.app_description ||
     settings?.meta_description ||
@@ -290,29 +294,30 @@ function AppContent() {
         <PostCreatorProvider>
           <PostViewerProvider>
             <SidebarProvider style={style as React.CSSProperties}>
-              <div className="flex h-screen w-full">
+              <div className="bg-sidebar flex h-dvh w-full">
                 <AppSidebar />
-                <div className="flex flex-col flex-1 min-w-0">
-                  <header className="flex items-center justify-between gap-2 p-2 border-b h-12 flex-shrink-0">
-                    <SidebarTrigger data-testid="button-sidebar-toggle" />
+                <div className="flex min-w-0 flex-1 flex-col md:pb-2 md:pr-2 md:peer-data-[state=collapsed]:pl-2">
+                  <header className="flex h-14 flex-shrink-0 items-center justify-between gap-2 px-4 text-white md:h-12 md:px-2">
+                    <div className="flex items-center gap-3">
+                      <SidebarTrigger className="text-muted-foreground hover:bg-white/5" data-testid="button-sidebar-toggle" />
+                      <img src={appLogoUrl || "/logo.svg"} alt={appName} className="h-6 w-auto max-w-36 object-contain object-left md:hidden" />
+                    </div>
                     <div className="flex items-center gap-2">
                       <LanguageToggle />
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => {
-                          setAdminMode(false);
                           setLocation("/dashboard");
                         }}
-                        className="gap-2"
                         data-testid="btn-exit-admin"
                       >
-                        <ShieldOff className="w-4 h-4" />
-                        <span>{t("Exit Admin")}</span>
+                        <ShieldOff aria-hidden="true" />
+                        <span className="max-sm:sr-only">{t("Exit Admin")}</span>
                       </Button>
                     </div>
                   </header>
-                  <main className="flex-1 overflow-hidden flex flex-col">
+                  <main className="flex flex-1 flex-col overflow-hidden rounded-t-2xl border-t border-card-border bg-background md:rounded-2xl md:border">
                     <Suspense fallback={<ContentSuspenseFallback />}>
                       {isCompanyDirectory ? <WorkspacesPage administration /> : <AdminPage initialTab={adminTab} />}
                     </Suspense>
@@ -331,7 +336,7 @@ function AppContent() {
   if (company && location === "/workspace-settings") {
     return <Redirect to="/settings" replace />;
   }
-  if (company && !["/dashboard", "/trash", "/autopilot", "/settings"].includes(location)) {
+  if (company && !["/dashboard", "/trash", "/autopilot", "/settings", "/simulagol"].includes(location)) {
     return <Redirect to="/dashboard" replace />;
   }
   if (brand && location === "/workspaces") {
@@ -347,11 +352,14 @@ function AppContent() {
         noindex
       />
       <SidebarProvider style={style as React.CSSProperties}>
-        <div className="flex h-screen w-full">
+        <div className="bg-sidebar flex h-dvh w-full">
           <AppSidebar />
-          <div className="flex flex-col flex-1 min-w-0">
-            <header className="flex items-center justify-between gap-2 p-2 border-b h-12 flex-shrink-0">
-              <SidebarTrigger data-testid="button-sidebar-toggle" />
+          <div className="flex min-w-0 flex-1 flex-col md:pb-2 md:pr-2 md:peer-data-[state=collapsed]:pl-2">
+            <header className="flex h-14 flex-shrink-0 items-center justify-between gap-2 px-4 text-white md:h-12 md:px-2">
+              <div className="flex items-center gap-3">
+                <SidebarTrigger className="text-muted-foreground hover:bg-white/5" data-testid="button-sidebar-toggle" />
+                <img src={appLogoUrl || "/logo.svg"} alt={appName} className="h-6 w-auto max-w-36 object-contain object-left md:hidden" />
+              </div>
               <div className="flex items-center gap-2">
                 <LanguageToggle />
                 {profile.is_admin && (
@@ -359,21 +367,21 @@ function AppContent() {
                     variant="outline"
                     size="sm"
                     onClick={() => {
-                      setAdminMode(true);
                       setLocation("/admin/dashboard");
                     }}
-                    className="gap-2"
                     data-testid="btn-admin-panel"
                   >
-                    <Shield className="w-4 h-4" />
-                    <span>{t("Admin Panel")}</span>
+                    <Shield aria-hidden="true" />
+                    <span className="max-sm:sr-only">{t("Admin Panel")}</span>
                   </Button>
                 )}
               </div>
             </header>
-            <main className="flex-1 overflow-hidden flex flex-col">
+            <main className="flex flex-1 flex-col overflow-hidden rounded-t-2xl border-t border-card-border bg-background md:rounded-2xl md:border">
               <Suspense fallback={<ContentSuspenseFallback />}>
-                {company && location === "/settings" ? (
+                {company && location === "/simulagol" ? (
+                  <SimulaGolEditorialPage key={company.id} />
+                ) : company && location === "/settings" ? (
                   <WorkspaceSettingsPage key={company.id} workspace={company} />
                 ) : company && location === "/autopilot" ? (
                   <WorkspaceAutopilotPage key={company.id} workspace={company} />
@@ -429,7 +437,7 @@ function AppContent() {
 function LoginRoute() {
   const { user, loading } = useAuth();
   const { settings } = useAppSettings();
-  const { openDialog, isOpen } = useAuthDialog();
+  const { openDialog, closeDialog, isOpen } = useAuthDialog();
   const [, setLocation] = useLocation();
   const appName = settings?.app_name || "";
   const description =
@@ -448,8 +456,14 @@ function LoginRoute() {
   );
   const isRecoveryFlow = requestedTab === "reset" || hashParams.get("type") === "recovery";
 
+  // Already signed in (this page also mounts again right after a sign-in): never offer the window.
+  const signedIn = !!user && !isRecoveryFlow;
   useEffect(() => {
-    if (loading || openedRef.current) return;
+    if (signedIn) closeDialog();
+  }, [signedIn, closeDialog]);
+
+  useEffect(() => {
+    if (loading || signedIn || openedRef.current) return;
 
     const initialTab: AuthDialogTab = isRecoveryFlow
       ? "reset"
@@ -458,10 +472,10 @@ function LoginRoute() {
         : "signin";
     openDialog(initialTab, redirectParam || undefined);
     openedRef.current = true;
-  }, [loading, isRecoveryFlow, requestedTab, redirectParam, openDialog]);
+  }, [loading, signedIn, isRecoveryFlow, requestedTab, redirectParam, openDialog]);
 
   useEffect(() => {
-    if (!isOpen && openedRef.current && window.location.pathname === "/login") {
+    if (!isOpen && openedRef.current && appPath() === "/login") {
       const timer = setTimeout(() => {
         setLocation("/");
       }, 200);
@@ -506,13 +520,20 @@ function LoginRoute() {
 
 function AppRouter() {
   const [location, navigate] = useLocation();
-  const { session, loading } = useAuth();
+  const { session, loading, accountFailed, retryAccount } = useAuth();
+  const { t } = useTranslation();
 
   useEffect(() => {
     if (location !== "/" || loading || !session) return;
     const next = takeMcpGoogleReturn();
     if (next) navigate(next, { replace: true });
   }, [location, navigate, session, loading]);
+  if (accountFailed && !["/terms", "/privacy"].includes(location)) return (
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 p-6">
+      <p role="alert">{t("Could not refresh account details.")}</p>
+      <Button onClick={retryAccount}>{t("Retry")}</Button>
+    </div>
+  );
 
   return (
     <Suspense fallback={<FullScreenSuspenseFallback />}>
@@ -573,28 +594,31 @@ function AppRouter() {
 }
 
 function App() {
+  useBackGuard();
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <LanguageProvider>
-          <ErrorBoundary>
-            <AuthProvider>
-              <AppSettingsProvider>
-                <AuthDialogProvider>
-                  <AdminModeProvider>
-                    <WorkspaceProvider>
-                      <AppRouter />
-                    </WorkspaceProvider>
-                  </AdminModeProvider>
-                  <LazyAuthDialogMount />
-                </AuthDialogProvider>
-                <Toaster />
-              </AppSettingsProvider>
-            </AuthProvider>
-          </ErrorBoundary>
-        </LanguageProvider>
-      </TooltipProvider>
-    </QueryClientProvider>
+    <Router base={APP_BASE} hook={useGuardedLocation}>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <LanguageProvider>
+            <ErrorBoundary>
+              <AuthProvider>
+                <AppSettingsProvider>
+                  <AuthDialogProvider>
+                    <AdminModeProvider>
+                      <WorkspaceProvider>
+                        <AppRouter />
+                      </WorkspaceProvider>
+                    </AdminModeProvider>
+                    <LazyAuthDialogMount />
+                  </AuthDialogProvider>
+                  <Toaster />
+                </AppSettingsProvider>
+              </AuthProvider>
+            </ErrorBoundary>
+          </LanguageProvider>
+        </TooltipProvider>
+      </QueryClientProvider>
+    </Router>
   );
 }
 

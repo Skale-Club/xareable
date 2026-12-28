@@ -1,3 +1,16 @@
+import { cn } from "@/lib/utils";
+import { StatCard } from "@/components/ui/stat-card";
+import { Choice } from "@/components/ui/choice";
+import { FormField, SettingRow } from "@/components/ui/form-field";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Page, PageHeader, Section } from "@/components/ui/page";
+import { SaveButton } from "@/components/ui/save-button";
+import { SettingsPanel, SettingsSection, SettingsActions } from "@/components/ui/settings-panel";
+import { DetailList } from "@/components/ui/detail-list";
+import { MoneyInput } from "@/components/ui/money-input";
+import { Spinner } from "@/components/ui/spinner";
 import { useEffect, useMemo, useState } from "react";
 import { useLocation } from "wouter";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -5,16 +18,14 @@ import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
 import { useAuth } from "@/lib/auth";
+import { useCheckoutReturn } from "@/hooks/use-checkout-return";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Loader2, Banknote, Settings2, BarChart3, Receipt } from "lucide-react";
+import { Banknote, BarChart3, CircleAlert, Receipt, Settings2 } from "lucide-react";
 import { PageLoader } from "@/components/page-loader";
 import type {
   BillingLedgerResponse,
@@ -27,6 +38,7 @@ import type {
 const liveBillingQueryOptions = {
   staleTime: 0,
   refetchOnMount: "always" as const,
+  refetchOnWindowFocus: true,
 };
 
 function formatMicros(micros: number): string {
@@ -69,7 +81,7 @@ function currencyInputToMicros(value: string): number | null {
     return null;
   }
   const numeric = Number(normalized);
-  if (!Number.isFinite(numeric) || numeric < 0) {
+  if (!/^\d+(?:\.\d{1,2})?$/.test(normalized) || !Number.isSafeInteger(Math.round(numeric * 1_000_000))) {
     return null;
   }
   return Math.round(numeric * 1_000_000);
@@ -87,7 +99,7 @@ function controlsPayloadFromInputs(params: {
     return null;
   }
 
-  if (params.budgetEnabled && (!params.budgetInput.trim() || budgetMicros === null)) {
+  if (params.budgetEnabled && !budgetMicros) {
     return null;
   }
 
@@ -105,7 +117,7 @@ export default function CreditsPage() {
   const { profile: authProfile } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
   const [manageOpen, setManageOpen] = useState(false);
   const [purchaseOpen, setPurchaseOpen] = useState(false);
@@ -113,6 +125,9 @@ export default function CreditsPage() {
   const [budgetInput, setBudgetInput] = useState("");
   const [budgetEnabled, setBudgetEnabled] = useState(false);
   const [selectedPackMicros, setSelectedPackMicros] = useState<string>("100000000");
+  const checkout = useCheckoutReturn();
+  const unresolved = checkout.status === "pending" || checkout.status === "unknown";
+  const retryBilling = () => queryClient.invalidateQueries({ predicate: q => String(q.queryKey[0]).startsWith("/api/billing/") });
 
   const { data: billingData, isLoading: loadingBilling, error: billingError } = useQuery<BillingMeResponse>({
     queryKey: ["/api/billing/me"],
@@ -125,6 +140,11 @@ export default function CreditsPage() {
   });
 
   const usageQueriesEnabled = Boolean(billingData) && !isFreeBillingAccount(billingData);
+  const controlsDirty = manageOpen && !!overviewData && (
+    alertInput !== microsToCurrencyInput(overviewData.controls.usage_alert_micros) ||
+    budgetInput !== microsToCurrencyInput(overviewData.controls.usage_budget_micros) ||
+    budgetEnabled !== overviewData.controls.usage_budget_enabled);
+  const discardControls = useUnsavedChanges(controlsDirty);
 
   const { data: resourceData, isLoading: loadingResources, error: resourceError } = useQuery<BillingResourceUsageResponse>({
     queryKey: ["/api/billing/resource-usage"],
@@ -139,7 +159,7 @@ export default function CreditsPage() {
   });
 
   useEffect(() => {
-    if (!overviewData) {
+    if (!overviewData || manageOpen) {
       return;
     }
 
@@ -155,7 +175,7 @@ export default function CreditsPage() {
         setSelectedPackMicros("");
       }
     }
-  }, [overviewData, selectedPackMicros]);
+  }, [overviewData, selectedPackMicros, manageOpen]);
 
   const subscribeMutation = useMutation({
     mutationFn: async () => {
@@ -245,9 +265,11 @@ export default function CreditsPage() {
 
   if (!billingData || !overviewData) {
     return (
-      <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-        {t("Failed to load billing.")}
-      </div>
+      <Page>
+        <PageHeader title={t("Billing")} />
+        <EmptyState icon={CircleAlert} title={t("Failed to load billing.")}
+          action={<Button onClick={() => void retryBilling()}>{t("Retry")}</Button>} />
+      </Page>
     );
   }
 
@@ -261,7 +283,9 @@ export default function CreditsPage() {
     if (!controls) {
       toast({
         title: t("Invalid values"),
-        description: t("Please enter valid values for alert and budget."),
+        description: budgetEnabled && !currencyInputToMicros(budgetInput)
+          ? t("Enter a budget above zero or turn the limit off.")
+          : t("Please enter valid values for alert and budget."),
         variant: "destructive",
       });
       return;
@@ -274,383 +298,184 @@ export default function CreditsPage() {
     });
   };
 
+  const loadError = (billingError || overviewError || resourceError || ledgerError) as Error | null;
+  const date = (value: string | null | undefined) => value ? new Date(value).toLocaleDateString(language) : t("n/a");
+  const { controls } = overviewData;
+
   return (
-    <div className="flex-1 overflow-auto">
-      <div className="max-w-5xl mx-auto p-6 space-y-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">{t("Billing")}</h1>
+    <Page>
+      <PageHeader title={t("Billing")} />
+
+      {checkout.status && <Alert role="status">
+        {checkout.status === "confirmed" ? t("Checkout confirmed. Your account has been updated.")
+          : checkout.status === "canceled" ? t("Checkout canceled.")
+          : checkout.status === "expired" ? t("Checkout expired.")
+          : checkout.status === "unknown" ? t("Could not verify checkout. Check your balance before paying again.")
+          : t("Waiting for payment confirmation. Do not pay again.")}
+        {unresolved && checkout.retry && <Button size="sm" variant="ghost" disabled={checkout.busy}
+          onClick={() => void checkout.retry?.()}>{t("Retry")}</Button>}
+        <Button size="sm" variant="ghost" onClick={checkout.dismiss}>{t("Dismiss")}</Button>
+      </Alert>}
+      {loadError && <Alert variant="destructive">{t("Failed to load billing data")}
+        <Button variant="ghost" onClick={() => void retryBilling()}>{t("Retry")}</Button></Alert>}
+
+      <SettingsPanel>
+        <SettingsSection id="billing-plan" title={t("Current plan")}
+          badge={statusLabel !== "none" && <Badge variant={statusLabel === "active" || statusLabel === "trialing" ? "success" : "warning"}>
+            <span className="inline-block first-letter:uppercase">{t(statusLabel)}</span>
+          </Badge>}>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="font-display text-3xl font-bold tracking-tight">
+              {plan?.display_name || t("Free")}
+              <span className="ml-2 font-sans text-sm font-normal tracking-normal text-muted-foreground">
+                {formatMicros(plan?.base_price_micros || 0)} / {t(plan?.billing_interval || "month")}
+              </span>
+            </p>
+            <Button onClick={() => subscribeMutation.mutate()} disabled={subscribeMutation.isPending || unresolved}>
+              {subscribeMutation.isPending && <Spinner />}
+              {isFreePlan ? t("Upgrade to Core") : t("Change plan")}
+            </Button>
+          </div>
+          {isFreePlan ? (
+            <p className="text-sm text-muted-foreground">{t("Move to Core to unlock the account usage panel and advanced controls.")}</p>
+          ) : (
+            <DetailList items={[
+              { label: t("Period start"), value: date(billingProfile.current_period_start) },
+              { label: t("Period end"), value: date(billingProfile.current_period_end) },
+              { label: t("Pending overage"), value: formatMicros(billingProfile.pending_overage_micros || 0) },
+            ]} />
+          )}
+        </SettingsSection>
+        {!isFreePlan && (
+          <SettingsSection id="billing-payment" title={t("Update payment information")} description={t("Manage your payment methods and billing details.")}>
+            <SettingsActions>
+              <Button variant="outline" onClick={() => portalMutation.mutate()} disabled={portalMutation.isPending}>
+                {portalMutation.isPending && <Spinner />}{t("Update payment method")}
+              </Button>
+              <Button variant="ghost" onClick={() => portalMutation.mutate()} disabled={portalMutation.isPending}>{t("Cancel subscription")}</Button>
+            </SettingsActions>
+          </SettingsSection>
+        )}
+        {accountType === "affiliate" && (
+          <SettingsSection id="billing-affiliate" title={t("Affiliate account")}
+            description={t("Referral payouts are managed in the Affiliate dashboard. Billing actions here apply to your own account usage.")}>
+            <Button variant="outline" onClick={() => setLocation("/affiliate")}>{t("Open Affiliate Dashboard")}</Button>
+          </SettingsSection>
+        )}
+      </SettingsPanel>
+
+      {canOpenUsagePanel && <>
+        <Section title={t("Usage overview")} id="billing-usage" actions={<>
+          <Button variant="outline" onClick={() => setManageOpen(true)}><Settings2 aria-hidden="true" />{t("Manage spending controls")}</Button>
+          <Button onClick={() => setPurchaseOpen(true)} disabled={!selectedPackIsValid || unresolved}><Banknote aria-hidden="true" />{t("Purchase credit pack")}</Button>
+        </>}>
+          <div className="grid gap-3 sm:gap-4 md:grid-cols-3">
+            <StatCard label={t("Total available credits")} value={formatMicros(overviewData.total_available_credits_micros)}
+              sub={`${t("Resets at")} ${date(billingProfile.current_period_end)}`} />
+            <StatCard label={t("Credits used this month")} value={formatMicros(overviewData.included_used_this_month_micros)}
+              sub={`${t("Included remaining")}: ${formatMicros(overviewData.included_remaining_micros)}`} />
+            <StatCard label={t("Additional usage")} value={formatMicros(overviewData.additional_usage_this_month_micros)}
+              sub={`${t("Alert")}: ${controls.usage_alert_micros ? formatMicros(controls.usage_alert_micros) : t("Not set")} · ${t("Budget")}: ${
+                controls.usage_budget_enabled && controls.usage_budget_micros ? formatMicros(controls.usage_budget_micros) : t("Not set")}`} />
+          </div>
+        </Section>
+
+        <div className="!mt-group grid items-start gap-group xl:grid-cols-2 xl:gap-6">
+          <Section title={t("Resource usage")} id="billing-resources">
+            {resources.length === 0 ? <EmptyState compact icon={BarChart3} title={t("No resource usage yet for this month.")} /> : (
+              <Card className="overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t("Resource")}</TableHead>
+                      <TableHead className="text-right">{t("Usage total")}</TableHead>
+                      <TableHead className="text-right">{t("Unit price")}</TableHead>
+                      <TableHead className="text-right">{t("Cost accrued")}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {resources.map((item) => (
+                      <TableRow key={item.resource_key}>
+                        <TableCell>
+                          <p className="font-medium">{t(item.label)}</p>
+                          <p className="text-xs text-muted-foreground">{item.usage_count} {t("events")}</p>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{formatMicros(item.usage_total_micros)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{t(item.unit_price_label)}</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatMicros(item.cost_accrued_micros)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Card>
+            )}
+          </Section>
+
+          <Section title={t("Credits breakdown")} id="billing-breakdown">
+            <Card className="px-5 py-2">
+              <DetailList items={[
+                { label: t("Credit packs"), value: formatMicros(overviewData.credit_pack_balance_micros) },
+                { label: t("Promotional credits"), value: formatMicros(overviewData.promotional_credits_micros) },
+                { label: t("Gifted credits"), value: formatMicros(overviewData.gifted_credits_micros) },
+              ]} />
+            </Card>
+          </Section>
         </div>
 
-        {(billingError || overviewError || resourceError || ledgerError) && (
-          <Card>
-            <CardContent className="pt-6 text-sm text-destructive">
-              {t("Failed to load billing data")}: {String(
-                (billingError as Error)?.message ||
-                (overviewError as Error)?.message ||
-                (resourceError as Error)?.message ||
-                (ledgerError as Error)?.message ||
-                t("unknown error"),
-              )}
-            </CardContent>
-          </Card>
-        )}
+        <Section title={t("Billing ledger")} id="billing-ledger">
+          {entries.length === 0 ? <EmptyState compact icon={Receipt} title={t("No billing entries yet.")} /> : (
+            <Card className="overflow-hidden">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{t("Entry")}</TableHead>
+                    <TableHead>{t("Date")}</TableHead>
+                    <TableHead className="text-right">{t("Included")}</TableHead>
+                    <TableHead className="text-right">{t("Amount")}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {entries.map((entry) => (
+                    <TableRow key={entry.id}>
+                      <TableCell className="font-medium"><span className="inline-block first-letter:uppercase">{t(formatEntryType(entry.entry_type))}</span></TableCell>
+                      <TableCell className="whitespace-nowrap text-muted-foreground">{new Date(entry.created_at).toLocaleString(language, { dateStyle: "medium", timeStyle: "short" })}</TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">{formatMicros(entry.balance_included_after_micros || 0)}</TableCell>
+                      <TableCell className={cn("text-right font-medium tabular-nums", entry.amount_micros >= 0 && "text-success")}>
+                        {entry.amount_micros < 0 ? "-" : "+"}{formatMicros(Math.abs(entry.amount_micros))}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Card>
+          )}
+        </Section>
+      </>}
 
-        <Card>
-          <CardContent className="space-y-6 pt-6">
-            <div className="grid gap-4 md:grid-cols-2">
-              <Card className="border-border/60">
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-base">{t("Current plan")}</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-1 text-sm">
-                  <div className="font-semibold">{plan?.display_name || t("Free")}</div>
-                  <div className="text-muted-foreground">
-                    {formatMicros(plan?.base_price_micros || 0)} / {plan?.billing_interval || "month"}
-                  </div>
-                  {statusLabel !== "none" && (
-                    <div className="text-muted-foreground capitalize">{t("Status")}: {statusLabel}</div>
-                  )}
-                </CardContent>
-              </Card>
-
-              {isFreePlan ? (
-                <Card className="border-border/60">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">{t("Upgrade plan")}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3 text-sm">
-                    <div className="text-muted-foreground">
-                      {t("Move to Core to unlock the account usage panel and advanced controls.")}
-                    </div>
-                    <Button onClick={() => subscribeMutation.mutate()} disabled={subscribeMutation.isPending}>
-                      {subscribeMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                      {t("Upgrade to Core")}
-                    </Button>
-                  </CardContent>
-                </Card>
-              ) : (
-                <Card className="border-border/60">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">{t("Billing status")}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-1 text-sm">
-                    <div>
-                      {t("Period start")}: {billingProfile.current_period_start ? new Date(billingProfile.current_period_start).toLocaleDateString() : t("n/a")}
-                    </div>
-                    <div>
-                      {t("Period end")}: {billingProfile.current_period_end ? new Date(billingProfile.current_period_end).toLocaleDateString() : t("n/a")}
-                    </div>
-                    <div>
-                      {t("Pending overage")}: {formatMicros(billingProfile.pending_overage_micros || 0)}
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-            </div>
-
-            {accountType === "affiliate" && (
-              <div className="rounded-lg border border-border/60 bg-muted/20 p-4 text-sm">
-                <div className="font-medium">{t("Affiliate account")}</div>
-                <div className="text-muted-foreground mt-1">
-                  {t("Referral payouts are managed in the Affiliate dashboard. Billing actions here apply to your own account usage.")}
-                </div>
-                <Button variant="outline" size="sm" className="mt-3" onClick={() => setLocation("/affiliate")}>
-                  {t("Open Affiliate Dashboard")}
-                </Button>
-              </div>
-            )}
-
-            {!isFreePlan && (
-              <div className="space-y-4">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <div className="font-medium">{t("Change plan")}</div>
-                    <div className="text-sm text-muted-foreground">
-                      {t("View or change your subscription plan.")}
-                    </div>
-                  </div>
-                  <Button onClick={() => subscribeMutation.mutate()} disabled={subscribeMutation.isPending}>
-                    {subscribeMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                    {t("Change plan")}
-                  </Button>
-                </div>
-
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t pt-4">
-                  <div>
-                    <div className="font-medium">{t("Update payment information")}</div>
-                    <div className="text-sm text-muted-foreground">
-                      {t("Manage your payment methods and billing details.")}
-                    </div>
-                  </div>
-                  <Button variant="outline" onClick={() => portalMutation.mutate()} disabled={portalMutation.isPending}>
-                    {portalMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                    {t("Update payment method")}
-                  </Button>
-                </div>
-
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t pt-4">
-                  <div>
-                    <div className="font-medium">{t("Cancel subscription")}</div>
-                    <div className="text-sm text-muted-foreground">
-                      {t("Open the billing portal to cancel your subscription.")}
-                    </div>
-                  </div>
-                  <Button variant="outline" onClick={() => portalMutation.mutate()} disabled={portalMutation.isPending}>
-                    {portalMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                    {t("Cancel subscription")}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {canOpenUsagePanel && (
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <BarChart3 className="w-5 h-5 text-pink-500" />
-                {t("Account usage")}
-              </CardTitle>
-              <CardDescription>
-                {t("Additional usage details are grouped here to keep billing simple.")}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Accordion type="single" collapsible className="w-full">
-                <AccordionItem value="overview" className="rounded-lg border px-4">
-                  <AccordionTrigger className="hover:no-underline py-4">
-                    <div className="text-left">
-                      <div className="font-semibold">{t("Usage overview")}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {t("Credits, additional usage, and account limits.")}
-                      </div>
-                    </div>
-                  </AccordionTrigger>
-                  <AccordionContent className="space-y-5">
-                    <div className="grid gap-4 md:grid-cols-3">
-                      <Card className="border-border/60">
-                        <CardHeader className="pb-2">
-                          <CardTitle className="text-base">{t("Total available credits")}</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-1 text-sm">
-                          <div className="font-semibold">{formatMicros(overviewData.total_available_credits_micros)}</div>
-                          <div className="text-muted-foreground">
-                            {t("Resets at")} {billingProfile.current_period_end ? new Date(billingProfile.current_period_end).toLocaleDateString() : t("n/a")}
-                          </div>
-                        </CardContent>
-                      </Card>
-
-                      <Card className="border-border/60">
-                        <CardHeader className="pb-2">
-                          <CardTitle className="text-base">{t("Credits used this month")}</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-1 text-sm">
-                          <div className="font-semibold">{formatMicros(overviewData.included_used_this_month_micros)}</div>
-                          <div className="text-muted-foreground">
-                            {t("Included remaining")}: {formatMicros(overviewData.included_remaining_micros)}
-                          </div>
-                        </CardContent>
-                      </Card>
-
-                      <Card className="border-border/60">
-                        <CardHeader className="pb-2">
-                          <CardTitle className="text-base">{t("Additional usage")}</CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-1 text-sm">
-                          <div className="font-semibold">{formatMicros(overviewData.additional_usage_this_month_micros)}</div>
-                          <div className="text-muted-foreground">
-                            {t("Alert")}: {overviewData.controls.usage_alert_micros ? formatMicros(overviewData.controls.usage_alert_micros) : t("Not set")}
-                          </div>
-                          <div className="text-muted-foreground">
-                            {t("Budget")}: {overviewData.controls.usage_budget_enabled && overviewData.controls.usage_budget_micros
-                              ? formatMicros(overviewData.controls.usage_budget_micros)
-                              : t("Not set")}
-                          </div>
-                        </CardContent>
-                      </Card>
-                    </div>
-
-                    <div className="rounded-lg border border-border/60 p-4">
-                      <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                          <div className="font-medium">{t("Credits breakdown")}</div>
-                          <div className="text-sm text-muted-foreground">
-                            {t("Available balances by source.")}
-                          </div>
-                        </div>
-                        <Button variant="outline" size="sm" onClick={() => setPurchaseOpen(true)} disabled={!selectedPackIsValid}>
-                          <Banknote className="w-4 h-4 mr-2" />
-                          {t("Purchase credit pack")}
-                        </Button>
-                      </div>
-
-                      <div className="mt-4 grid gap-3 sm:grid-cols-3 text-sm">
-                        <div>
-                          <div className="text-muted-foreground">{t("Credit packs")}</div>
-                          <div className="font-medium">{formatMicros(overviewData.credit_pack_balance_micros)}</div>
-                        </div>
-                        <div>
-                          <div className="text-muted-foreground">{t("Promotional credits")}</div>
-                          <div className="font-medium">{formatMicros(overviewData.promotional_credits_micros)}</div>
-                        </div>
-                        <div>
-                          <div className="text-muted-foreground">{t("Gifted credits")}</div>
-                          <div className="font-medium">{formatMicros(overviewData.gifted_credits_micros)}</div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-3">
-                      <Button variant="outline" onClick={() => setManageOpen(true)}>
-                        <Settings2 className="w-4 h-4 mr-2" />
-                        {t("Manage spending controls")}
-                      </Button>
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-
-                <AccordionItem value="details" className="mt-3 rounded-lg border px-4">
-                  <AccordionTrigger className="hover:no-underline py-4">
-                    <div className="text-left">
-                      <div className="font-semibold">{t("Detailed logs")}</div>
-                      <div className="text-xs text-muted-foreground">
-                        {t("Resource usage and latest billing ledger entries.")}
-                      </div>
-                    </div>
-                  </AccordionTrigger>
-                  <AccordionContent className="space-y-5">
-                    <div>
-                      <div className="font-medium mb-3">{t("Resource usage")}</div>
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>{t("Resource")}</TableHead>
-                            <TableHead className="text-right">{t("Usage total")}</TableHead>
-                            <TableHead className="text-right">{t("Unit price")}</TableHead>
-                            <TableHead className="text-right">{t("Cost accrued")}</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {resources.map((item) => (
-                            <TableRow key={item.resource_key}>
-                              <TableCell>
-                                <div className="font-medium">{t(item.label)}</div>
-                                <div className="text-xs text-muted-foreground">{item.usage_count} {t("events")}</div>
-                              </TableCell>
-                              <TableCell className="text-right">{formatMicros(item.usage_total_micros)}</TableCell>
-                              <TableCell className="text-right">{t(item.unit_price_label)}</TableCell>
-                              <TableCell className="text-right">{formatMicros(item.cost_accrued_micros)}</TableCell>
-                            </TableRow>
-                          ))}
-                          {resources.length === 0 && (
-                            <TableRow>
-                              <TableCell colSpan={4} className="text-sm text-muted-foreground">
-                                {t("No resource usage yet for this month.")}
-                              </TableCell>
-                            </TableRow>
-                          )}
-                        </TableBody>
-                      </Table>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-2 mb-3 font-medium">
-                        <Receipt className="w-4 h-4" />
-                        {t("Billing ledger")}
-                      </div>
-                      {entries.length === 0 ? (
-                        <div className="text-sm text-muted-foreground">{t("No billing entries yet.")}</div>
-                      ) : (
-                        <div className="space-y-3">
-                          {entries.map((entry) => (
-                            <div key={entry.id} className="flex items-center justify-between gap-4 rounded-lg border p-3 text-sm">
-                              <div>
-                                <div className="font-medium capitalize">{t(formatEntryType(entry.entry_type))}</div>
-                                <div className="text-xs text-muted-foreground">{new Date(entry.created_at).toLocaleString()}</div>
-                              </div>
-                              <div className="text-right">
-                                <div className={entry.amount_micros < 0 ? "text-destructive" : "text-green-600"}>
-                                  {entry.amount_micros < 0 ? "-" : "+"}{formatMicros(Math.abs(entry.amount_micros))}
-                                </div>
-                                <div className="text-xs text-muted-foreground">
-                                  {t("Included")}: {formatMicros(entry.balance_included_after_micros || 0)}
-                                </div>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-              </Accordion>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
-      <Dialog open={manageOpen} onOpenChange={setManageOpen}>
+      <Dialog open={manageOpen} onOpenChange={next => { if (!controlsMutation.isPending && (next || discardControls())) setManageOpen(next); }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Settings2 className="w-4 h-4" />
-              {t("Manage monthly spending")}
-            </DialogTitle>
+            <DialogTitle>{t("Manage monthly spending")}</DialogTitle>
             <DialogDescription>
               {t("Usage alerts and budgets help control additional usage beyond your included credits.")}
             </DialogDescription>
           </DialogHeader>
-
+          <FormField label={t("Set usage alert")} htmlFor="usage-alert-input">
+            <MoneyInput id="usage-alert-input" value={alertInput} onChange={(event) => setAlertInput(event.target.value)} />
+          </FormField>
           <div className="space-y-2">
-            <Label htmlFor="usage-alert-input">{t("Set usage alert")}</Label>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-              <Input
-                id="usage-alert-input"
-                type="number"
-                min={0}
-                step="0.01"
-                value={alertInput}
-                onChange={(event) => setAlertInput(event.target.value)}
-                className="pl-7"
-                placeholder="0.00"
-              />
-            </div>
+            <SettingRow label={t("Set usage budget")} htmlFor="usage-budget-toggle">
+              <Switch id="usage-budget-toggle" checked={budgetEnabled} onCheckedChange={setBudgetEnabled} />
+            </SettingRow>
+            {budgetEnabled && <MoneyInput aria-label={t("Set usage budget")} value={budgetInput} onChange={(event) => setBudgetInput(event.target.value)} />}
           </div>
-
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <Label htmlFor="usage-budget-toggle">{t("Set usage budget")}</Label>
-              <Switch
-                id="usage-budget-toggle"
-                checked={budgetEnabled}
-                onCheckedChange={setBudgetEnabled}
-              />
-            </div>
-            <div className="relative">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">$</span>
-              <Input
-                type="number"
-                min={0}
-                step="0.01"
-                value={budgetInput}
-                onChange={(event) => setBudgetInput(event.target.value)}
-                className="pl-7"
-                placeholder="0.00"
-                disabled={!budgetEnabled}
-              />
-            </div>
-          </div>
-
-          <Button onClick={submitControls} disabled={controlsMutation.isPending}>
-            {controlsMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-            {t("Save")}
-          </Button>
+          <DialogFooter>
+            <SaveButton type="button" onClick={submitControls} pending={controlsMutation.isPending}>{t("Save")}</SaveButton>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={purchaseOpen} onOpenChange={setPurchaseOpen}>
+      <Dialog open={purchaseOpen} onOpenChange={next => { if (!purchasePackMutation.isPending) setPurchaseOpen(next); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("Purchase a credit pack")}</DialogTitle>
@@ -658,32 +483,20 @@ export default function CreditsPage() {
               {t("Credit packs provide upfront spend control and are consumed before overage charges.")}
             </DialogDescription>
           </DialogHeader>
-
-          <div className="space-y-2">
-            <Label>{t("Choose a credit pack size")}</Label>
-            <Select value={selectedPackMicros} onValueChange={setSelectedPackMicros}>
-              <SelectTrigger>
-                <SelectValue placeholder={t("Select a credit pack")} />
-              </SelectTrigger>
-              <SelectContent>
-                {(overviewData.credit_pack_options_micros || []).map((optionMicros) => (
-                  <SelectItem key={optionMicros} value={String(optionMicros)}>
-                    {formatMicros(optionMicros)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+          <div role="group" aria-label={t("Choose a credit pack size")} className="grid grid-cols-3 gap-2">
+            {overviewData.credit_pack_options_micros.map((micros) => (
+              <Choice key={micros} selected={selectedPackMicros === String(micros)} onClick={() => setSelectedPackMicros(String(micros))}
+                className="py-4 text-center font-medium tabular-nums">{formatMicros(micros)}</Choice>
+            ))}
           </div>
-
-          <Button
-            onClick={() => purchasePackMutation.mutate(Number(selectedPackMicros))}
-            disabled={purchasePackMutation.isPending || !selectedPackIsValid}
-          >
-            {purchasePackMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-            {t("Continue to payment")}
-          </Button>
+          <DialogFooter>
+            <Button onClick={() => purchasePackMutation.mutate(Number(selectedPackMicros))} disabled={purchasePackMutation.isPending || !selectedPackIsValid}>
+              {purchasePackMutation.isPending && <Spinner />}
+              {t("Continue to payment")}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   );
 }

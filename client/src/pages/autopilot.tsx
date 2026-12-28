@@ -18,32 +18,39 @@
  * design (deleted: `utcTimeToLocal` / `localTimeToUtc` / `dayShiftBetween` /
  * `shiftWeekday`), which converted local -> UTC exactly once at save time
  * using that day's offset — correct until the next DST transition, then
- * silently an hour off. Everywhere else on this page (next_slot_at,
- * scheduled_for, published_at, ...) is a full timestamptz that the browser's
- * Date/Intl already renders in local time with no conversion needed; that
- * part was never affected by the bug.
+ * silently an hour off. Render absolute timestamps in the track's own zone.
  */
 
-import { useEffect, useState } from "react";
+import { AspectRatioPicker } from "@/components/aspect-ratio-picker";
+import { AccountPicker } from "@/components/account-picker";
+import { SegmentedControl } from "@/components/ui/choice";
+import { FormField, SettingRow } from "@/components/ui/form-field";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { IconAction } from "@/components/ui/icon-action";
+import { PostTile, postGridClass } from "@/components/ui/post-tile";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Page, PageHeader, Section } from "@/components/ui/page";
+import { OptionSelect } from "@/components/ui/option-select";
+import { Spinner, LoadingState } from "@/components/ui/spinner";
+import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
+import { connectedIds, reviewFailure, scheduledTime } from "@/lib/autopilot-review";
+import { ApprovalDialog } from "@/components/workspace-approval-dialog";
+import { publicationLabels } from "@/components/publication-badge";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Checkbox } from "@/components/ui/checkbox";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { Select } from "@/components/ui/select";
+import { Alert } from "@/components/ui/alert";
 import { ContentLanguageSelect } from "@/components/ui/ContentLanguageSelect";
 import {
   Dialog,
@@ -53,31 +60,9 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  Bot,
-  Plus,
-  Pencil,
-  Trash2,
-  Check,
-  X,
-  RotateCcw,
-  AlertTriangle,
-  Loader2,
-  Clock,
-  ExternalLink,
-  ChevronDown,
-} from "lucide-react";
-import { SocialAccountIdentity } from "@/components/social-settings-layout";
+import { Bot, ExternalLink, History, ListChecks, Plus, RotateCcw, Share2, Trash2 } from "lucide-react";
+import { FormSection, PostingTimesField, TrackCard, trackGridClass } from "@/components/autopilot-parts";
+import { TextChoice } from "@/components/post-form-parts";
 import { DEFAULT_STYLE_CATALOG } from "@shared/schema";
 import type {
   AutoPostTrack,
@@ -118,15 +103,11 @@ const DEFAULT_POST_MOOD_VALUE = "__default__";
 /**
  * Renders a track's cadence plainly — `posting_times`/`weekly_day` are
  * already the track's own local wall-clock values, no conversion needed.
- * When the track's `timezone` differs from the browser's CURRENT zone (the
- * owner traveled, or is viewing a track created while somewhere else), the
- * zone is appended explicitly — otherwise "Daily at 09:00" would silently
- * read as "in your timezone right now," which may not be true.
+ * Always show the zone, including when it matches the browser's zone.
  */
 function formatCadenceSummary(track: AutoPostTrack, t: (s: string) => string): string {
   const timesStr = [...track.posting_times].sort().join(", ");
-  const browserTimeZone = detectBrowserTimeZone();
-  const tzSuffix = track.timezone && track.timezone !== browserTimeZone ? ` (${track.timezone})` : "";
+  const tzSuffix = ` (${track.timezone || "UTC"})`;
 
   if (track.cadence === "daily") {
     return t("Daily at {times}").replace("{times}", timesStr) + tzSuffix;
@@ -139,22 +120,22 @@ function formatCadenceSummary(track: AutoPostTrack, t: (s: string) => string): s
 function getStatusMeta(
   status: AutoPostItemStatus,
   t: (s: string) => string,
-): { label: string; variant: "default" | "secondary" | "destructive" | "outline"; spinning: boolean } {
+): { label: string; variant: BadgeProps["variant"]; spinning: boolean } {
   switch (status) {
     case "queued":
       return { label: t("Queued"), variant: "secondary", spinning: false };
     case "generating":
       return { label: t("Generating"), variant: "secondary", spinning: true };
     case "awaiting_approval":
-      return { label: t("Awaiting Approval"), variant: "outline", spinning: false };
+      return { label: t("Awaiting Approval"), variant: "warning", spinning: false };
     case "approved":
-      return { label: t("Approved"), variant: "outline", spinning: false };
+      return { label: t("Approved"), variant: "default", spinning: false };
     case "publishing":
       return { label: t("Publishing"), variant: "secondary", spinning: true };
     case "published":
-      return { label: t("Published"), variant: "default", spinning: false };
+      return { label: t("Published"), variant: "success", spinning: false };
     case "rejected":
-      return { label: t("Rejected"), variant: "outline", spinning: false };
+      return { label: t("Rejected"), variant: "secondary", spinning: false };
     case "failed":
       return { label: t("Failed"), variant: "destructive", spinning: false };
   }
@@ -252,7 +233,6 @@ function buildInitialFormState(track: AutoPostTrack | null): TrackFormState {
   };
 }
 
-// ── Track form dialog ────────────────────────────────────────────────────────
 
 interface TrackFormDialogProps {
   open: boolean;
@@ -261,6 +241,8 @@ interface TrackFormDialogProps {
   accounts: SocialAccount[];
   accountsConfigured: boolean;
   accountsLoading: boolean;
+  accountsError: boolean;
+  retryAccounts: () => void;
   submitting: boolean;
   onSubmit: (payload: TrackPayload) => void;
 }
@@ -272,14 +254,19 @@ function TrackFormDialog({
   accounts,
   accountsConfigured,
   accountsLoading,
+  accountsError,
+  retryAccounts,
   submitting,
   onSubmit,
 }: TrackFormDialogProps) {
   const { t } = useTranslation();
   const { toast } = useToast();
   const [, setLocation] = useLocation();
-  const [form, setForm] = useState<TrackFormState>(() => buildInitialFormState(track));
-  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [initial] = useState(() => buildInitialFormState(track));
+  const [form, setForm] = useState(initial);
+  const confirmDiscard = useUnsavedChanges(submitting || JSON.stringify(initial) !== JSON.stringify(form));
+  const accountsUnavailable = accountsLoading || accountsError;
+  const accountIds = accountsUnavailable ? form.accountIds : connectedIds(form.accountIds, accounts);
 
   // m6 — same source post-creator-dialog.tsx reads post moods from, so the
   // ids offered here always match what the server (and generateAutoPost)
@@ -291,41 +278,12 @@ function TrackFormDialog({
   const catalog = styleCatalog || DEFAULT_STYLE_CATALOG;
   const postMoods = catalog.post_moods?.length ? catalog.post_moods : DEFAULT_STYLE_CATALOG.post_moods;
 
-  useEffect(() => {
-    if (open) {
-      setForm(buildInitialFormState(track));
-      setAdvancedOpen(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, track?.id]);
-
-  function updateTime(index: number, value: string) {
-    setForm((prev) => ({ ...prev, times: prev.times.map((v, i) => (i === index ? value : v)) }));
-  }
-
-  function addTime() {
-    setForm((prev) => (prev.times.length >= 4 ? prev : { ...prev, times: [...prev.times, "12:00"] }));
-  }
-
-  function removeTime(index: number) {
-    setForm((prev) =>
-      prev.times.length <= 1 ? prev : { ...prev, times: prev.times.filter((_, i) => i !== index) },
-    );
-  }
-
-  function toggleAccount(id: string) {
-    setForm((prev) => ({
-      ...prev,
-      accountIds: prev.accountIds.includes(id) ? prev.accountIds.filter((x) => x !== id) : [...prev.accountIds, id],
-    }));
-  }
-
-  function handleGoToSocialSettings() {
-    onOpenChange(false);
-    setLocation("/settings?tab=social");
+  function close() {
+    if (!submitting && confirmDiscard()) onOpenChange(false);
   }
 
   function handleSubmit() {
+    if (submitting || accountsUnavailable) return;
     if (!form.name.trim()) {
       toast({ title: t("Name is required."), variant: "destructive" });
       return;
@@ -341,7 +299,7 @@ function TrackFormDialog({
     // m3 — belt-and-suspenders with the server's own EFFECTIVE-config check:
     // an 'auto' track with no target accounts would generate (and charge
     // for) a post every slot forever with nowhere to publish it.
-    if (form.approvalMode === "auto" && form.accountIds.length === 0) {
+    if (form.approvalMode === "auto" && accountIds.length === 0) {
       toast({
         title: t("Automatic mode requires at least one target account — select one or switch to Manual approval."),
         variant: "destructive",
@@ -372,15 +330,17 @@ function TrackFormDialog({
       weekly_day: form.cadence === "weekly" ? form.weekday : undefined,
       timezone: form.timezone,
       approval_mode: form.approvalMode,
-      account_ids: form.accountIds,
+      account_ids: accountIds,
       generation_params,
       is_active: form.isActive,
     });
   }
 
+  const update = (fields: Partial<TrackFormState>) => setForm((prev) => ({ ...prev, ...fields }));
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-lg p-4 sm:p-6" data-testid="dialog-track-form">
+    <Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
+      <DialogContent className="max-w-2xl" showCloseButton={!submitting} data-testid="dialog-track-form">
         <DialogHeader>
           <DialogTitle>{track ? t("Edit Track") : t("New Track")}</DialogTitle>
           <DialogDescription>
@@ -388,321 +348,103 @@ function TrackFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="min-w-0 space-y-5">
-          <section aria-labelledby="track-content-heading" className="min-w-0 space-y-3">
-            <h3 id="track-content-heading" className="text-sm font-semibold">{t("Content and appearance")}</h3>
-            <div className="space-y-2">
-              <Label htmlFor="track-name">{t("Track Name")}</Label>
-              <Input
-                id="track-name"
-                value={form.name}
-                onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                placeholder={t("e.g. Daily promo posts")}
-                maxLength={100}
-                data-testid="input-track-name"
-              />
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="track-system-prompt">{t("System Prompt")}</Label>
-              <Textarea
-                id="track-system-prompt"
-                value={form.systemPrompt}
-                onChange={(e) => setForm((prev) => ({ ...prev, systemPrompt: e.target.value }))}
+        <fieldset disabled={submitting} className="min-w-0">
+          <FormSection title={t("Content and appearance")}>
+            <FormField label={t("Track Name")} htmlFor="track-name">
+              <Input id="track-name" value={form.name} onChange={(e) => update({ name: e.target.value })}
+                placeholder={t("e.g. Daily promo posts")} maxLength={100} data-testid="input-track-name" />
+            </FormField>
+            <FormField label={t("System Prompt")} htmlFor="track-system-prompt">
+              <Textarea id="track-system-prompt" value={form.systemPrompt} onChange={(e) => update({ systemPrompt: e.target.value })}
                 placeholder={t("Describe the theme this track should post about, e.g. promotions or announcements.")}
-                className="min-h-[90px]"
-                maxLength={2000}
-                data-testid="textarea-track-system-prompt"
-              />
+                className="min-h-28" maxLength={2000} data-testid="textarea-track-system-prompt" />
+            </FormField>
+            <FormField label={t("Aspect Ratio")}>
+              <AspectRatioPicker label={t("Aspect Ratio")} value={form.aspectRatio} onChange={(aspectRatio) => update({ aspectRatio })}
+                options={ASPECT_RATIO_OPTIONS.map((value) => ({ value }))} />
+            </FormField>
+            <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
+              <ContentLanguageSelect value={form.contentLanguage} onChange={(contentLanguage) => update({ contentLanguage })} />
+              {/* m6 — a dropdown over the live style-catalog mood ids, not
+                  free text: a typed value that doesn't match any catalog
+                  id silently drops the mood's art direction server-side
+                  (and, since the M6 server fix, is now rejected outright). */}
+              <FormField label={t("Post Mood (optional)")} htmlFor="track-post-mood">
+                <OptionSelect id="track-post-mood" testId="select-track-post-mood" value={form.postMood || DEFAULT_POST_MOOD_VALUE}
+                  onChange={(value) => update({ postMood: value === DEFAULT_POST_MOOD_VALUE ? "" : value })}
+                  options={[{ value: DEFAULT_POST_MOOD_VALUE, label: t("Default (promo)") }, ...postMoods.map((mood) => ({ value: mood.id, label: t(mood.label) }))]} />
+              </FormField>
+              <SettingRow label={t("Add text overlay")} htmlFor="track-use-text">
+                <Switch id="track-use-text" checked={form.useText} onCheckedChange={(useText) => update({ useText })} data-testid="switch-track-use-text" />
+              </SettingRow>
+              <SettingRow label={t("Add logo overlay")} htmlFor="track-use-logo">
+                <Switch id="track-use-logo" checked={form.useLogo} onCheckedChange={(useLogo) => update({ useLogo })} data-testid="switch-track-use-logo" />
+              </SettingRow>
             </div>
+          </FormSection>
 
-            <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-              <CollapsibleTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-between px-0"
-                  data-testid="button-toggle-advanced-settings"
-                >
-                  <span>{t("Advanced Settings")}</span>
-                  <ChevronDown className={`w-4 h-4 transition-transform ${advancedOpen ? "rotate-180" : ""}`} />
-                </Button>
-              </CollapsibleTrigger>
-              <CollapsibleContent className="space-y-4 pt-3">
-                <div className="space-y-2">
-                  <Label>{t("Aspect Ratio")}</Label>
-                  <Select
-                    value={form.aspectRatio}
-                    onValueChange={(v) => setForm((prev) => ({ ...prev, aspectRatio: v }))}
-                  >
-                    <SelectTrigger data-testid="select-track-aspect-ratio">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ASPECT_RATIO_OPTIONS.map((ar) => (
-                        <SelectItem key={ar} value={ar}>
-                          {ar}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <ContentLanguageSelect
-                  value={form.contentLanguage}
-                  onChange={(v) => setForm((prev) => ({ ...prev, contentLanguage: v }))}
-                  label={t("Content Language")}
-                />
-
-                <div className="space-y-2">
-                  <Label htmlFor="track-post-mood">{t("Post Mood (optional)")}</Label>
-                  {/* m6 — a Select over the live style-catalog mood ids, not
-                      free text: a typed value that doesn't match any catalog
-                      id silently drops the mood's art direction server-side
-                      (and, since the M6 server fix, is now rejected outright). */}
-                  <Select
-                    value={form.postMood || DEFAULT_POST_MOOD_VALUE}
-                    onValueChange={(v) =>
-                      setForm((prev) => ({ ...prev, postMood: v === DEFAULT_POST_MOOD_VALUE ? "" : v }))
-                    }
-                  >
-                    <SelectTrigger id="track-post-mood" data-testid="select-track-post-mood">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value={DEFAULT_POST_MOOD_VALUE}>{t("Default (promo)")}</SelectItem>
-                      {postMoods.map((mood) => (
-                        <SelectItem key={mood.id} value={mood.id} data-testid={`select-track-post-mood-option-${mood.id}`}>
-                          {t(mood.label)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="track-use-text" className="cursor-pointer">
-                    {t("Add text overlay")}
-                  </Label>
-                  <Switch
-                    id="track-use-text"
-                    checked={form.useText}
-                    onCheckedChange={(v) => setForm((prev) => ({ ...prev, useText: v }))}
-                    data-testid="switch-track-use-text"
-                  />
-                </div>
-
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="track-use-logo" className="cursor-pointer">
-                    {t("Add logo overlay")}
-                  </Label>
-                  <Switch
-                    id="track-use-logo"
-                    checked={form.useLogo}
-                    onCheckedChange={(v) => setForm((prev) => ({ ...prev, useLogo: v }))}
-                    data-testid="switch-track-use-logo"
-                  />
-                </div>
-              </CollapsibleContent>
-            </Collapsible>
-          </section>
-
-          <section aria-labelledby="track-schedule-heading" className="min-w-0 space-y-3 border-t pt-4">
-            <h3 id="track-schedule-heading" className="text-sm font-semibold">{t("Days and times")}</h3>
-            <div className="space-y-2">
-              <Label htmlFor="track-cadence">{t("Cadence")}</Label>
-              <Select
-                value={form.cadence}
-                onValueChange={(v) => setForm((prev) => ({ ...prev, cadence: v as AutoPostTrackCadence }))}
-              >
-                <SelectTrigger id="track-cadence" data-testid="select-track-cadence">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="daily">{t("Daily")}</SelectItem>
-                  <SelectItem value="weekly">{t("Weekly")}</SelectItem>
-                </SelectContent>
-              </Select>
+          <FormSection title={t("Days and times")}>
+            <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
+              <FormField label={t("Cadence")}>
+                <SegmentedControl label={t("Cadence")} value={form.cadence} className="flex" onChange={(cadence) => update({ cadence })}
+                  options={[{ value: "daily", label: t("Daily"), testId: "track-cadence-daily" }, { value: "weekly", label: t("Weekly"), testId: "track-cadence-weekly" }]} />
+              </FormField>
+              {form.cadence === "weekly" && (
+                <FormField label={t("Day of the Week")} htmlFor="track-weekday">
+                  <OptionSelect id="track-weekday" testId="select-track-weekday" value={String(form.weekday)} onChange={(day) => update({ weekday: Number(day) })}
+                    options={WEEKDAY_KEYS.map((key, index) => ({ value: String(index), label: t(key) }))} />
+                </FormField>
+              )}
             </div>
+            {/* track.timezone is carried over as-is when editing (see
+                buildInitialFormState) so this always shows the zone the
+                schedule actually runs in, not wherever the editor is now. */}
+            <PostingTimesField times={form.times} onChange={(times) => update({ times })}
+              hint={t("Times are in {timezone}.").replace("{timezone}", form.timezone)} />
+          </FormSection>
 
-            {form.cadence === "weekly" && (
-              <div className="space-y-2">
-                <Label htmlFor="track-weekday">{t("Day of the Week")}</Label>
-                <Select
-                  value={String(form.weekday)}
-                  onValueChange={(v) => setForm((prev) => ({ ...prev, weekday: Number(v) }))}
-                >
-                  <SelectTrigger id="track-weekday" data-testid="select-track-weekday">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {WEEKDAY_KEYS.map((key, idx) => (
-                      <SelectItem key={key} value={String(idx)}>
-                        {t(key)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+          <FormSection title={t("Target Accounts")}>
+            {!accountsUnavailable && accountIds.length !== form.accountIds.length &&
+              <Alert variant="warning">{t("Disconnected accounts will be removed from this track when you save.")}</Alert>}
+            {accountsLoading ? <LoadingState className="py-4" label={t("Loading accounts...")} /> : accountsError ? (
+              <Alert variant="destructive">{t("Could not load accounts.")}
+                <Button variant="outline" size="sm" onClick={retryAccounts}>{t("Retry")}</Button>
+              </Alert>
+            ) : !accountsConfigured || accounts.length === 0 ? (
+              <EmptyState compact icon={Share2} title={t("You haven't connected any social accounts yet.")}
+                action={<Button type="button" variant="outline" onClick={() => setLocation("/settings?tab=social")} data-testid="button-goto-social-settings">
+                  {t("Connect one in Settings → Social.")}
+                </Button>} />
+            ) : (
+              <AccountPicker selected={accountIds} testIdPrefix="checkbox-track-account-"
+                accounts={accounts.map(({ id, platform, username, display_name }) => ({ id, platform, username, name: display_name }))}
+                onToggle={(id, checked) => setForm((prev) => ({
+                  ...prev, accountIds: checked ? [...prev.accountIds, id] : prev.accountIds.filter((item) => item !== id),
+                }))} />
             )}
+          </FormSection>
 
-            <div className="space-y-2">
-              <Label>{t("Posting Times")}</Label>
-              <div className="space-y-2">
-                {form.times.map((time, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <Input
-                      type="time"
-                      aria-label={t("Posting time") + " " + (index + 1)}
-                      value={time}
-                      onChange={(e) => updateTime(index, e.target.value)}
-                      className="min-w-0 flex-1 sm:max-w-40"
-                      data-testid={`input-track-time-${index}`}
-                    />
-                    {form.times.length > 1 && (
-                      <Button
-                        type="button"
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => removeTime(index)}
-                        aria-label={t("Remove")}
-                        data-testid={`button-remove-time-${index}`}
-                      >
-                        <X className="w-4 h-4" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-                {form.times.length < 4 && (
-                  <Button type="button" size="sm" variant="outline" onClick={addTime} data-testid="button-add-time">
-                    <Plus className="w-3.5 h-3.5 mr-1" />
-                    {t("Add time")}
-                  </Button>
-                )}
-              </div>
-              {/* track.timezone is carried over as-is when editing (see
-                  buildInitialFormState) so this always shows the zone the
-                  schedule actually runs in, not wherever the editor is now. */}
-              <p className="text-xs text-muted-foreground">
-                {t("Times are in {timezone}.").replace("{timezone}", form.timezone)}
-              </p>
+          <FormSection title={t("Approval and activation")}>
+            <div role="group" aria-label={t("Approval Mode")} className="grid gap-2 sm:grid-cols-2">
+              <TextChoice selected={form.approvalMode === "manual"} onClick={() => update({ approvalMode: "manual" })} data-testid="radio-approval-manual"
+                label={t("Needs approval")} description={t("You approve each post before it publishes")} />
+              <TextChoice selected={form.approvalMode === "auto"} onClick={() => update({ approvalMode: "auto" })} data-testid="radio-approval-auto"
+                disabled={accountIds.length === 0} label={t("Auto-publish")}
+                description={accountIds.length === 0 ? t("Select at least one target account to enable Automatic mode.") : t("Publishes without review")} />
             </div>
-          </section>
-
-          <section aria-labelledby="track-accounts-heading" className="min-w-0 space-y-3 border-t pt-4">
-            <h3 id="track-accounts-heading" className="text-sm font-semibold">{t("Target Accounts")}</h3>
-            <div className="space-y-2">
-              {accountsLoading ? (
-                <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  {t("Loading accounts...")}
-                </div>
-              ) : !accountsConfigured || accounts.length === 0 ? (
-                <div className="rounded-md border border-dashed p-3 text-sm text-muted-foreground space-y-1.5">
-                  <p>{t("You haven't connected any social accounts yet.")}</p>
-                  <button
-                    type="button"
-                    className="underline hover:no-underline inline-flex items-center gap-1"
-                    onClick={handleGoToSocialSettings}
-                    data-testid="button-goto-social-settings"
-                  >
-                    {t("Connect one in Settings → Social.")}
-                    <ExternalLink className="w-3 h-3" />
-                  </button>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {accounts.map((account) => (
-                    <label
-                      key={account.id}
-                      className="flex items-center gap-3 rounded-md border p-2.5 cursor-pointer hover-elevate"
-                      data-testid={`row-track-account-${account.id}`}
-                    >
-                      <Checkbox
-                        className="shrink-0"
-                        checked={form.accountIds.includes(account.id)}
-                        onCheckedChange={() => toggleAccount(account.id)}
-                        data-testid={`checkbox-track-account-${account.id}`}
-                      />
-                      <SocialAccountIdentity platform={account.platform} name={account.display_name} username={account.username} />
-                    </label>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
-
-          <section aria-labelledby="track-approval-heading" className="min-w-0 space-y-3 border-t pt-4">
-            <h3 id="track-approval-heading" className="text-sm font-semibold">{t("Approval and activation")}</h3>
-            <div className="space-y-2">
-              <Label id="track-approval-mode">{t("Approval Mode")}</Label>
-              <RadioGroup
-                aria-labelledby="track-approval-mode"
-                value={form.approvalMode}
-                onValueChange={(v) => setForm((prev) => ({ ...prev, approvalMode: v as AutoPostApprovalMode }))}
-                className="gap-2"
-              >
-                <label
-                  className={`flex items-center gap-2 rounded-md border p-2.5 ${
-                    form.accountIds.length === 0 ? "opacity-60 cursor-not-allowed" : "cursor-pointer hover-elevate"
-                  }`}
-                >
-                  <RadioGroupItem
-                    value="auto"
-                    disabled={form.accountIds.length === 0}
-                    data-testid="radio-approval-auto"
-                  />
-                  <span className="text-sm">{t("Automatic — publishes without review")}</span>
-                </label>
-                <label className="flex items-center gap-2 rounded-md border p-2.5 cursor-pointer hover-elevate">
-                  <RadioGroupItem value="manual" data-testid="radio-approval-manual" />
-                  <span className="text-sm">{t("Manual approval — you approve each post before it publishes")}</span>
-                </label>
-              </RadioGroup>
-              {form.accountIds.length === 0 && (
-                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  {t("Select at least one target account to enable Automatic mode.")}
-                </p>
-              )}
-            </div>
-
-            <div className="flex items-center justify-between gap-3 rounded-md border p-2.5">
-              <div>
-                <Label htmlFor="track-is-active" className="cursor-pointer">
-                  {t("Track Active")}
-                </Label>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  {t("Inactive tracks don't generate or publish new posts.")}
-                </p>
-              </div>
-              <Switch
-                className="shrink-0"
-                id="track-is-active"
-                checked={form.isActive}
-                onCheckedChange={(v) => setForm((prev) => ({ ...prev, isActive: v }))}
-                data-testid="switch-track-is-active"
-              />
-            </div>
-          </section>
-        </div>
+            <SettingRow label={t("Track Active")} htmlFor="track-is-active" hint={t("Inactive tracks don't generate or publish new posts.")}>
+              <Switch id="track-is-active" checked={form.isActive} onCheckedChange={(isActive) => update({ isActive })} data-testid="switch-track-is-active" />
+            </SettingRow>
+          </FormSection>
+        </fieldset>
 
         <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)} data-testid="button-cancel-track-form">
+          <Button type="button" variant="outline" disabled={submitting} onClick={close} data-testid="button-cancel-track-form">
             {t("Cancel")}
           </Button>
-          <Button type="button" onClick={handleSubmit} disabled={submitting} data-testid="button-submit-track-form">
-            {submitting ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                {track ? t("Saving…") : t("Creating…")}
-              </>
-            ) : track ? (
-              t("Save Changes")
-            ) : (
-              t("Create Track")
-            )}
+          <Button type="button" onClick={handleSubmit} disabled={submitting || accountsUnavailable} data-testid="button-submit-track-form">
+            {submitting && <Spinner />}
+            {track ? t("Save Changes") : t("Create Track")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -710,257 +452,36 @@ function TrackFormDialog({
   );
 }
 
-// ── Track card ────────────────────────────────────────────────────────────────
-
-interface TrackCardProps {
-  track: AutoPostTrack;
-  onEdit: (track: AutoPostTrack) => void;
-  onDelete: (id: string) => void;
-  onToggleActive: (track: AutoPostTrack) => void;
-  onReactivate: (track: AutoPostTrack) => void;
-}
-
-function TrackCard({ track, onEdit, onDelete, onToggleActive, onReactivate }: TrackCardProps) {
-  const { t } = useTranslation();
-  const cadenceSummary = formatCadenceSummary(track, t);
-  const modeLabel = track.approval_mode === "auto" ? t("Auto-publish") : t("Needs approval");
-  const nextSlotLabel = track.next_slot_at ? new Date(track.next_slot_at).toLocaleString() : t("Not scheduled");
-
-  return (
-    <Card className="flex flex-col" data-testid={`track-card-${track.id}`}>
-      <CardHeader className="pb-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <CardTitle className="text-base truncate">{track.name}</CardTitle>
-            <CardDescription className="line-clamp-2 mt-1">{track.system_prompt}</CardDescription>
-          </div>
-          <Switch
-            checked={track.is_active}
-            onCheckedChange={() => onToggleActive(track)}
-            aria-label={t("Track Active")}
-            data-testid={`switch-track-active-${track.id}`}
-          />
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline">{cadenceSummary}</Badge>
-          <Badge variant={track.approval_mode === "auto" ? "default" : "secondary"}>{modeLabel}</Badge>
-        </div>
-        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <Clock className="w-3.5 h-3.5 shrink-0" />
-          <span>
-            {t("Next post")}: {nextSlotLabel}
-          </span>
-        </div>
-        {track.account_ids.length === 0 && (
-          <p className="text-xs text-amber-600 dark:text-amber-500 flex items-center gap-1.5">
-            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-            {t("Publishing will fail until you select at least one account.")}
-          </p>
-        )}
-        {track.paused_reason && (
-          <Alert variant="destructive" className="py-2.5">
-            <AlertTriangle className="h-4 w-4" />
-            <AlertTitle className="text-sm">{t("Track paused")}</AlertTitle>
-            <AlertDescription className="text-xs space-y-2">
-              <p>{track.paused_reason}</p>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => onReactivate(track)}
-                data-testid={`button-reactivate-${track.id}`}
-              >
-                <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                {t("Reactivate")}
-              </Button>
-            </AlertDescription>
-          </Alert>
-        )}
-      </CardContent>
-      <CardFooter className="gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="flex-1"
-          onClick={() => onEdit(track)}
-          data-testid={`button-edit-track-${track.id}`}
-        >
-          <Pencil className="w-3.5 h-3.5 mr-1" />
-          {t("Edit")}
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="destructive"
-          className="flex-1"
-          onClick={() => onDelete(track.id)}
-          data-testid={`button-delete-track-${track.id}`}
-        >
-          <Trash2 className="w-3.5 h-3.5 mr-1" />
-          {t("Delete")}
-        </Button>
-      </CardFooter>
-    </Card>
-  );
-}
-
-// ── Approval queue card ──────────────────────────────────────────────────────
-
-interface ApprovalQueueCardProps {
-  item: AutoPostItemRow;
-  onApprove: (id: string) => void;
-  onReject: (id: string) => void;
-  busy: boolean;
-}
-
-function ApprovalQueueCard({ item, onApprove, onReject, busy }: ApprovalQueueCardProps) {
-  const { t } = useTranslation();
-  const thumb = item.post?.thumbnail_url || item.post?.image_url;
-
-  return (
-    <Card data-testid={`queue-item-${item.id}`}>
-      <div className="flex gap-3 p-3">
-        <div className="w-16 h-16 rounded-md bg-muted overflow-hidden shrink-0">
-          {thumb ? <img src={thumb} alt="" className="w-full h-full object-cover" /> : null}
-        </div>
-        <div className="min-w-0 flex-1 space-y-1">
-          {item.track?.name && <div className="text-xs text-muted-foreground truncate">{item.track.name}</div>}
-          <p className="text-sm line-clamp-2">{item.post?.caption || t("No caption yet")}</p>
-          <div className="text-xs text-muted-foreground">
-            {t("Scheduled for {time}").replace("{time}", new Date(item.scheduled_for).toLocaleString())}
-          </div>
-        </div>
-        <div className="flex flex-col gap-2 shrink-0 justify-center">
-          <Button
-            type="button"
-            size="sm"
-            onClick={() => onApprove(item.id)}
-            disabled={busy}
-            data-testid={`button-approve-${item.id}`}
-          >
-            <Check className="w-3.5 h-3.5 mr-1" />
-            {t("Approve")}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onReject(item.id)}
-            disabled={busy}
-            data-testid={`button-reject-${item.id}`}
-          >
-            <X className="w-3.5 h-3.5 mr-1" />
-            {t("Reject")}
-          </Button>
-        </div>
-      </div>
-    </Card>
-  );
-}
-
-// ── History row ──────────────────────────────────────────────────────────────
-
-interface HistoryRowProps {
-  item: AutoPostItemRow;
-  onRetry: (id: string) => void;
-  busy: boolean;
-}
-
-function HistoryRow({ item, onRetry, busy }: HistoryRowProps) {
-  const { t } = useTranslation();
+function HistoryRow({ item, timezone, onRetry, busy }: { item: AutoPostItemRow; timezone?: string; onRetry: (id: string) => void; busy: boolean }) {
+  const { t, language } = useTranslation();
   const meta = getStatusMeta(item.status, t);
   const thumb = item.post?.thumbnail_url || item.post?.image_url;
 
   return (
-    <div className="flex items-center gap-3 p-3 border-b last:border-b-0" data-testid={`history-item-${item.id}`}>
-      <div className="w-10 h-10 rounded-md bg-muted overflow-hidden shrink-0">
-        {thumb ? <img src={thumb} alt="" className="w-full h-full object-cover" /> : null}
+    <li className="flex items-center gap-3 px-4 py-3" data-testid={`history-item-${item.id}`}>
+      <div className="size-12 shrink-0 overflow-hidden rounded-md bg-muted">
+        {thumb && <img src={thumb} alt="" className="h-full w-full object-cover" />}
       </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 flex-wrap">
-          <Badge variant={meta.variant} className="inline-flex items-center gap-1">
-            {meta.spinning && <Loader2 className="w-3 h-3 animate-spin" />}
-            {meta.label}
-          </Badge>
-          {item.track?.name && <span className="text-xs text-muted-foreground truncate">{item.track.name}</span>}
-        </div>
-        {item.status === "failed" && item.error_message && (
-          <p className="text-xs text-destructive mt-1">{item.error_message}</p>
-        )}
-        <div className="text-xs text-muted-foreground mt-0.5">{new Date(item.scheduled_for).toLocaleString()}</div>
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="truncate font-medium">{item.track?.name ?? t("Post")}</p>
+        <p className="break-words text-muted-foreground">{scheduledTime(item.scheduled_for, language, timezone)}</p>
+        {item.error_message && (item.status === "failed" || item.status === "published") &&
+          <p className="mt-1 break-words text-destructive">{item.error_message}</p>}
       </div>
-      <div className="shrink-0 flex items-center gap-2">
-        {item.status === "failed" && (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={() => onRetry(item.id)}
-            disabled={busy}
-            data-testid={`button-retry-${item.id}`}
-          >
-            <RotateCcw className="w-3.5 h-3.5 mr-1" />
-            {t("Retry")}
-          </Button>
-        )}
-        {item.status === "published" && item.post?.image_url && (
-          <a
-            href={item.post.image_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-xs underline hover:no-underline inline-flex items-center gap-1"
-            data-testid={`link-view-image-${item.id}`}
-          >
-            {t("View image")}
-            <ExternalLink className="w-3 h-3" />
+      {item.status === "published" && item.error_message
+        ? <Badge variant="warning">{t("Partially published")}</Badge>
+        : <Badge variant={meta.variant}>{meta.spinning && <Spinner />}{meta.label}</Badge>}
+      {item.status === "failed" && (
+        <IconAction icon={RotateCcw} label={t("Retry")} onClick={() => onRetry(item.id)} disabled={busy} data-testid={`button-retry-${item.id}`} />
+      )}
+      {item.status === "published" && item.post?.image_url && (
+        <Button asChild variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
+          <a href={item.post.image_url} target="_blank" rel="noopener noreferrer" aria-label={t("View image")} data-testid={`link-view-image-${item.id}`}>
+            <ExternalLink aria-hidden="true" />
           </a>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ── Loading skeletons ────────────────────────────────────────────────────────
-
-function TracksSkeleton() {
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {[0, 1, 2].map((i) => (
-        <Card key={i}>
-          <CardHeader className="pb-3">
-            <Skeleton className="h-5 w-2/3" />
-            <Skeleton className="h-4 w-full mt-2" />
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <Skeleton className="h-4 w-1/2" />
-            <Skeleton className="h-4 w-1/3" />
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
-function ListSkeleton() {
-  return (
-    <div className="space-y-2">
-      {[0, 1, 2].map((i) => (
-        <Card key={i}>
-          <CardContent className="p-3">
-            <div className="flex items-center gap-3">
-              <Skeleton className="h-10 w-10 rounded-md shrink-0" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-1/3" />
-                <Skeleton className="h-3 w-2/3" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
+        </Button>
+      )}
+    </li>
   );
 }
 
@@ -969,11 +490,12 @@ function ListSkeleton() {
 export default function AutopilotPage() {
   const { user } = useAuth();
   const { toast } = useToast();
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingTrack, setEditingTrack] = useState<AutoPostTrack | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [reviewId, setReviewId] = useState<string>();
 
   // m2 — the global queryClient default is staleTime: Infinity / refetchOnWindowFocus:
   // false (see client/src/lib/queryClient.ts), which is right for most of the
@@ -1017,13 +539,17 @@ export default function AutopilotPage() {
   const accountsQuery = useQuery<SocialAccountsResponse>({
     queryKey: ["/api/social/accounts"],
     enabled: !!user,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
   });
 
   const tracks = tracksQuery.data?.tracks ?? [];
   const queueItems = queueQuery.data?.items ?? [];
+  const review = queueItems.find(item => item.id === reviewId);
+  const zones = new Map(tracks.map(track => [track.id, track.timezone]));
   const historyItems = (historyQuery.data?.items ?? []).filter((item) => item.status !== "awaiting_approval");
-  const accounts = (accountsQuery.data?.accounts ?? []).filter((a) => a.is_active);
   const accountsConfigured = accountsQuery.data?.configured ?? false;
+  const accounts = accountsConfigured ? (accountsQuery.data?.accounts ?? []).filter((a) => a.is_active) : [];
 
   function invalidateItems() {
     queryClient.invalidateQueries({ queryKey: ["/api/autopost/items"] });
@@ -1069,12 +595,19 @@ export default function AutopilotPage() {
   });
 
   const approveItemMutation = useMutation({
+    retry: false,
     mutationFn: async (id: string) => {
       const res = await apiRequest("POST", `/api/autopost/items/${id}/approve`);
       return res.json();
     },
-    onSuccess: () => {
-      toast({ title: t("Post approved") });
+    onSuccess: data => {
+      const failure = reviewFailure(data);
+      if (failure) {
+        toast({ title: t(publicationLabels[failure.status]), description: failure.message || t("Check each social account before trying again to avoid duplicate posts."), variant: "destructive" });
+      } else {
+        toast({ title: t("Post approved") });
+      }
+      setReviewId(undefined);
       invalidateItems();
     },
     onError: (error: Error) => {
@@ -1089,6 +622,7 @@ export default function AutopilotPage() {
     },
     onSuccess: () => {
       toast({ title: t("Post rejected") });
+      setReviewId(undefined);
       invalidateItems();
     },
     onError: (error: Error) => {
@@ -1121,11 +655,13 @@ export default function AutopilotPage() {
   });
 
   function handleNewTrack() {
+    void accountsQuery.refetch();
     setEditingTrack(null);
     setDialogOpen(true);
   }
 
   function handleEditTrack(track: AutoPostTrack) {
+    void accountsQuery.refetch();
     setEditingTrack(track);
     setDialogOpen(true);
   }
@@ -1168,131 +704,116 @@ export default function AutopilotPage() {
     }
   }
 
-  const approvingId = approveItemMutation.isPending ? approveItemMutation.variables : null;
-  const rejectingId = rejectItemMutation.isPending ? rejectItemMutation.variables : null;
+  const reviewing = approveItemMutation.isPending || rejectItemMutation.isPending;
+  function openReview(id: string) {
+    if (reviewing) return;
+    approveItemMutation.reset();
+    rejectItemMutation.reset();
+    setReviewId(id);
+  }
   const retryingId = retryItemMutation.isPending ? retryItemMutation.variables : null;
 
   return (
-    <div className="flex-1 overflow-auto p-6" data-testid="autopilot-page">
-      <header className="mb-8 flex items-start justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Bot className="w-6 h-6" />
-            {t("Autopilot")}
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {t("Automatically generate and publish posts on a schedule.")}
-          </p>
-        </div>
-        <Button onClick={handleNewTrack} data-testid="button-new-track">
-          <Plus className="w-4 h-4 mr-1" />
-          {t("New Track")}
-        </Button>
-      </header>
+    <Page testId="autopilot-page">
+      <PageHeader title={t("Autopilot")} description={t("Automatically generate and publish posts on a schedule.")} actions={
+        <Button onClick={handleNewTrack} data-testid="button-new-track"><Plus aria-hidden="true" />{t("New Track")}</Button>
+      } />
 
-      <section className="mb-10">
-        <h2 className="text-lg font-semibold mb-3">{t("Tracks")}</h2>
-        {tracksQuery.isLoading ? (
-          <TracksSkeleton />
-        ) : tracksQuery.isError ? (
-          <p className="text-sm text-destructive">{t("Failed to load tracks.")}</p>
+      <Section title={t("Tracks")} id="tracks-heading">
+        {tracksQuery.isLoading ? <LoadingState /> : tracksQuery.isError ? (
+          <Alert variant="destructive">{t("Failed to load tracks.")}</Alert>
         ) : tracks.length === 0 ? (
-          <div className="text-center py-10 text-muted-foreground border rounded-lg border-dashed" data-testid="text-tracks-empty">
-            <Bot className="w-8 h-8 mx-auto mb-2 opacity-40" />
-            <p>{t("No tracks yet. Create one to start generating posts automatically.")}</p>
-          </div>
+          <EmptyState icon={Bot} title={t("No tracks yet. Create one to start generating posts automatically.")} testId="text-tracks-empty" />
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4" data-testid="tracks-grid">
+          <div className={trackGridClass} data-testid="tracks-grid">
             {tracks.map((track) => (
-              <TrackCard
-                key={track.id}
-                track={track}
-                onEdit={handleEditTrack}
-                onDelete={setPendingDeleteId}
-                onToggleActive={handleToggleActive}
-                onReactivate={handleReactivate}
-              />
+              <TrackCard key={track.id} testId={`track-card-${track.id}`} name={track.name} description={track.system_prompt}
+                state={<Switch checked={track.is_active} onCheckedChange={() => handleToggleActive(track)} aria-label={`${t("Track Active")}: ${track.name}`}
+                  data-testid={`switch-track-active-${track.id}`} />}
+                schedule={formatCadenceSummary(track, t)}
+                mode={track.approval_mode === "auto" ? t("Auto-publish") : t("Needs approval")}
+                next={track.is_active && `${t("Next post")}: ${track.next_slot_at
+                  ? scheduledTime(track.next_slot_at, language, track.timezone) : t("Not scheduled")}`}
+                problem={<>
+                  {(track.account_ids.length === 0 || (accountsQuery.isSuccess && !connectedIds(track.account_ids, accounts).length)) &&
+                    <p className="text-warning">{t("Publishing will fail until you select at least one account.")}</p>}
+                  {track.paused_reason && <p className="text-destructive">{t("Track paused")}: {track.paused_reason}</p>}
+                </>}
+                actions={<>
+                  <Button size="sm" variant="secondary" onClick={() => handleEditTrack(track)} data-testid={`button-edit-track-${track.id}`}>{t("Edit")}</Button>
+                  {track.paused_reason && <Button size="sm" variant="ghost" onClick={() => handleReactivate(track)} data-testid={`button-reactivate-${track.id}`}>
+                    <RotateCcw aria-hidden="true" />{t("Reactivate")}
+                  </Button>}
+                  <IconAction className="ml-auto" icon={Trash2} label={t("Delete track")} onClick={() => setPendingDeleteId(track.id)}
+                    data-testid={`button-delete-track-${track.id}`} />
+                </>} />
             ))}
           </div>
         )}
-      </section>
+      </Section>
 
-      <section className="mb-10">
-        <h2 className="text-lg font-semibold mb-1">{t("Approval Queue")}</h2>
-        <p className="text-sm text-muted-foreground mb-3">{t("Review generated posts before they publish.")}</p>
-        {queueQuery.isLoading ? (
-          <ListSkeleton />
-        ) : queueQuery.isError ? (
-          <p className="text-sm text-destructive">{t("Failed to load items.")}</p>
+      <Section title={t("Approval Queue")} description={t("Review generated posts before they publish.")} id="queue-heading">
+        {queueQuery.isLoading ? <LoadingState /> : queueQuery.isError ? (
+          <Alert variant="destructive">{t("Failed to load items.")}</Alert>
         ) : queueItems.length === 0 ? (
-          <div className="text-center py-8 text-muted-foreground border rounded-lg border-dashed" data-testid="text-queue-empty">
-            <p>{t("No items awaiting approval.")}</p>
-          </div>
+          <EmptyState compact icon={ListChecks} title={t("No items awaiting approval.")} testId="text-queue-empty" />
         ) : (
-          <div className="space-y-2" data-testid="approval-queue-list">
-            {queueItems.map((item) => (
-              <ApprovalQueueCard
-                key={item.id}
-                item={item}
-                onApprove={(id) => approveItemMutation.mutate(id)}
-                onReject={(id) => rejectItemMutation.mutate(id)}
-                busy={approvingId === item.id || rejectingId === item.id}
-              />
+          <div className={postGridClass} data-testid="approval-queue-list">
+            {queueItems.map(item => (
+              <PostTile key={item.id} testId={`queue-item-${item.id}`} imageUrl={item.post?.thumbnail_url || item.post?.image_url}
+                openLabel={t("View post")} onOpen={() => openReview(item.id)}
+                caption={item.post?.caption || t("No caption yet")}
+                kind={item.track?.name && <Badge variant="overlay" className="max-w-full"><span className="truncate">{item.track.name}</span></Badge>}
+                meta={<time className="block whitespace-normal break-words" dateTime={item.scheduled_for}>{scheduledTime(item.scheduled_for, language, zones.get(item.track_id))}</time>}
+                footer={<>
+                  <Button size="sm" className="flex-1" onClick={() => openReview(item.id)} disabled={reviewing} data-testid={`button-review-${item.id}`}>{t("Review post")}</Button>
+                  <Button size="sm" variant="outline" className="flex-1" onClick={() => rejectItemMutation.mutate(item.id)} disabled={reviewing} data-testid={`button-reject-${item.id}`}>{t("Reject")}</Button>
+                </>} />
             ))}
           </div>
         )}
-      </section>
+      </Section>
 
-      <section>
-        <h2 className="text-lg font-semibold mb-1">{t("History")}</h2>
-        <p className="text-sm text-muted-foreground mb-3">{t("Recent activity across all your tracks.")}</p>
-        {historyQuery.isLoading ? (
-          <ListSkeleton />
-        ) : historyQuery.isError ? (
-          <p className="text-sm text-destructive">{t("Failed to load items.")}</p>
+      <Section title={t("History")} description={t("Recent activity across all your tracks.")} id="history-heading">
+        {historyQuery.isLoading ? <LoadingState /> : historyQuery.isError ? (
+          <Alert variant="destructive">{t("Failed to load items.")}</Alert>
         ) : historyItems.length === 0 ? (
-          <div className="text-center py-8 text-muted-foreground border rounded-lg border-dashed" data-testid="text-history-empty">
-            <p>{t("No history yet.")}</p>
-          </div>
+          <EmptyState compact icon={History} title={t("No history yet.")} testId="text-history-empty" />
         ) : (
-          <Card data-testid="history-list">
-            {historyItems.map((item) => (
-              <HistoryRow
-                key={item.id}
-                item={item}
-                onRetry={(id) => retryItemMutation.mutate(id)}
-                busy={retryingId === item.id}
-              />
-            ))}
+          <Card>
+            <ul className="divide-y divide-card-border" data-testid="history-list">
+              {historyItems.map((item) => (
+                <HistoryRow key={item.id} item={item} timezone={zones.get(item.track_id)} onRetry={(id) => retryItemMutation.mutate(id)} busy={retryingId === item.id} />
+              ))}
+            </ul>
           </Card>
         )}
-      </section>
+      </Section>
 
-      <TrackFormDialog
+      {review && <ApprovalDialog itemId={review.id} title={review.track?.name || t("Review post")}
+        schedule={scheduledTime(review.scheduled_for, language, zones.get(review.track_id))}
+        imageUrls={review.post?.image_url ? [review.post.image_url] : []} caption={review.post?.caption}
+        busy={reviewing} error={approveItemMutation.error?.message || rejectItemMutation.error?.message}
+        onClose={() => setReviewId(undefined)}
+        onApprove={() => approveItemMutation.mutate(review.id)}
+        onReject={() => rejectItemMutation.mutate(review.id)} />}
+
+      {dialogOpen && <TrackFormDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         track={editingTrack}
         accounts={accounts}
         accountsConfigured={accountsConfigured}
-        accountsLoading={accountsQuery.isLoading}
+        accountsLoading={accountsQuery.isFetching || accountsQuery.isPending}
+        accountsError={accountsQuery.isError}
+        retryAccounts={() => void accountsQuery.refetch()}
         submitting={createTrackMutation.isPending || updateTrackMutation.isPending}
         onSubmit={handleFormSubmit}
-      />
+      />}
 
-      <AlertDialog open={pendingDeleteId !== null} onOpenChange={(open) => !open && setPendingDeleteId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete this track?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("This will permanently delete the track and its scheduling history. Posts already generated will remain in your library.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction onClick={handleConfirmDelete}>{t("Delete Track")}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </div>
+      <ConfirmDialog open={pendingDeleteId !== null} onClose={() => setPendingDeleteId(null)} onConfirm={handleConfirmDelete} destructive
+        title={t("Delete this track?")} confirmLabel={t("Delete Track")}
+        description={t("This will permanently delete the track and its scheduling history. Posts already generated will remain in your library.")} />
+    </Page>
   );
 }

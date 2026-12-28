@@ -4,51 +4,49 @@
 
 /* LIGHT MODE */
 :root {
-  --app-primary-color: #8b5cf6;
-  --app-secondary-color: #ec4899;
-  --app-success-color: #10b981;
-  --app-success-foreground: 0 0% 98%;
-  --app-error-color: #ef4444;
   --button-outline: rgba(0,0,0, .10);
   --badge-outline: rgba(0,0,0, .05);
   --opaque-button-border-intensity: -8;
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);
   --background: 0 0% 100%;
-  --foreground: 0 0% 9%;
-  --border: 0 0% 90%;
-  --card: 0 0% 98%;
-  --card-foreground: 0 0% 9%;
-  --card-border: 0 0% 94%;
-  --sidebar: 0 0% 96%;
-  --sidebar-foreground: 0 0% 9%;
-  --sidebar-border: 0 0% 92%;
-  --sidebar-primary: 203 89% 27%;
-  --sidebar-primary-foreground: 203 89% 98%;
-  --sidebar-accent: 203 12% 88%;
-  --sidebar-accent-foreground: 203 12% 20%;
-  --sidebar-ring: 203 89% 53%;
-  --popover: 0 0% 95%;
-  --popover-foreground: 0 0% 9%;
-  --popover-border: 0 0% 91%;
-  --primary: 203 89% 27%;
-  --primary-foreground: 203 89% 98%;
-  --secondary: 203 8% 90%;
-  --secondary-foreground: 203 8% 15%;
-  --muted: 203 6% 92%;
-  --muted-foreground: 203 6% 35%;
-  --accent: 203 10% 91%;
-  --accent-foreground: 203 10% 18%;
+  --foreground: 240 10% 4%;
+  --border: 240 6% 90%;
+  --card: 0 0% 100%;
+  --card-foreground: 240 10% 4%;
+  --card-border: 240 6% 91%;
+  --sidebar: 240 5% 98%;
+  --sidebar-foreground: 240 5% 30%;
+  --sidebar-border: 240 6% 92%;
+  --sidebar-primary: 262 83% 58%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 240 5% 93%;
+  --sidebar-accent-foreground: 240 10% 4%;
+  --sidebar-ring: 258 90% 66%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 240 10% 4%;
+  --popover-border: 240 6% 90%;
+  --primary: 262 83% 58%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 240 5% 95%;
+  --secondary-foreground: 240 6% 12%;
+  --muted: 240 5% 95%;
+  --muted-foreground: 240 4% 42%;
+  --accent: 240 5% 95%;
+  --accent-foreground: 240 6% 12%;
   --destructive: 0 84% 32%;
   --destructive-foreground: 0 84% 98%;
-  --input: 0 0% 75%;
-  --ring: 203 89% 53%;
-  --chart-1: 203 89% 27%;
+  --success: 152 65% 30%;
+  --warning: 30 90% 36%;
+  --input: 240 5% 84%;
+  --ring: 258 90% 66%;
+  --chart-1: 262 83% 58%;
   --chart-2: 173 75% 28%;
   --chart-3: 23 85% 30%;
   --chart-4: 283 65% 32%;
   --chart-5: 143 70% 28%;
-  --font-sans: Open Sans, sans-serif;
+  --font-sans: Inter, sans-serif;
+  --font-display: Gabarito, Inter, sans-serif;
   --font-serif: Georgia, serif;
   --font-mono: Menlo, monospace;
   --radius: .5rem;
@@ -93,41 +91,43 @@
 }
 
 .dark {
-  --button-outline: rgba(255,255,255, .10);
+  --button-outline: rgba(255,255,255, .18);
   --badge-outline: rgba(255,255,255, .05);
   --opaque-button-border-intensity: 9;
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
   --background: 0 0% 5%;
   --foreground: 0 0% 95%;
-  --border: 0 0% 14%;
-  --card: 0 0% 7%;
+  --border: 0 0% 17%;
+  --card: 0 0% 8%;
   --card-foreground: 0 0% 95%;
-  --card-border: 0 0% 10%;
-  --sidebar: 0 0% 9%;
-  --sidebar-foreground: 0 0% 95%;
-  --sidebar-border: 0 0% 12%;
-  --sidebar-primary: 203 89% 28%;
-  --sidebar-primary-foreground: 203 89% 98%;
-  --sidebar-accent: 203 12% 12%;
-  --sidebar-accent-foreground: 203 12% 85%;
-  --sidebar-ring: 203 89% 53%;
-  --popover: 0 0% 11%;
+  --card-border: 0 0% 14%;
+  --sidebar: 0 0% 2.5%;
+  --sidebar-foreground: 203 4% 74%;
+  --sidebar-border: 0 0% 100%;
+  --sidebar-primary: 258 90% 66%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 0 0% 100%;
+  --sidebar-accent-foreground: 0 0% 100%;
+  --sidebar-ring: 262 90% 76%;
+  --popover: 0 0% 10%;
   --popover-foreground: 0 0% 95%;
-  --popover-border: 0 0% 14%;
-  --primary: 203 89% 28%;
-  --primary-foreground: 203 89% 98%;
-  --muted: 203 6% 13%;
+  --popover-border: 0 0% 17%;
+  --primary: 258 90% 66%;
+  --primary-foreground: 0 0% 100%;
+  --muted: 0 0% 13%;
   --muted-foreground: 203 6% 68%;
-  --secondary: 203 8% 14%;
-  --secondary-foreground: 203 8% 88%;
-  --accent: 203 10% 12%;
-  --accent-foreground: 203 10% 85%;
-  --destructive: 0 84% 32%;
-  --destructive-foreground: 0 84% 98%;
-  --input: 0 0% 28%;
-  --ring: 203 89% 53%;
-  --chart-1: 203 89% 70%;
+  --secondary: 0 0% 15%;
+  --secondary-foreground: 0 0% 95%;
+  --accent: 0 0% 15%;
+  --accent-foreground: 0 0% 95%;
+  --destructive: 0 76% 59%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 152 52% 54%;
+  --warning: 46 97% 65%;
+  --input: 0 0% 24%;
+  --ring: 262 90% 76%;
+  --chart-1: 258 90% 72%;
   --chart-2: 173 75% 68%;
   --chart-3: 23 85% 72%;
   --chart-4: 283 65% 75%;
@@ -291,53 +291,6 @@
     inset: -1px;
   }
 
-  @keyframes progress-gradient {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
-  }
-
-  .animate-progress-gradient {
-    animation: progress-gradient 2s linear infinite;
-    background-size: 200% auto;
-  }
-
-  /* Page Loader Animations */
-  @keyframes fade-particles {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.5; }
-  }
-
-  @keyframes floatUp {
-    0% { transform: translateY(0); opacity: 0; }
-    10% { opacity: 1; }
-    100% { transform: translateY(-40px); opacity: 0; }
-  }
-
-  #particles { animation: fade-particles 5s infinite alternate; }
-  .particle { animation: floatUp linear infinite; }
-
-  .p1 { animation-duration: 2.2s; animation-delay: 0s; }
-  .p2 { animation-duration: 2.5s; animation-delay: 0.3s; }
-  .p3 { animation-duration: 2s; animation-delay: 0.6s; }
-  .p4 { animation-duration: 2.8s; animation-delay: 0.2s; }
-  .p5 { animation-duration: 2.3s; animation-delay: 0.4s; }
-  .p6 { animation-duration: 3s; animation-delay: 0.1s; }
-  .p7 { animation-duration: 2.1s; animation-delay: 0.5s; }
-  .p8 { animation-duration: 2.6s; animation-delay: 0.2s; }
-  .p9 { animation-duration: 2.4s; animation-delay: 0.3s; }
-
-  @keyframes bounce-lines {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-3px); }
-  }
-
-  #line-v1, #line-v2, #node-server, #panel-rigth, #reflectores, #particles {
-    animation: bounce-lines 3s ease-in-out infinite alternate;
-  }
-  #line-v2 { animation-delay: 0.2s; }
-  #node-server, #panel-rigth, #reflectores, #particles { animation-delay: 0.4s; }
-
   /* Performance optimizations for input fields */
   textarea, input[type="text"], input[type="email"], input[type="password"], input[type="search"] {
     /* Enable GPU acceleration for smooth typing */
@@ -361,3 +314,45 @@
   }
 }
 
+@layer utilities {
+  .page-title {
+    @apply font-display text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl;
+  }
+
+  .section-title {
+    @apply font-display text-xl font-bold leading-tight;
+  }
+
+  /* The brand gradient: strong on buttons and thin lines, light on words, pastel on small marks. */
+  .bg-brand { background-image: linear-gradient(45deg, #8b5cf6, #f472b6, #fb923c); }
+  .bg-brand-pastel { background-image: linear-gradient(45deg, #c4b5fd, #fbcfe8, #fed7aa); }
+  .text-on-brand-pastel { color: #5b21b6; }
+  .bg-brand-soft { background-image: linear-gradient(45deg, rgb(196 181 253 / 0.25), rgb(251 207 232 / 0.25), rgb(254 215 170 / 0.25)); }
+  .text-brand-pink { color: #f9a8d4; }
+  .text-brand-pastel { @apply bg-brand-pastel bg-clip-text text-transparent; }
+  /* The pointer moves these colors on the landing. */
+  .text-brand {
+    background: linear-gradient(var(--brand-angle, 45deg), #a78bfa, #f9a8d4, #fdba74) var(--brand-x, 50%) var(--brand-y, 50%) / 300% 300%;
+    @apply bg-clip-text text-transparent;
+  }
+  .glow-brand { filter: drop-shadow(0 20px 50px rgb(139 92 246 / 0.3)); }
+  .surface-light { background-color: #f9fafb; color: #0f172a; }
+
+  @keyframes x-mark-bloom {
+    from { transform: rotate(-70deg) scale(0.5); opacity: 0; }
+  }
+
+  @keyframes x-mark-turn {
+    0%, 15% { transform: rotate(0deg) scale(1); }
+    50% { transform: rotate(180deg) scale(0.86); }
+    85%, 100% { transform: rotate(360deg) scale(1); }
+  }
+
+  .x-mark-bloom {
+    animation: x-mark-bloom 900ms cubic-bezier(0.2, 0.9, 0.25, 1.1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .x-mark-bloom { animation: none; }
+  }
+}

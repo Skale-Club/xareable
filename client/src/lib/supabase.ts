@@ -1,7 +1,10 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { createIdentityClient } from "./identity/session";
+import type { FirebaseConfig } from "./identity/google";
 
 let client: SupabaseClient | null = null;
 let initPromise: Promise<SupabaseClient> | null = null;
+let firebase: FirebaseConfig | null = null;
 
 export function initializeSupabase(): Promise<SupabaseClient> {
   if (client) return Promise.resolve(client);
@@ -18,7 +21,8 @@ export function initializeSupabase(): Promise<SupabaseClient> {
       }
       // "/" is the local development stack, served on this page's own origin.
       const url = config.supabaseUrl === "/" ? window.location.origin : config.supabaseUrl;
-      client = createClient(url, config.supabaseAnonKey);
+      firebase = config.firebase ?? null;
+      client = firebase ? createIdentityClient(url, config.supabaseAnonKey) : createClient(url, config.supabaseAnonKey);
       return client;
     })
     .catch((err) => {
@@ -27,6 +31,11 @@ export function initializeSupabase(): Promise<SupabaseClient> {
     });
 
   return initPromise;
+}
+
+/** Set when people sign in with a phone or Google; null while the Supabase login is in use. */
+export function identityConfig(): FirebaseConfig | null {
+  return firebase;
 }
 
 export function supabase(): SupabaseClient {

@@ -10,11 +10,10 @@ export function TranslationPreloader({ language }: TranslationPreloaderProps) {
   const label = getStaticTranslation("Translating...", language) || "Translating...";
 
   return (
-    <div aria-live="polite" role="status">
+    <div className="fixed inset-0 z-[200] flex items-center justify-center bg-background/80">
       <PageLoader
         fullscreen={false}
         label={label}
-        plainLabel
         testId="translation-preloader"
       />
     </div>

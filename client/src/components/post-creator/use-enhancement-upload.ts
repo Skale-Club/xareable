@@ -10,16 +10,16 @@ export type EnhancementFile = {
 };
 
 export function useEnhancementUpload(
-  isEnhancementDragActive: boolean,
   setEnhancementFile: React.Dispatch<React.SetStateAction<EnhancementFile | null>>,
-  setIsEnhancementDragActive: React.Dispatch<React.SetStateAction<boolean>>,
 ) {
   const { t } = useTranslation();
   const { toast } = useToast();
+  const current = React.useRef<FileReader | null>(null);
+  React.useEffect(() => () => current.current?.abort(), []);
 
   function processEnhancementFile(file: File) {
     const allowed = ["image/jpeg", "image/png", "image/webp"];
-    if (!allowed.includes(file.type)) {
+    if (!file.size || !allowed.includes(file.type)) {
       toast({
         title: t("Invalid file type"),
         description: t("Please upload JPEG, PNG, or WEBP images only."),
@@ -36,42 +36,23 @@ export function useEnhancementUpload(
       return;
     }
 
-    const preview = URL.createObjectURL(file);
+    current.current?.abort();
     const reader = new FileReader();
+    current.current = reader;
+    reader.onerror = () => toast({ title: t("Could not read the file."), variant: "destructive" });
     reader.onload = () => {
       const dataUrl = reader.result as string;
       const base64 = dataUrl.split(",")[1] ?? "";
       setEnhancementFile((prev) => {
         if (prev?.preview) URL.revokeObjectURL(prev.preview);
-        return { file, preview, base64, mimeType: file.type };
+        return { file, preview: dataUrl, base64, mimeType: file.type };
       });
     };
     reader.readAsDataURL(file);
   }
 
-  function handleEnhancementSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (file) processEnhancementFile(file);
-    e.target.value = "";
-  }
-
-  function handleEnhancementDrop(e: React.DragEvent<HTMLLabelElement>) {
-    e.preventDefault();
-    setIsEnhancementDragActive(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) processEnhancementFile(file);
-  }
-
-  function handleEnhancementDragOver(e: React.DragEvent<HTMLLabelElement>) {
-    e.preventDefault();
-    if (!isEnhancementDragActive) setIsEnhancementDragActive(true);
-  }
-
-  function handleEnhancementDragLeave() {
-    setIsEnhancementDragActive(false);
-  }
-
   function clearEnhancementFile() {
+    current.current?.abort();
     setEnhancementFile((prev) => {
       if (prev?.preview) URL.revokeObjectURL(prev.preview);
       return null;
@@ -79,10 +60,7 @@ export function useEnhancementUpload(
   }
 
   return {
-    handleEnhancementSelect,
-    handleEnhancementDrop,
-    handleEnhancementDragOver,
-    handleEnhancementDragLeave,
+    processEnhancementFile,
     clearEnhancementFile,
   };
 }

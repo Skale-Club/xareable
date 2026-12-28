@@ -17,6 +17,14 @@ const envSchema = z.object({
     // active code path. Safe to leave unset.
     GEMINI_API_KEY: z.string().min(1).optional(),
 
+    // Sign-in (docs/google-identity.md). "google" replaces the Supabase login with Google Identity
+    // Platform and needs the four values below it; anything else keeps the Supabase login.
+    AUTH_PROVIDER: z.enum(["supabase", "google"]).optional(),
+    GOOGLE_AUTH_PROJECT_ID: z.string().min(1).optional(),
+    FIREBASE_API_KEY: z.string().min(1).optional(),
+    FIREBASE_AUTH_DOMAIN: z.string().min(1).optional(),
+    XAREABLE_DATA_JWT_SECRET: z.string().min(32).optional(),
+
     // Stripe configuration (optional for development)
     STRIPE_SECRET_KEY: z.string().min(1).optional(),
     STRIPE_WEBHOOK_SECRET: z.string().min(1).optional(),

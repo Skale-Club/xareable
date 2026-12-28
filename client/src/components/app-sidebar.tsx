@@ -1,10 +1,10 @@
-import { useState } from "react";
 import { useLocation, Link } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { useAdminMode } from "@/lib/admin-mode";
 import { usePostCreator } from "@/lib/post-creator";
 import { useTranslation } from "@/hooks/useTranslation";
-import { useAppName } from "@/lib/app-settings";
+import { confirmNavigation } from "@/hooks/use-unsaved-changes";
+import { useAppLogo, useAppName } from "@/lib/app-settings";
 import { useWorkspace } from "@/lib/workspace";
 import { useWorkspaceGeneration } from "@/components/workspace-generation";
 import {
@@ -21,18 +21,18 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
+import { IconAction } from "@/components/ui/icon-action";
+import { EntityAvatar } from "@/components/ui/entity-avatar";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { PlusCircle, Image, Settings, LogOut, Sparkles, Users, Home, CreditCard, Star, Banknote, Link2, LayoutDashboard, Trash2, ThumbsUp, Bot, Building2, ChevronsUpDown, Check, Shield } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
-import { DEFAULT_STYLE_CATALOG, type StyleCatalog } from "@shared/schema";
+import { Plus, Image, Settings, LogOut, Sparkles, Users, Home, CreditCard, Star, Banknote, Link2, LayoutDashboard, Trash2, ThumbsUp, Bot, Building2, ChevronsUpDown, Check, Shield } from "lucide-react";
 import { roleCan } from "@shared/workspace-permissions";
+import { roleLabels } from "@/lib/workspace";
 
 const workspaceSetupNavItem = { title: "Workspaces", url: "/workspaces", icon: Building2 };
 const companyDirectoryNavItem = { title: "Workspaces", url: "/admin/workspaces", icon: Building2, page: "workspaces" };
@@ -70,21 +70,20 @@ function NewPostButton({ company = false, draftOnly = false, onNavigate }: {
   const [, navigate] = useLocation();
   const { t } = useTranslation();
   return (
-    <SidebarMenuItem>
-      <SidebarMenuButton
-        isActive={isOpen}
-        onClick={() => {
-          onNavigate();
-          if (company) navigate("/dashboard");
-          openCreator();
-        }}
-        data-testid={company ? "nav-new-draft" : "nav-new-post"}
-        className="text-white hover:text-white border-0 [background:linear-gradient(45deg,#8b5cf6,#f472b6,#fb923c)] hover:[background:linear-gradient(45deg,#9d7af7,#f589c3,#fca355)] transition-all"
-      >
-        <PlusCircle />
-        <span>{t(draftOnly ? "New draft" : "New Post")}</span>
-      </SidebarMenuButton>
-    </SidebarMenuItem>
+    <Button
+      variant="brand"
+      className="mb-4 min-h-11 w-full"
+      aria-expanded={isOpen}
+      onClick={() => {
+        onNavigate();
+        if (company) navigate("/dashboard");
+        openCreator();
+      }}
+      data-testid={company ? "nav-new-draft" : "nav-new-post"}
+    >
+      <Plus aria-hidden="true" />
+      {t(draftOnly ? "New draft" : "New Post")}
+    </Button>
   );
 }
 
@@ -92,6 +91,7 @@ export function AppSidebar() {
   const [location, setLocation] = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
   const appName = useAppName();
+  const appLogoUrl = useAppLogo();
   const { user, session, profile, brand: personalBrand, signOut } = useAuth();
   const { activeWorkspace, workspaces, schemaReady, isPlatformAdmin, selectWorkspace } = useWorkspace();
   const company = activeWorkspace?.kind === "company" ? activeWorkspace : null;
@@ -99,22 +99,20 @@ export function AppSidebar() {
   const { isAdminMode, setAdminMode } = useAdminMode();
   const brand = company || isAdminMode ? null : personalBrand;
   const { t } = useTranslation();
-  const { data: styleCatalog } = useQuery<StyleCatalog>({
-    queryKey: ["/api/style-catalog"],
-    enabled: !!brand,
-  });
 
+  const account = user?.email || (user?.phone && `+${user.phone}`);
   const isAdmin = profile?.is_admin;
   const isAffiliate = profile?.is_affiliate;
-  const showSwitcher = Boolean(isAdmin || isPlatformAdmin) || workspaces.some((workspace) => workspace.kind === "company");
+  const showSwitcher = isPlatformAdmin || workspaces.some((workspace) => workspace.kind === "company");
   const closeMobileMenu = () => {
     if (isMobile) setOpenMobile(false);
   };
   const switchToWorkspace = (workspaceId: string | null) => {
+    if (!confirmNavigation()) return;
     if (!selectWorkspace(workspaceId)) return;
     closeMobileMenu();
     setAdminMode(false);
-    setLocation("/dashboard");
+    setLocation("/dashboard", { state: { workspaceSwitch: true } });
   };
   const visibleUserNavItems = company ? [...workspaceContentNavItems, settingsNavItem, socialNavItem]
     : !brand ? [workspaceSetupNavItem]
@@ -125,8 +123,6 @@ export function AppSidebar() {
     ...(isAdmin ? adminNavItems : []),
     ...(isPlatformAdmin ? [companyDirectoryNavItem] : []),
   ];
-  const styles = styleCatalog?.styles || DEFAULT_STYLE_CATALOG.styles;
-  const brandStyle = styles.find((item) => item.id === brand?.mood);
   const adminPageSegment = location.startsWith("/admin") ? (location.split("/")[2] || "dashboard") : null;
   const activeAdminPage =
     adminPageSegment === "styles"
@@ -138,125 +134,93 @@ export function AppSidebar() {
       );
 
   const workspaceName = company?.name || brand?.company_name || activeWorkspace?.name;
-  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const logoUrl = isAdminMode ? null : company?.logo_url ?? brand?.logo_url;
   const sidebarIdentity = (
     <span className="flex min-w-0 flex-1 items-center gap-2.5">
-      {logoUrl && logoUrl !== failedLogoUrl ? (
-        <img
-          src={logoUrl}
-          onError={() => setFailedLogoUrl(logoUrl)}
-          alt={workspaceName ?? appName}
-          referrerPolicy="no-referrer"
-          className="max-w-16 max-h-10 h-10 rounded-lg object-contain flex-shrink-0"
-          data-testid="sidebar-brand-logo"
-        />
-      ) : (
-        <span className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ background: "linear-gradient(45deg, #c4b5fd, #fbcfe8, #fed7aa)" }}>
-          <Sparkles className="w-4 h-4 text-violet-800" aria-hidden="true" />
-        </span>
-      )}
+      <EntityAvatar name={isAdminMode ? t("Admin Panel") : workspaceName || appName} src={logoUrl} size="sm"
+        icon={isAdminMode ? Shield : undefined} testId="sidebar-brand-logo" />
       <span className="min-w-0">
-        <span className="block font-bold text-sm tracking-tight truncate">
-          {isAdminMode ? t("Admin Panel") : appName}
+        <span className="block truncate text-sm font-semibold">
+          {isAdminMode ? t("Admin Panel") : workspaceName || appName}
         </span>
-        {!isAdminMode && workspaceName && (
-          <span className="block text-xs text-muted-foreground truncate">{workspaceName}</span>
+        {showSwitcher && !isAdminMode && (
+          <span className="block truncate text-xs font-normal text-muted-foreground">
+            {t(company ? "Company workspace" : "Personal workspace")}
+          </span>
         )}
       </span>
     </span>
   );
+  const workspaceItem = (item: { id: string | null; name: string; detail: string; src?: string | null; testId: string }) => {
+    const current = !isAdminMode && (item.id ? activeWorkspace?.id === item.id : !company);
+    return (
+      <DropdownMenuItem key={item.testId} onSelect={() => switchToWorkspace(item.id)} data-testid={item.testId}
+        className="gap-3 rounded-md p-2">
+        <EntityAvatar name={item.name} src={item.src} size="sm" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{item.name}</span>
+          <span className="block truncate text-xs text-muted-foreground">{item.detail}</span>
+        </span>
+        {current && <Check aria-label={t("Selected")} />}
+      </DropdownMenuItem>
+    );
+  };
 
   return (
     <Sidebar>
-      <SidebarHeader className={showSwitcher ? "p-2" : "p-4"}>
+      <SidebarHeader className="gap-4 px-3 pb-2 pt-4">
+        <Link href="/dashboard" onClick={closeMobileMenu} className="w-fit rounded-md px-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white" data-testid="link-app-home">
+          <img src={appLogoUrl || "/logo.svg"} alt={appName} className="h-7 w-auto max-w-44 object-contain object-left" />
+        </Link>
         {showSwitcher ? (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 variant="ghost"
-                className="w-full cursor-pointer justify-start px-2 py-2 text-left focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring data-[state=open]:bg-sidebar-accent"
+                className="w-full cursor-pointer justify-start rounded-xl bg-white/5 px-2.5 py-2 text-left text-white hover:bg-white/10 focus-visible:ring-white focus-visible:ring-offset-0 data-[state=open]:bg-white/10"
                 aria-label={workspaceName ? `${t("Switch company")}: ${workspaceName}` : t("Switch company")}
                 data-testid="button-workspace-switcher"
               >
                 {sidebarIdentity}
-                <ChevronsUpDown className="mr-2 h-4 w-4" aria-hidden="true" />
+                <ChevronsUpDown className="h-4 w-4 opacity-80" aria-hidden="true" />
               </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-64" data-testid="menu-workspace-switcher">
-              <DropdownMenuLabel>{t("Workspaces")}</DropdownMenuLabel>
+            <DropdownMenuContent align="start" className="w-[17.5rem] rounded-xl p-1.5" data-testid="menu-workspace-switcher">
               {!schemaReady ? (
                 <DropdownMenuItem disabled>
                   {t("Companies are not set up yet (platform migration pending).")}
                 </DropdownMenuItem>
               ) : (
                 <>
-                  {!workspaces.some((workspace) => workspace.kind === "personal") && (
-                    <DropdownMenuItem onSelect={() => switchToWorkspace(null)} data-testid="switch-workspace-personal">
-                      <Home className="mr-2 h-4 w-4" />
-                      <span className="flex-1">{t("Personal workspace")}</span>
-                      {!company && <Check className="ml-2 h-4 w-4" />}
-                    </DropdownMenuItem>
-                  )}
-                  {workspaces.map((workspace) => (
-                    <DropdownMenuItem
-                      key={workspace.id}
-                      onSelect={() => switchToWorkspace(workspace.id)}
-                      data-testid={`switch-workspace-${workspace.slug}`}
-                    >
-                      {workspace.kind === "personal" ? <Home className="mr-2 h-4 w-4" /> : <Building2 className="mr-2 h-4 w-4" />}
-                      <span className="min-w-0 flex-1 truncate">{workspace.name}</span>
-                      <span className="ml-2 text-xs capitalize text-muted-foreground">{t(workspace.role)}</span>
-                      {activeWorkspace?.id === workspace.id && <Check className="ml-2 h-4 w-4" />}
-                    </DropdownMenuItem>
-                  ))}
+                  {!workspaces.some((workspace) => workspace.kind === "personal") && workspaceItem({
+                    id: null, name: personalBrand?.company_name || t("Personal workspace"), detail: t("Personal workspace"),
+                    src: personalBrand?.logo_url, testId: "switch-workspace-personal",
+                  })}
+                  {workspaces.map((workspace) => workspaceItem(workspace.kind === "personal" ? {
+                    id: workspace.id, name: personalBrand?.company_name || workspace.name, detail: t("Personal workspace"),
+                    src: personalBrand?.logo_url, testId: `switch-workspace-${workspace.slug}`,
+                  } : {
+                    id: workspace.id, name: workspace.name, detail: t(roleLabels[workspace.role]), src: workspace.logo_url,
+                    testId: `switch-workspace-${workspace.slug}`,
+                  }))}
                 </>
               )}
               {isPlatformAdmin && (
                 <>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => {
+                  <DropdownMenuItem className="gap-3 rounded-md p-2 font-medium" onSelect={() => {
                     closeMobileMenu();
-                    setAdminMode(true);
                     setLocation("/admin/workspaces");
                   }} data-testid="switch-all-workspaces">
+                    <span className="flex h-8 w-8 items-center justify-center" aria-hidden="true"><Building2 /></span>
                     {t("Add or manage companies")}
-                  </DropdownMenuItem>
-                </>
-              )}
-              {isAdmin && (
-                <>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuLabel>{t("Mode")}</DropdownMenuLabel>
-                  <DropdownMenuItem
-                    onClick={() => {
-                      closeMobileMenu();
-                      setAdminMode(false);
-                      setLocation("/dashboard");
-                    }}
-                    data-testid="switch-mode-regular"
-                  >
-                    <span className="flex-1">{t("Regular mode")}</span>
-                    {!isAdminMode && <Check className="h-4 w-4" />}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    onClick={() => {
-                      closeMobileMenu();
-                      setAdminMode(true);
-                      setLocation("/admin/dashboard");
-                    }}
-                    data-testid="switch-mode-super-admin"
-                  >
-                    <Shield className="mr-2 h-4 w-4" />
-                    <span className="flex-1">{t("Super admin mode")}</span>
-                    {isAdminMode && <Check className="h-4 w-4" />}
                   </DropdownMenuItem>
                 </>
               )}
             </DropdownMenuContent>
           </DropdownMenu>
         ) : (
-          <Link href="/dashboard" onClick={closeMobileMenu} className="min-w-0" data-testid="link-home">
+          <Link href="/dashboard" onClick={closeMobileMenu} className="flex min-w-0 rounded-xl bg-white/5 px-2.5 py-2 text-white" data-testid="link-home">
             {sidebarIdentity}
           </Link>
         )}
@@ -267,13 +231,12 @@ export function AppSidebar() {
           // User Panel Navigation
           <>
             <SidebarGroup>
-              <SidebarGroupLabel>{t("Navigation")}</SidebarGroupLabel>
               <SidebarGroupContent>
+                {!company && brand && <NewPostButton onNavigate={closeMobileMenu} />}
+                {company && roleCan(company.role, "create_content") && (
+                  <NewPostButton company draftOnly={!companyGeneration.data?.sources.length} onNavigate={closeMobileMenu} />
+                )}
                 <SidebarMenu>
-                  {!company && brand && <NewPostButton onNavigate={closeMobileMenu} />}
-                  {company && roleCan(company.role, "create_content") && (
-                    <NewPostButton company draftOnly={!companyGeneration.data?.sources.length} onNavigate={closeMobileMenu} />
-                  )}
                   {visibleUserNavItems.map((item) => (
                     <SidebarMenuItem key={item.title}>
                       <SidebarMenuButton asChild isActive={location === item.url}>
@@ -287,64 +250,6 @@ export function AppSidebar() {
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
-
-            {brand && (
-              <SidebarGroup>
-                <SidebarGroupLabel>{t("Brand Info")}</SidebarGroupLabel>
-                <SidebarGroupContent className="px-2 space-y-3 text-xs">
-                  <div>
-                    <div className="text-muted-foreground mb-0.5">{t("Company")}</div>
-                    <div className="font-medium truncate">{brand.company_name}</div>
-                  </div>
-
-                  <div>
-                    <div className="text-muted-foreground mb-0.5">{t("Industry")}</div>
-                    <div className="font-medium truncate">{brand.company_type}</div>
-                  </div>
-
-                  <div>
-                    <div className="text-muted-foreground mb-1">{t("Colors")}</div>
-                    <div className="flex items-center gap-1.5">
-                      <div
-                        className="w-5 h-5 rounded-sm border border-border"
-                        style={{ backgroundColor: brand.color_1 }}
-                      />
-                      <div
-                        className="w-5 h-5 rounded-sm border border-border"
-                        style={{ backgroundColor: brand.color_2 }}
-                      />
-                      {brand.color_3 && (
-                        <div
-                          className="w-5 h-5 rounded-sm border border-border"
-                          style={{ backgroundColor: brand.color_3 }}
-                        />
-                      )}
-                      {brand.color_4 && (
-                        <div
-                          className="w-5 h-5 rounded-sm border border-border"
-                          style={{ backgroundColor: brand.color_4 }}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  <div>
-                    <div className="text-muted-foreground mb-0.5">{t("Style")}</div>
-                    <div className="font-medium">{t(brandStyle?.label || brand.mood)}</div>
-                  </div>
-
-                  {profile?.api_key && (profile?.is_admin || profile?.is_affiliate) && (
-                    <div>
-                      <div className="text-muted-foreground mb-0.5">{t("API Key")}</div>
-                      <div className="flex items-center gap-1.5 text-green-500">
-                        <div className="w-1.5 h-1.5 rounded-full bg-green-500" />
-                        <span className="font-medium">{t("Configured")}</span>
-                      </div>
-                    </div>
-                  )}
-                </SidebarGroupContent>
-              </SidebarGroup>
-            )}
           </>
         ) : (
           // Admin Panel Navigation
@@ -389,20 +294,10 @@ export function AppSidebar() {
             </a>
           </Button>
         )}
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground truncate">
-              {user?.email}
-            </p>
-          </div>
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={signOut}
-            data-testid="button-signout"
-          >
-            <LogOut className="w-4 h-4" />
-          </Button>
+        <div className="flex items-center gap-2">
+          <EntityAvatar name={account ?? ""} size="sm" round />
+          <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{account}</p>
+          <IconAction icon={LogOut} label={t("Sign out")} onClick={signOut} data-testid="button-signout" />
         </div>
       </SidebarFooter>
     </Sidebar>

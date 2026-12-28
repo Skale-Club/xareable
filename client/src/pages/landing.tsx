@@ -1,217 +1,89 @@
-import { useEffect, type MouseEvent as ReactMouseEvent } from "react";
-import { Link } from "wouter";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { LanguageToggle } from "@/components/ui/LanguageToggle";
-import {
-  Sparkles,
-  Zap,
-  Image as ImageIcon,
-  Palette,
-  Type,
-  ArrowRight,
-  CheckCircle2,
-  Layers,
-  Wand2,
-  Star,
-} from "lucide-react";
-import { motion, useReducedMotion, useMotionValue, useMotionTemplate, useTransform } from "framer-motion";
-import { useQuery } from "@tanstack/react-query";
-import type { LandingContent } from "@shared/schema";
-import { useAppName, useAppSettings } from "@/lib/app-settings";
-import { Seo } from "@/components/seo";
-import { useTranslation } from "@/hooks/useTranslation";
-import { Logo } from "@/components/logo";
-import { PageLoader } from "@/components/page-loader";
-import { captureAffiliateRefFromCurrentUrl } from "@/lib/affiliate-ref";
+import { useEffect, type MouseEvent, type ReactNode } from "react";
+import { ArrowRight, CheckCircle2, Image as ImageIcon, Layers, Palette, Sparkles, Star, Type, Wand2, Zap } from "lucide-react";
+import { motion, MotionConfig } from "framer-motion";
 import { NeuralNetworkBackground } from "@/components/neural-network-background";
+import { PageLoader } from "@/components/page-loader";
+import { Seo } from "@/components/seo";
+import { Highlight, SiteSection, SiteShell, StartButton } from "@/components/site-shell";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EntityAvatar } from "@/components/ui/entity-avatar";
+import { IconTile } from "@/components/ui/icon-tile";
+import { XMark } from "@/components/x-mark";
+import { useLandingContent } from "@/hooks/use-landing-content";
+import { useTranslation } from "@/hooks/useTranslation";
+import { captureAffiliateRefFromCurrentUrl } from "@/lib/affiliate-ref";
+import { useAppName } from "@/lib/app-settings";
 import { cn } from "@/lib/utils";
-import { useAuthDialog } from "@/lib/auth-dialog";
-
-const fadeUp = {
-  hidden: { opacity: 0, y: 30 },
-  visible: (i: number) => ({
-    opacity: 1,
-    y: 0,
-    transition: { duration: 0.6, delay: i * 0.1, ease: "easeOut" },
-  }),
-};
-
-const heroHighlightGradientStyle = {
-  backgroundImage: "linear-gradient(45deg, #a78bfa, #f9a8d4, #fdba74)",
-};
-
-function isExternalLink(href: string) {
-  return /^https?:\/\//i.test(href);
-}
 
 const FEATURES = [
-  {
-    icon: Wand2,
-    title: "AI-Powered Design",
-    description:
-      "Generate professional social media graphics in seconds. Our AI understands your brand and creates visuals that match your identity.",
-  },
-  {
-    icon: Type,
-    title: "Smart Copy Engine",
-    description:
-      "Just type your message. The AI splits it into a punchy headline and subtext, and writes an engaging caption with hashtags.",
-  },
-  {
-    icon: Palette,
-    title: "Brand-Consistent Output",
-    description:
-      "Your colors, your brand style, your post mood. Every generated post stays true to your brand guidelines automatically.",
-  },
-  {
-    icon: Layers,
-    title: "Multiple Formats",
-    description:
-      "Square for feeds, landscape for covers, portrait for stories. Choose your format and get perfectly sized content.",
-  },
-  {
-    icon: ImageIcon,
-    title: "Text-on-Image Rendering",
-    description:
-      "No more editing in Canva. The AI natively renders your headline and subtext directly onto the generated image.",
-  },
-  {
-    icon: Zap,
-    title: "One-Click Workflow",
-    description:
-      "From idea to publish-ready asset in a single click. Download instantly or save to your post history for later.",
-  },
+  { icon: Wand2, title: "AI-Powered Design", description: "Generate professional social media graphics in seconds. Our AI understands your brand and creates visuals that match your identity." },
+  { icon: Type, title: "Smart Copy Engine", description: "Just type your message. The AI splits it into a punchy headline and subtext, and writes an engaging caption with hashtags." },
+  { icon: Palette, title: "Brand-Consistent Output", description: "Your colors, your brand style, your post mood. Every generated post stays true to your brand guidelines automatically." },
+  { icon: Layers, title: "Multiple Formats", description: "Square for feeds, landscape for covers, portrait for stories. Choose your format and get perfectly sized content." },
+  { icon: ImageIcon, title: "Text-on-Image Rendering", description: "No more editing in Canva. The AI natively renders your headline and subtext directly onto the generated image." },
+  { icon: Zap, title: "One-Click Workflow", description: "From idea to publish-ready asset in a single click. Download instantly or save to your post history for later." },
 ];
 
 const STEPS = [
-  {
-    number: "01",
-    title: "Set Up Your Brand",
-    description:
-      "Tell us your company name, pick your brand colors, choose a style, and upload your logo. Takes under 2 minutes.",
-  },
-  {
-    number: "02",
-    title: "Describe Your Post",
-    description:
-      "Pick a post mood, type the text you want on the image, and choose a format.",
-  },
-  {
-    number: "03",
-    title: "Generate & Download",
-    description:
-      "Hit Generate. The AI creates a stunning branded graphic with your text, plus a social media caption with hashtags.",
-  },
+  { title: "Set Up Your Brand", description: "Tell us your company name, pick your brand colors, choose a style, and upload your logo. Takes under 2 minutes." },
+  { title: "Describe Your Post", description: "Pick a post mood, type the text you want on the image, and choose a format." },
+  { title: "Generate & Download", description: "Hit Generate. The AI creates a stunning branded graphic with your text, plus a social media caption with hashtags." },
 ];
 
 const TESTIMONIALS = [
-  {
-    name: "Sarah Chen",
-    role: "Marketing Director",
-    text: "We used to spend hours per post with our design team. Now we generate branded content in seconds.",
-    stars: 5,
-  },
-  {
-    name: "James Mitchell",
-    role: "Small Business Owner",
-    text: "I don't have a designer on staff. This tool lets me create professional social media content that actually looks good.",
-    stars: 5,
-  },
-  {
-    name: "Priya Sharma",
-    role: "Social Media Manager",
-    text: "The brand consistency is incredible. Every post feels like it came from the same design system.",
-    stars: 5,
-  },
+  { name: "Sarah Chen", role: "Marketing Director", text: "We used to spend hours per post with our design team. Now we generate branded content in seconds." },
+  { name: "James Mitchell", role: "Small Business Owner", text: "I don't have a designer on staff. This tool lets me create professional social media content that actually looks good." },
+  { name: "Priya Sharma", role: "Social Media Manager", text: "The brand consistency is incredible. Every post feels like it came from the same design system." },
 ];
+
+const PROMISES = ["No design skills needed", "Your brand, your colors", "Ready in under 30 seconds"];
+
+function FadeUp({ order = 0, className, children }: { order?: number; className?: string; children: ReactNode }) {
+  return (
+    <motion.div className={className} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.6, delay: order * 0.1, ease: "easeOut" }}>
+      {children}
+    </motion.div>
+  );
+}
+
+/** The picture chosen in the admin, floating. The X takes its place while there is none. */
+function Picture({ src, alt, className }: { src?: string | null; alt: string; className?: string }) {
+  if (!src) return (
+    // The space around the X keeps its turned corners inside the page.
+    <div className={cn("mx-auto grid aspect-square w-full place-items-center", className)}>
+      <XMark className="x-mark-bloom size-4/5 rotate-12" />
+    </div>
+  );
+  return (
+    <motion.img src={src} alt={alt} className={cn("mx-auto h-auto w-full object-contain glow-brand", className)}
+      animate={{ y: [0, -16, 0] }} transition={{ duration: 5, repeat: Infinity, ease: "easeInOut" }} />
+  );
+}
+
+/** The colored words change with the pointer. */
+function followPointer({ currentTarget, clientX, clientY }: MouseEvent<HTMLElement>) {
+  const area = currentTarget.getBoundingClientRect();
+  const x = (clientX - area.left) / area.width;
+  const y = (clientY - area.top) / area.height;
+  currentTarget.style.setProperty("--brand-x", `${x * 100}%`);
+  currentTarget.style.setProperty("--brand-y", `${y * 100}%`);
+  currentTarget.style.setProperty("--brand-angle", `${x * 90}deg`);
+}
 
 export default function LandingPage() {
   const appName = useAppName();
-  const { settings, loading: settingsLoading } = useAppSettings();
   const { t, tDynamic } = useTranslation();
-  const { openDialog } = useAuthDialog();
-  const prefersReducedMotion = useReducedMotion();
-  const currentYear = new Date().getFullYear();
-  const termsHref = settings?.terms_url || "/terms";
-  const privacyHref = settings?.privacy_url || "/privacy";
-  const termsExternal = isExternalLink(termsHref);
-  const privacyExternal = isExternalLink(privacyHref);
-  const {
-    data: content,
-    isPending: isLandingContentPending,
-    isFetching: isLandingContentFetching,
-  } = useQuery<LandingContent>({
-    queryKey: ["/api/landing/content"],
-    queryFn: () => fetch("/api/landing/content").then(res => res.json()),
-  });
-  const description =
-    content?.hero_subtext ||
-    settings?.meta_description ||
-    settings?.app_description ||
-    undefined;
-  const title = settings?.meta_title || settings?.app_name || undefined;
-  const translateEditable = (customText: string | null | undefined, fallbackText: string) =>
-    customText && customText.trim().length > 0 ? tDynamic(customText) : t(fallbackText);
-  const searchParams = new URLSearchParams(window.location.search);
-  const ref = searchParams.get("ref");
-  const isAlternativeBackground = content?.background_variant === "alternative";
+  const { content, settings, loading } = useLandingContent();
+  const description = content?.hero_subtext || settings?.meta_description || settings?.app_description || undefined;
+  const marked = (custom: string | null | undefined, fallback: string) => custom?.trim() ? tDynamic(custom) : t(fallback);
+  const text = (custom: string | null | undefined, fallback: string) => marked(custom, fallback).replace(/\*\*/g, "");
 
-  const handleOpenSignup = () => {
-    if (ref) {
-      sessionStorage.setItem("pendingAffiliateRef", ref);
-    }
-    openDialog("signup", "/dashboard");
-  };
+  useEffect(() => { captureAffiliateRefFromCurrentUrl(); }, []);
 
-  const handleOpenSignin = () => {
-    if (ref) {
-      sessionStorage.setItem("pendingAffiliateRef", ref);
-    }
-    openDialog("signin", "/dashboard");
-  };
+  if (loading) return <PageLoader />;
 
-  // Gradiente do texto hero
-  const mouseX = useMotionValue(0.5);
-  const mouseY = useMotionValue(0.5);
-  const bgX = useTransform(mouseX, [0, 1], [0, 100]);
-  const bgY = useTransform(mouseY, [0, 1], [0, 100]);
-  const backgroundPosition = useMotionTemplate`${bgX}% ${bgY}%`;
-  const bgAngle = useTransform(mouseX, [0, 1], [0, 90]);
-  const backgroundImage = useMotionTemplate`linear-gradient(${bgAngle}deg, #a78bfa 0%, #f9a8d4 50%, #fdba74 100%)`;
-
-  const handleHeroMouseMove = (event: ReactMouseEvent<HTMLElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    const normalizedX = Math.min(1, Math.max(0, (event.clientX - rect.left) / Math.max(rect.width, 1)));
-    const normalizedY = Math.min(1, Math.max(0, (event.clientY - rect.top) / Math.max(rect.height, 1)));
-    mouseX.set(normalizedX);
-    mouseY.set(normalizedY);
-  };
-
-  useEffect(() => {
-    captureAffiliateRefFromCurrentUrl();
-  }, []);
-
-  const isInitialLandingLoad =
-    (settingsLoading && !settings) ||
-    (!content && (isLandingContentPending || isLandingContentFetching));
-
-  if (isInitialLandingLoad) {
-    return <PageLoader />;
-  }
-
-  const renderHeroHighlight = (text: string) => (
-    <motion.span
-      className="inline-block bg-clip-text text-transparent py-2 -my-2"
-      style={{
-        backgroundImage,
-        backgroundSize: "300% 300%",
-        backgroundPosition,
-      }}
-    >
-      {text}
-    </motion.span>
-  );
   const structuredData = [
     {
       "@context": "https://schema.org",
@@ -220,11 +92,7 @@ export default function LandingPage() {
       applicationCategory: "BusinessApplication",
       operatingSystem: "Web",
       description,
-      offers: {
-        "@type": "Offer",
-        price: "0",
-        priceCurrency: "USD",
-      },
+      offers: { "@type": "Offer", price: "0", priceCurrency: "USD" },
       url: window.location.origin,
     },
     {
@@ -238,522 +106,115 @@ export default function LandingPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-background" data-testid="landing-page">
-      <Seo
-        title={title}
-        description={description}
-        path="/"
-        image={settings?.og_image_url || settings?.logo_url || "/pwa/icon-512.png"}
-        favicon={content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png"}
-        jsonLd={structuredData}
-      />
-      <nav className="sticky top-0 z-50 border-b bg-background/80 backdrop-blur-md">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-4 px-6 h-16">
-          <Link href="/">
-            <Logo
-              logoUrl={content?.logo_url || settings?.logo_url}
-              altLogoUrl={content?.alt_logo_url}
-            />
-          </Link>
-          <div className="flex items-center gap-3">
-            <LanguageToggle />
-            <Button
-              size="sm"
-              onClick={handleOpenSignup}
-              className="border-0 text-white font-semibold"
-              style={{ background: "linear-gradient(45deg, #8b5cf6, #f472b6, #fb923c)" }}
-              data-testid="nav-signup"
-            >
-              {t("Start")}
-              <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-            </Button>
-          </div>
-        </div>
-      </nav>
+    <MotionConfig reducedMotion="user">
+      <SiteShell testId="landing-page">
+        <Seo title={settings?.meta_title || settings?.app_name || undefined} description={description} path="/"
+          image={settings?.og_image_url || settings?.logo_url || "/pwa/icon-512.png"}
+          favicon={content?.icon_url || settings?.favicon_url || "/pwa/icon-192.png"} jsonLd={structuredData} />
 
-      <section
-        className={cn(
-          "relative isolate",
-          isAlternativeBackground && "text-slate-100 [&_.text-muted-foreground]:text-slate-300",
-        )}
-        onMouseMove={handleHeroMouseMove}
-      >
-        {(content?.background_variant ?? "solid") === "solid" ? (
-          <div className="absolute inset-0 z-0 overflow-hidden">
-            <div className="absolute top-[-80px] left-[10%] w-[500px] h-[500px] rounded-full blur-3xl" style={{ background: "radial-gradient(circle, rgba(196,181,253,0.18) 0%, transparent 70%)" }} />
-            <div className="absolute top-[120px] right-[5%] w-[400px] h-[400px] rounded-full blur-3xl" style={{ background: "radial-gradient(circle, rgba(251,207,232,0.15) 0%, transparent 70%)" }} />
-            <div className="absolute bottom-0 left-1/2 w-[600px] h-[300px] rounded-full blur-3xl" style={{ background: "radial-gradient(circle, rgba(254,215,170,0.12) 0%, transparent 70%)" }} />
-          </div>
-        ) : (
-          <div className="absolute inset-0 z-0 overflow-hidden">
-            <NeuralNetworkBackground className="absolute inset-0" />
-          </div>
-        )}
-
-        <div className="relative z-10 max-w-6xl mx-auto px-6 pt-10 pb-12 md:pt-14 md:pb-16">
-          <div className="grid grid-cols-1 lg:grid-cols-[7fr_3fr] md:grid-cols-[2fr_1fr] gap-8 lg:gap-12 items-center">
-            <div className="text-center md:text-left">
-              <motion.div
-                initial="hidden"
-                animate="visible"
-                variants={fadeUp}
-                custom={0}
-                className="inline-flex items-center rounded-full p-[1px] mb-6 bg-gradient-to-r from-violet-400 via-pink-400 to-orange-400"
-              >
-                <div className="inline-flex items-center gap-2 rounded-full px-4 py-1.5 bg-[#0a0a12]/80">
-                  <Sparkles className="w-3.5 h-3.5 text-violet-300" />
-                  <span className="text-xs font-bold bg-gradient-to-r from-violet-100 via-pink-100 to-orange-100 bg-clip-text text-transparent">
-                    {translateEditable(content?.hero_badge_text, "AI-Powered Social Media Content")}
-                  </span>
-                </div>
-              </motion.div>
-
-              <motion.h1
-                initial="hidden"
-                animate="visible"
-                variants={fadeUp}
-                custom={1}
-                className="text-5xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-[1.15] mb-6 max-w-3xl mx-auto md:mx-0"
-              >
-                {(() => {
-                  const fullText = translateEditable(content?.hero_headline, "Create and Post Stunning Social Posts in Seconds");
-
-                  if (fullText.includes("**")) {
-                    const parts = fullText.split("**");
-                    return (
-                      <>
-                        {parts[0]}
-                        {renderHeroHighlight(parts[1])}
-                        {parts[2]}
-                      </>
-                    );
-                  }
-
-                  const words = fullText.trim().split(" ");
-                  if (words.length <= 2) {
-                    return (
-                      renderHeroHighlight(fullText)
-                    );
-                  }
-                  const lastTwo = words.slice(-2).join(" ");
-                  const rest = words.slice(0, -2).join(" ");
-                  return (
-                    <>
-                      {rest}{" "}
-                      {renderHeroHighlight(lastTwo)}
-                    </>
-                  );
-                })()}
-              </motion.h1>
-
-              <motion.p
-                initial="hidden"
-                animate="visible"
-                variants={fadeUp}
-                custom={2}
-                className="text-lg md:text-xl text-muted-foreground max-w-2xl mx-auto md:mx-0 mb-10 leading-relaxed"
-              >
-                {translateEditable(content?.hero_subtext, "Generate brand-consistent social media images and captions with AI. Just type your message, pick a style, and let the AI do the rest.")}
-              </motion.p>
-
-              <motion.div
-                initial="hidden"
-                animate="visible"
-                variants={fadeUp}
-                custom={3}
-                className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-3"
-              >
-                <motion.div
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 10 }}
-                >
-                  <Button
-                    size="lg"
-                    onClick={handleOpenSignup}
-                    className="text-base px-8 border-0 text-white font-semibold shadow-lg"
-                    style={{ background: "linear-gradient(45deg, #8b5cf6, #f472b6, #fb923c)" }}
-                    data-testid="hero-cta"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      {t("Start")}
-                      <ArrowRight className="w-4 h-4" />
-                    </span>
-                  </Button>
-                </motion.div>
-                <a href="#how-it-works">
-                  <Button variant="outline" size="lg" className="text-base px-8 hover-elevate" data-testid="hero-learn-more">
-                    {translateEditable(content?.hero_secondary_cta_text, "See How It Works")}
-                  </Button>
-                </a>
-              </motion.div>
-
-              {/* Mobile Hero Image */}
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ duration: 0.8, delay: 0.4 }}
-                className="md:hidden mt-8 mb-4 flex justify-center"
-              >
-                {content?.hero_image_url && (
-                  <motion.div
-                    animate={prefersReducedMotion ? undefined : { y: [0, -15, 0] }}
-                    transition={prefersReducedMotion ? undefined : { duration: 5, repeat: Infinity, ease: "easeInOut" }}
-                  >
-                    <img
-                      src={content.hero_image_url}
-                      alt={t("Platform Preview")}
-                      className="max-h-[400px] w-auto object-contain drop-shadow-[0_20px_50px_rgba(139,92,246,0.3)]"
-                    />
-                  </motion.div>
-                )}
-              </motion.div>
-
-              <motion.div
-                initial="hidden"
-                animate="visible"
-                variants={fadeUp}
-                custom={4}
-                className="mt-12 flex items-center justify-center md:justify-start gap-6 text-sm text-muted-foreground flex-wrap"
-              >
-                {[
-                  "No design skills needed",
-                  "Your brand, your colors",
-                  "Ready in under 30 seconds",
-                ].map((text) => (
-                  <div key={text} className="flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4 text-pink-300" />
-                    <span>{t(text)}</span>
-                  </div>
-                ))}
-              </motion.div>
+        <section className="relative isolate" onMouseMove={followPointer}>
+          {content?.background_variant === "alternative" && (
+            <div className="absolute inset-0 -z-10 overflow-hidden"><NeuralNetworkBackground className="absolute inset-0" /></div>
+          )}
+          <div className="mx-auto grid max-w-6xl items-center gap-x-8 gap-y-group px-6 pb-16 pt-12 md:grid-cols-[3fr_2fr] md:pb-28 md:pt-20">
+            <div>
+              <p className="bg-brand mb-6 inline-flex rounded-full p-px text-sm font-semibold">
+                <span className="flex items-center gap-2 rounded-full bg-background/80 px-4 py-1.5">
+                  <Sparkles aria-hidden="true" className="size-4 text-brand-pink" />{text(content?.hero_badge_text, "AI-Powered Social Media Content")}
+                </span>
+              </p>
+              <FadeUp>
+                <h1 className="font-display text-4xl font-extrabold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+                  <Highlight text={marked(content?.hero_headline, "Create and Post Stunning Social Posts in Seconds")} />
+                </h1>
+              </FadeUp>
+              <FadeUp order={1} className="mt-field max-w-xl text-lg leading-relaxed text-muted-foreground md:text-xl">
+                {text(content?.hero_subtext, "Generate brand-consistent social media images and captions with AI. Just type your message, pick a style, and let the AI do the rest.")}
+              </FadeUp>
+              <FadeUp order={2} className="mt-9 flex flex-wrap gap-3">
+                <StartButton size="lg" testId="hero-cta" />
+                <Button variant="outline" size="lg" asChild data-testid="hero-learn-more">
+                  <a href="#how-it-works">{text(content?.hero_secondary_cta_text, "See How It Works")}</a>
+                </Button>
+              </FadeUp>
+              <FadeUp order={3}>
+                <ul className="mt-group flex flex-wrap gap-x-6 gap-y-3 text-sm text-muted-foreground">
+                  {PROMISES.map(promise => (
+                    <li key={promise} className="flex items-center gap-2"><CheckCircle2 aria-hidden="true" className="size-4 text-brand-pink" />{t(promise)}</li>
+                  ))}
+                </ul>
+              </FadeUp>
             </div>
-
-            <div className="hidden md:block relative mt-1 lg:mt-2 xl:mt-3 -ml-20 lg:-ml-32 xl:-ml-48 min-w-[420px] lg:min-w-[480px] xl:min-w-[540px] z-10">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.9, x: 40 }}
-                animate={{ opacity: 1, scale: 1, x: 0 }}
-                transition={{ duration: 0.8, delay: 0.4, ease: "easeOut" }}
-                className="relative z-10"
-              >
-                {content?.hero_image_url && (
-                  <div className="relative flex justify-center lg:justify-end">
-                    <motion.div
-                      animate={prefersReducedMotion ? undefined : { y: [0, -22, 0] }}
-                      transition={prefersReducedMotion ? undefined : { duration: 5, repeat: Infinity, ease: "easeInOut" }}
-                    >
-                      <img
-                        src={content.hero_image_url}
-                        alt={t("Platform Preview")}
-                        className="w-[340px] lg:w-[400px] xl:w-[450px] h-auto object-contain drop-shadow-[0_20px_50px_rgba(139,92,246,0.3)]"
-                      />
-                    </motion.div>
-                  </div>
-                )}
-              </motion.div>
-
-              <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-violet-600/5 rounded-full blur-[120px] -z-10 animate-pulse" />
-            </div>
+            <Picture src={content?.hero_image_url} alt={t("Platform Preview")} className="max-w-80 md:max-w-[28rem]" />
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="relative border-t bg-slate-50 dark:bg-white/[0.03]">
-        <div className="max-w-6xl mx-auto px-6 py-20 md:py-28">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-100px" }}
-            variants={fadeUp}
-            custom={0}
-            className="text-center mb-14"
-          >
-            <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">
-              {(() => {
-                const fullText = translateEditable(content?.features_title, "Everything You Need to Automate Content");
-
-                if (fullText.includes("**")) {
-                  const parts = fullText.split("**");
-                  return (
-                    <>
-                      {parts[0]}
-                      {renderHeroHighlight(parts[1])}
-                      {parts[2]}
-                    </>
-                  );
-                }
-
-                const words = fullText.trim().split(" ");
-                if (words.length <= 2) {
-                  return (
-                    renderHeroHighlight(fullText)
-                  );
-                }
-                const lastTwo = words.slice(-2).join(" ");
-                const rest = words.slice(0, -2).join(" ");
-                return (
-                  <>
-                    {rest}{" "}
-                    {renderHeroHighlight(lastTwo)}
-                  </>
-                );
-              })()}
-            </h2>
-            <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              {translateEditable(content?.features_subtitle, "From brand setup to publish-ready graphics, every feature is designed to save you time and keep your content on-brand.")}
-            </p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {FEATURES.map((feature, i) => (
-              <motion.div
-                key={feature.title}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, margin: "-50px" }}
-                variants={fadeUp}
-                custom={i}
-              >
-                <Card className="h-full hover-elevate border-border/50">
-                  <CardContent className="p-6">
-                    <div
-                      className="w-10 h-10 rounded-lg flex items-center justify-center mb-4"
-                      style={{ background: "linear-gradient(45deg, rgba(196,181,253,0.25), rgba(251,207,232,0.25), rgba(254,215,170,0.25))" }}
-                    >
-                      <feature.icon className="w-5 h-5 text-pink-300" />
-                    </div>
-                    <h3 className="font-semibold text-base mb-2">{t(feature.title)}</h3>
-                    <p className="text-sm text-muted-foreground leading-relaxed">
-                      {t(feature.description)}
-                    </p>
-                  </CardContent>
+        <SiteSection band title={<Highlight text={marked(content?.features_title, "Everything You Need to Automate Content")} />}
+          description={text(content?.features_subtitle, "From brand setup to publish-ready graphics, every feature is designed to save you time and keep your content on-brand.")}>
+          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map(({ icon, title, description: detail }) => (
+              <li key={title}>
+                <Card className="h-full bg-background p-6">
+                  <IconTile brand icon={icon} className="mb-5" />
+                  <h3 className="section-title">{t(title)}</h3>
+                  <p className="mt-2 leading-relaxed text-muted-foreground">{t(detail)}</p>
                 </Card>
-              </motion.div>
+              </li>
             ))}
-          </div>
-        </div>
-      </section>
+          </ul>
+        </SiteSection>
 
-      <section id="how-it-works" className="border-t relative overflow-hidden">
-        <div className="absolute inset-0 -z-10">
-          <div className="absolute left-0 top-1/2 w-[400px] h-[400px] rounded-full blur-3xl" style={{ background: "radial-gradient(circle, rgba(196,181,253,0.1) 0%, transparent 70%)" }} />
-          <div className="absolute right-0 top-1/3 w-[300px] h-[300px] rounded-full blur-3xl" style={{ background: "radial-gradient(circle, rgba(254,215,170,0.1) 0%, transparent 70%)" }} />
-        </div>
-        <div className="max-w-6xl mx-auto px-6 py-20 md:py-28">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-100px" }}
-            variants={fadeUp}
-            custom={0}
-            className="text-center mb-14"
-          >
-            <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">
-              {translateEditable(content?.how_it_works_title, "How It Works")}
-            </h2>
-            <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              {translateEditable(content?.how_it_works_subtitle, "Three simple steps from idea to publish-ready social media content.")}
-            </p>
-          </motion.div>
+        <SiteSection id="how-it-works" title={text(content?.how_it_works_title, "How It Works")}
+          description={text(content?.how_it_works_subtitle, "Three simple steps from idea to publish-ready social media content.")}>
+          <ol className="grid gap-x-12 gap-y-group md:grid-cols-3">
+            {STEPS.map((step, index) => (
+              <li key={step.title} className="relative">
+                <span aria-hidden="true" className="text-brand-pastel block font-display text-7xl font-black leading-none">{`0${index + 1}`}</span>
+                <h3 className="section-title mt-4">{t(step.title)}</h3>
+                <p className="mt-2 leading-relaxed text-muted-foreground">{t(step.description)}</p>
+                {index < STEPS.length - 1 && <ArrowRight aria-hidden="true" className="absolute -right-9 top-6 hidden size-5 text-muted-foreground/60 md:block" />}
+              </li>
+            ))}
+          </ol>
+        </SiteSection>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {STEPS.map((step, i) => (
-              <motion.div
-                key={step.number}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, margin: "-50px" }}
-                variants={fadeUp}
-                custom={i}
-                className="relative"
-              >
-                <div
-                  className="text-6xl font-extrabold mb-3 tracking-tight bg-clip-text text-transparent"
-                  style={{ backgroundImage: "linear-gradient(45deg, #c4b5fd, #fbcfe8, #fed7aa)" }}
-                >
-                  {step.number}
-                </div>
-                <h3 className="font-semibold text-lg mb-2">{t(step.title)}</h3>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {t(step.description)}
-                </p>
-                {i < STEPS.length - 1 && (
-                  <div className="hidden md:block absolute top-8 -right-4 w-8">
-                    <ArrowRight className="w-5 h-5 text-muted-foreground/30" />
+        <SiteSection band title={text(content?.testimonials_title, "Loved by Everybody")}
+          description={text(content?.testimonials_subtitle, "See what our users are saying about their experience.")}>
+          <div className="grid gap-5 md:grid-cols-3">
+            {TESTIMONIALS.map(testimonial => (
+              <Card key={testimonial.name} className="bg-background p-6">
+                <figure className="flex h-full flex-col">
+                  <div className="mb-4 flex gap-1" role="img" aria-label="5/5">
+                    {[1, 2, 3, 4, 5].map(star => <Star key={star} aria-hidden="true" className="size-4 fill-warning text-warning" />)}
                   </div>
-                )}
-              </motion.div>
+                  <blockquote className="mb-6 text-lg leading-relaxed">“{t(testimonial.text)}”</blockquote>
+                  <figcaption className="mt-auto flex items-center gap-3 text-sm">
+                    <EntityAvatar name={testimonial.name} round className="bg-brand-pastel text-on-brand-pastel" />
+                    <span><span className="block font-semibold">{testimonial.name}</span><span className="text-muted-foreground">{t(testimonial.role)}</span></span>
+                  </figcaption>
+                </figure>
+              </Card>
             ))}
           </div>
-        </div>
-      </section>
+        </SiteSection>
 
-      <section className="border-t bg-slate-50 dark:bg-white/[0.03]">
-        <div className="max-w-6xl mx-auto px-6 py-20 md:py-28">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-100px" }}
-            variants={fadeUp}
-            custom={0}
-            className="text-center mb-14"
-          >
-            <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">
-              {translateEditable(content?.testimonials_title, "Loved by Everybody")}
-            </h2>
-            <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              {translateEditable(content?.testimonials_subtitle, "See what our users are saying about their experience.")}
-            </p>
-          </motion.div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            {TESTIMONIALS.map((testimonial, i) => (
-              <motion.div
-                key={testimonial.name}
-                initial="hidden"
-                whileInView="visible"
-                viewport={{ once: true, margin: "-50px" }}
-                variants={fadeUp}
-                custom={i}
-              >
-                <Card className="h-full border-border/50">
-                  <CardContent className="p-6">
-                    <div className="flex gap-0.5 mb-3">
-                      {Array.from({ length: testimonial.stars }).map((_, j) => (
-                        <Star
-                          key={j}
-                          className="w-4 h-4 fill-amber-300 text-amber-300"
-                        />
-                      ))}
-                    </div>
-                    <p className="text-sm leading-relaxed mb-4">"{t(testimonial.text)}"</p>
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="w-8 h-8 rounded-full flex items-center justify-center text-violet-800 text-xs font-bold flex-shrink-0"
-                        style={{ background: "linear-gradient(45deg, #c4b5fd, #fbcfe8, #fed7aa)" }}
-                      >
-                        {testimonial.name[0]}
-                      </div>
-                      <div>
-                        <p className="text-sm font-semibold">{testimonial.name}</p>
-                        <p className="text-xs text-muted-foreground">{t(testimonial.role)}</p>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="border-t">
-        <div className="max-w-6xl mx-auto px-6 py-20 md:py-28">
-          <motion.div
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-100px" }}
-            variants={fadeUp}
-            custom={0}
-            className="relative max-w-3xl mx-auto rounded-2xl px-8 md:px-12 pt-12 pb-6 md:py-2 transition-all duration-500 bg-gray-50 border border-border/50"
-          >
-            <div className="absolute inset-0 pointer-events-none -z-10 bg-gradient-to-br from-gray-50 to-gray-100/50" />
-
-            <div className="relative z-10 grid grid-cols-1 md:grid-cols-[7fr_3fr] gap-4 items-center">
-              <div className="text-center md:text-left">
-                <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-2 text-slate-900">
-                  {translateEditable(content?.cta_title, "Ready to Automate Your Content?")}
+        <section className="border-t">
+          <div className="mx-auto max-w-6xl px-6 pb-32 pt-16 md:py-40">
+            <div className="grid items-center gap-x-8 gap-y-field surface-light rounded-3xl p-8 md:grid-cols-[2fr_1fr] md:p-14">
+              <div>
+                <h2 className="font-display text-4xl font-extrabold leading-tight tracking-tight">
+                  {text(content?.cta_title, "Ready to Automate Your Content?")}
                 </h2>
-                <p className="text-lg text-slate-700 mb-4">
-                  {translateEditable(content?.cta_subtitle, "Join thousands of marketers who create branded social media content in seconds, not hours.")}
+                <p className="mb-field mt-4 max-w-xl text-lg opacity-80">
+                  {text(content?.cta_subtitle, "Join thousands of marketers who create branded social media content in seconds, not hours.")}
                 </p>
-
-                <motion.div
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 10 }}
-                  className="inline-block"
-                >
-                  <Button
-                    size="lg"
-                    onClick={handleOpenSignup}
-                    className="text-base px-8 border-0 text-white font-semibold shadow-md"
-                    style={{ background: "linear-gradient(45deg, #8b5cf6, #f472b6, #fb923c)" }}
-                    data-testid="cta-bottom"
-                  >
-                    <span className="inline-flex items-center gap-2">
-                      {t("Start")}
-                      <ArrowRight className="w-4 h-4" />
-                    </span>
-                  </Button>
-                </motion.div>
+                <StartButton size="lg" testId="cta-bottom" />
               </div>
-
-              {content?.cta_image_url && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.9, x: 20 }}
-                  whileInView={{ opacity: 1, scale: 1, x: 0 }}
-                  viewport={{ once: true }}
-                  transition={{ duration: 0.8, delay: 0.2 }}
-                  className="flex justify-center md:justify-end"
-                >
-                  <motion.div
-                    animate={prefersReducedMotion ? undefined : { y: [0, -15, 0] }}
-                    transition={prefersReducedMotion ? undefined : { duration: 6, repeat: Infinity, ease: "easeInOut" }}
-                  >
-                    <img
-                      src={content.cta_image_url}
-                      alt={t("CTA Preview")}
-                      className="w-full max-w-[200px] md:max-w-none md:w-[260px] lg:w-[300px] h-auto object-contain drop-shadow-[0_20px_50px_rgba(139,92,246,0.2)] -mb-28 md:-mt-16 md:-mb-24 md:-mr-20 lg:-mr-24"
-                    />
-                  </motion.div>
-                </motion.div>
-              )}
+              <Picture src={content?.cta_image_url} alt={t("CTA Preview")} className={cn("max-w-52 md:max-w-xs", content?.cta_image_url && "-mb-20 md:-my-24")} />
             </div>
-          </motion.div>
-        </div>
-      </section>
-
-      <footer className="border-t">
-        <div className="max-w-6xl mx-auto px-6 py-10">
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-              <div onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>
-                <Logo
-                  logoUrl={content?.logo_url || settings?.logo_url}
-                  altLogoUrl={content?.alt_logo_url}
-                  imageClassName="h-7 w-auto"
-                  fallbackIconClassName="w-7 h-7 rounded-md"
-                  fallbackSparklesClassName="w-3.5 h-3.5"
-                  fallbackTextClassName="text-sm font-semibold"
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-muted-foreground">
-                <span>{appName}</span>
-                <a
-                  href={privacyHref}
-                  className="transition-colors hover:text-foreground"
-                  target={privacyExternal ? "_blank" : undefined}
-                  rel={privacyExternal ? "noreferrer noopener" : undefined}
-                >
-                  {t("Privacy Policy")}
-                </a>
-                <a
-                  href={termsHref}
-                  className="transition-colors hover:text-foreground"
-                  target={termsExternal ? "_blank" : undefined}
-                  rel={termsExternal ? "noreferrer noopener" : undefined}
-                >
-                  {t("Terms of Service")}
-                </a>
-              </div>
-            </div>
-            <p className="text-center text-xs text-muted-foreground">
-              &copy; {currentYear} {appName || t("This Service")}. {t("All rights reserved.")}
-            </p>
           </div>
-        </div>
-      </footer>
-    </div>
+        </section>
+      </SiteShell>
+    </MotionConfig>
   );
 }

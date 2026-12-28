@@ -2,6 +2,7 @@ import type { EditPostRequest, EditSlideRequest, GenerationParams } from "@share
 
 export function buildQuickRemakeRequest(params: {
   postId: string;
+  versionId?: string | null;
   contentLanguage: string;
   mediaType: "image" | "video";
   aiPromptUsed: string;
@@ -17,6 +18,7 @@ export function buildQuickRemakeRequest(params: {
 
   return {
     post_id: params.postId,
+    version_id: params.versionId,
     edit_prompt: `${baseGoal}\nOriginal generation intent:\n${params.aiPromptUsed}`,
     content_language: params.contentLanguage as EditPostRequest["content_language"],
     source: "quick_remake",

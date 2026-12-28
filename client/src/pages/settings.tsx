@@ -1,30 +1,30 @@
-import { useState, useEffect, useCallback } from "react";
+import { BrandColorsEditor } from "@/components/brand-colors-editor";
+import { MediaDropzone } from "@/components/ui/media-dropzone";
+import { FormField } from "@/components/ui/form-field";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { IconAction } from "@/components/ui/icon-action";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SaveButton } from "@/components/ui/save-button";
+import { SettingsPanel, SettingsSection, SettingsActions } from "@/components/ui/settings-panel";
+import { Spinner, LoadingState } from "@/components/ui/spinner";
+import { useState, useEffect, useMemo } from "react";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useSearch } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { GenerationProviderSettingsCard } from "@/components/generation-provider-settings";
-import { SocialAccountIdentity, SocialSettingsLayout, SocialSettingsSection } from "@/components/social-settings-layout";
-import { supabase } from "@/lib/supabase";
-import { uploadViaPresign } from "@/lib/upload";
+import { ZernioKeyLink, SocialAccountList, ConnectAccountButtons } from "@/components/social-account";
+import { TextChoice } from "@/components/post-form-parts";
+import { identityConfig, supabase } from "@/lib/supabase";
+import { SignInMethodsCard } from "@/components/sign-in-methods-card";
+import { IMAGE_ACCEPT, uploadViaPresign } from "@/lib/upload";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getSettingsNavGroups, resolveSettingsSection, SettingsPageLayout } from "@/components/settings-page-layout";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ColorPicker } from "@/components/ui/color-picker";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
 import { useTranslation } from "@/hooks/useTranslation";
-import {
-  Loader2,
-  Check,
-  Upload,
-  ImageIcon,
-  X,
-  ShieldCheck,
-  Trash2,
-} from "lucide-react";
+import { Building2, ImagePlus, Trash2, X } from "lucide-react";
 import {
   DEFAULT_STYLE_CATALOG,
   type StyleCatalog,
@@ -32,20 +32,9 @@ import {
   type SocialAccount,
   type SocialStatusResponse,
 } from "@shared/schema";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { SocialPlatformIcon } from "@/components/social-platform-icon";
-import { SOCIAL_PLATFORMS, SOCIAL_PLATFORM_NAMES, type SocialPlatform } from "@shared/social-platforms";
+import { type SocialPlatform } from "@shared/social-platforms";
 
 function isValidHex(val: string) {
   return /^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/.test(val);
@@ -65,6 +54,7 @@ export default function SettingsPage() {
   const { user, session, profile, brand, refreshBrand, refreshProfile } = useAuth();
   const { toast } = useToast();
   const { t } = useTranslation();
+  const identity = identityConfig();
   const [, navigate] = useLocation();
   const search = useSearch();
   const activeSection = new URLSearchParams(search).get("social_connected")
@@ -74,12 +64,13 @@ export default function SettingsPage() {
   const [colors, setColors] = useState<string[]>([
     brand?.color_1 || "#000000",
     brand?.color_2 || "#6B7280",
+    ...[brand?.color_3, brand?.color_4].filter((color): color is string => !!color),
   ]);
   const [savingColors, setSavingColors] = useState(false);
 
   const [logoFile, setLogoFile] = useState<File | null>(null);
-  const [logoPreview, setLogoPreview] = useState<string | null>(null);
-  const [isLogoDragActive, setIsLogoDragActive] = useState(false);
+  const logoPreview = useMemo(() => logoFile && URL.createObjectURL(logoFile), [logoFile]);
+  useEffect(() => () => { if (logoPreview) URL.revokeObjectURL(logoPreview); }, [logoPreview]);
   const [savingLogo, setSavingLogo] = useState(false);
 
   const [companyName, setCompanyName] = useState(brand?.company_name || "");
@@ -96,7 +87,6 @@ export default function SettingsPage() {
 
   // Phase 19 (SET-02 + SET-03): Style tab state — reference photos + style description
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [isPhotoDragActive, setIsPhotoDragActive] = useState(false);
   const [styleDescription, setStyleDescription] = useState(brand?.style_description ?? "");
   const [savingStyleDesc, setSavingStyleDesc] = useState(false);
 
@@ -159,7 +149,7 @@ export default function SettingsPage() {
     queryKey: ["/api/style-catalog"],
   });
   const styles = styleCatalog?.styles || DEFAULT_STYLE_CATALOG.styles;
-  const { data: refPhotos } = useQuery<BrandReferencePhotosResponse>({
+  const { data: refPhotos, isError: failedPhotos, refetch: retryPhotos, isLoading: loadingPhotos } = useQuery<BrandReferencePhotosResponse>({
     queryKey: ["/api/brand/reference-photos"],
     enabled: !!brand,
   });
@@ -177,49 +167,14 @@ export default function SettingsPage() {
   );
   const hasPasswordProvider = authProviders.includes("email");
 
-  useEffect(() => {
-    if (brand) {
-      const brandColors = [brand.color_1, brand.color_2];
-      if (brand.color_3) brandColors.push(brand.color_3);
-      if (brand.color_4) brandColors.push(brand.color_4);
-      setColors(brandColors);
-      setCompanyName(brand.company_name);
-      setCompanyType(brand.company_type);
-      setBrandStyle(brand.mood);
-      setStyleDescription(brand.style_description ?? "");
-    }
-  }, [brand]);
-
-  const handleLogoFile = useCallback((file: File | null | undefined) => {
-    if (file) {
-      setLogoFile(file);
-      const reader = new FileReader();
-      reader.onload = () => setLogoPreview(reader.result as string);
-      reader.readAsDataURL(file);
-    }
-  }, []);
-
-  const handleLogoSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    handleLogoFile(e.target.files?.[0]);
-    e.target.value = "";
-  }, [handleLogoFile]);
-
-  const handleLogoDrop = useCallback((e: React.DragEvent<HTMLLabelElement>) => {
-    e.preventDefault();
-    setIsLogoDragActive(false);
-    handleLogoFile(e.dataTransfer.files?.[0]);
-  }, [handleLogoFile]);
-
-  const handleLogoDragOver = useCallback((e: React.DragEvent<HTMLLabelElement>) => {
-    e.preventDefault();
-    if (!isLogoDragActive) {
-      setIsLogoDragActive(true);
-    }
-  }, [isLogoDragActive]);
-
-  const handleLogoDragLeave = useCallback(() => {
-    setIsLogoDragActive(false);
-  }, []);
+  // This page is keyed by the signed-in account. Refreshes after one save
+  // must leave edits made in other sections alone.
+  const savedColors = [brand?.color_1, brand?.color_2, brand?.color_3, brand?.color_4].filter(Boolean);
+  useUnsavedChanges(Boolean(logoFile || uploadingPhoto || newPassword || confirmPassword || zernioKeyInput ||
+    geminiApiKey.trim() !== (profile?.api_key ?? "") || openrouterApiKey.trim() !== (profile?.openrouter_api_key ?? "") ||
+    (brand && (companyName.trim() !== brand.company_name || companyType.trim() !== brand.company_type ||
+      brandStyle !== brand.mood || styleDescription.trim() !== (brand.style_description ?? "") ||
+      colors.join() !== savedColors.join()))));
 
   async function handleSaveLogo() {
     if (!brand || !logoFile || !user) return;
@@ -247,7 +202,6 @@ export default function SettingsPage() {
     } else {
       await refreshBrand();
       setLogoFile(null);
-      setLogoPreview(null);
       toast({ title: t("Logo updated successfully") });
     }
   }
@@ -311,13 +265,6 @@ export default function SettingsPage() {
     }
   }
 
-  function handleHexInput(val: string, index: number) {
-    const trimmed = val.startsWith("#") ? val : `#${val}`;
-    const newColors = [...colors];
-    newColors[index] = trimmed;
-    setColors(newColors);
-  }
-
   async function handleSetPassword() {
     if (!newPassword || !confirmPassword) {
       toast({ title: t("Please fill in all fields"), variant: "destructive" });
@@ -353,21 +300,18 @@ export default function SettingsPage() {
   }
 
   async function handleDeleteAccount() {
-    const sb = supabase();
-    const { data: { session } } = await sb.auth.getSession();
-    if (!session) return;
+    if (deletingAccount) return;
     setDeletingAccount(true);
-    const res = await fetch("/api/account", {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${session.access_token}` },
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      toast({ title: t("Failed to delete account"), description: body.message, variant: "destructive" });
+    try {
+      await apiRequest("DELETE", "/api/account");
+      setShowDeleteDialog(false);
+      const { error } = await supabase().auth.signOut();
+      if (error) toast({ title: t("Sign out failed. Try again."), variant: "destructive" });
+    } catch {
+      toast({ title: t("Failed to delete account"), variant: "destructive" });
+    } finally {
       setDeletingAccount(false);
-      return;
     }
-    await sb.auth.signOut();
   }
 
   // Phase 19 (SET-02): upload reference photo
@@ -383,37 +327,47 @@ export default function SettingsPage() {
     }
     setUploadingPhoto(true);
 
-    let publicUrl: string;
     try {
-      publicUrl = await uploadViaPresign({ kind: "brand-reference", file });
+      const publicUrl = await uploadViaPresign({ kind: "brand-reference", file });
+      await apiRequest("POST", "/api/brand/reference-photos", { photo_url: publicUrl });
+      await retryPhotos();
     } catch (uploadError) {
       toast({
         title: t("Upload failed"),
         description: uploadError instanceof Error ? uploadError.message : String(uploadError),
         variant: "destructive",
       });
+    } finally {
       setUploadingPhoto(false);
-      return;
     }
-
-    await apiRequest("POST", "/api/brand/reference-photos", { photo_url: publicUrl });
-    queryClient.invalidateQueries({ queryKey: ["/api/brand/reference-photos"] });
-    setUploadingPhoto(false);
   }
 
   async function handleDeletePhoto(photoId: string) {
-    await apiRequest("DELETE", `/api/brand/reference-photos/${photoId}`);
-    queryClient.invalidateQueries({ queryKey: ["/api/brand/reference-photos"] });
+    if (uploadingPhoto || !window.confirm(t("Remove this reference photo?"))) return;
+    setUploadingPhoto(true);
+    try {
+      await apiRequest("DELETE", `/api/brand/reference-photos/${photoId}`);
+      await retryPhotos();
+    } catch {
+      toast({ title: t("Could not remove the photo."), variant: "destructive" });
+    } finally {
+      setUploadingPhoto(false);
+    }
   }
 
   async function handleSaveStyleDescription() {
     setSavingStyleDesc(true);
-    await apiRequest("PATCH", "/api/brand/style-description", {
-      style_description: styleDescription.trim() || null,
-    });
-    await refreshBrand();
-    setSavingStyleDesc(false);
-    toast({ title: t("Style description saved") });
+    try {
+      await apiRequest("PATCH", "/api/brand/style-description", {
+        style_description: styleDescription.trim() || null,
+      });
+      await refreshBrand();
+      toast({ title: t("Style description saved") });
+    } catch {
+      toast({ title: t("Could not save the style description."), variant: "destructive" });
+    } finally {
+      setSavingStyleDesc(false);
+    }
   }
 
   async function handleSaveGeminiApiKey() {
@@ -537,746 +491,223 @@ export default function SettingsPage() {
       activeSection={activeSection}
       titleTestId="text-settings-title"
     >
-      {activeSection === "info" && (
-        <div className="space-y-6">
-          {brand ? (
-            <>
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">{t("Company Information")}</CardTitle>
-                  <CardDescription>
-                    {t("Your company details used in AI-generated content")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="company-name">{t("Company Name")}</Label>
-                    <Input
-                      id="company-name"
-                      value={companyName}
-                      onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder={t("e.g., Acme Inc")}
-                      data-testid="input-company-name"
-                    />
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="company-type">{t("Industry / Type")}</Label>
-                    <Input
-                      id="company-type"
-                      value={companyType}
-                      onChange={(e) => setCompanyType(e.target.value)}
-                      placeholder={t("e.g., Tech Startup, Fashion Brand, Restaurant")}
-                      data-testid="input-company-type"
-                    />
-                  </div>
-
-                  <div className="space-y-3">
-                    <Label>{t("Style")}</Label>
-                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                      {styles.map(({ id, label, description }) => (
-                        <div
-                          key={id}
-                          className={`flex flex-col gap-1.5 p-4 rounded-xl border-2 cursor-pointer transition-all duration-200 ${brandStyle === id
-                            ? "border-primary bg-primary/5 shadow-sm"
-                            : "border-border/50 bg-card hover:border-primary/30 hover:bg-muted/30"
-                            }`}
-                          onClick={() => setBrandStyle(id)}
-                          data-testid={`brand-style-card-${id}`}
-                        >
-                          <span className="font-semibold text-sm">{t(label)}</span>
-                          <span className="text-xs text-muted-foreground leading-relaxed">{t(description)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end pt-2">
-                    <Button
-                      onClick={handleSaveBrandInfo}
-                      disabled={savingBrandInfo || !companyName.trim() || !companyType.trim() || !brandStyle.trim()}
-                      data-testid="button-save-brand-info"
-                    >
-                      {savingBrandInfo ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <Check className="w-4 h-4 mr-2" />
-                      )}
-                      {t("Save Info")}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4" />
-                    {t("Account Security")}
-                  </CardTitle>
-                  <CardDescription>
-                    {hasPasswordProvider
-                      ? t("Change your password to keep your account secure.")
-                      : t("Set a password to sign in with email/password in addition to social login.")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="rounded-md border border-border/60 bg-muted/20 p-3 text-sm">
-                    <p className="font-medium">{t("Email")}: {user?.email || "-"}</p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {t("Login methods")}: {authProviders.length ? authProviders.join(", ") : t("Unknown")}
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="space-y-2">
-                      <Label htmlFor="new-password">{t("New password")}</Label>
-                      <Input
-                        id="new-password"
-                        type="password"
-                        value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder={t("At least 6 characters")}
-                        data-testid="input-settings-new-password"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="confirm-password">{t("Confirm password")}</Label>
-                      <Input
-                        id="confirm-password"
-                        type="password"
-                        value={confirmPassword}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder={t("Repeat your password")}
-                        onKeyDown={(e) => e.key === "Enter" && handleSetPassword()}
-                        data-testid="input-settings-confirm-password"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end">
-                    <Button
-                      onClick={handleSetPassword}
-                      disabled={savingPassword}
-                      data-testid="button-settings-save-password"
-                    >
-                      {savingPassword ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <ShieldCheck className="w-4 h-4 mr-2" />
-                      )}
-                      {hasPasswordProvider ? t("Update Password") : t("Set Password")}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-              {usesOwnApiKey(profile) && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-lg">{t("OpenRouter API Key")}</CardTitle>
-                    <CardDescription>
-                      {t("Used by affiliate accounts when Xareable is selected for image and caption generation. Create a key at openrouter.ai/keys.")}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="openrouter-api-key">{t("OpenRouter API Key")}</Label>
-                      <Input
-                        id="openrouter-api-key"
-                        type="password"
-                        value={openrouterApiKey}
-                        onChange={(e) => setOpenrouterApiKey(e.target.value)}
-                        placeholder="sk-or-v1-..."
-                        data-testid="input-openrouter-api-key"
-                      />
-                    </div>
-                    <div className="flex justify-end">
-                      <Button
-                        onClick={handleSaveOpenrouterApiKey}
-                        disabled={savingOpenrouterKey}
-                        data-testid="button-save-openrouter-api-key"
-                      >
-                        {savingOpenrouterKey ? (
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        ) : (
-                          <Check className="w-4 h-4 mr-2" />
-                        )}
-                        {t("Save OpenRouter Key")}
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-              {usesOwnApiKey(profile) && (
-                <Card>
-                  <CardHeader>
-                    <CardTitle className="text-lg">{t("Gemini API Key (video only)")}</CardTitle>
-                    <CardDescription>
-                      {t("Used only for video generation and editing, which still call Google directly. Everything else uses your OpenRouter key above. Leave empty if you do not create videos.")}
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="gemini-api-key">{t("Gemini API key (used for video generation only)")}</Label>
-                      <Input
-                        id="gemini-api-key"
-                        type="password"
-                        value={geminiApiKey}
-                        onChange={(e) => setGeminiApiKey(e.target.value)}
-                        placeholder="AIza..."
-                        data-testid="input-gemini-api-key"
-                      />
-                    </div>
-                    <div className="flex justify-end">
-                      <Button
-                        onClick={handleSaveGeminiApiKey}
-                        disabled={savingGeminiKey}
-                        data-testid="button-save-gemini-api-key"
-                      >
-                        {savingGeminiKey ? (
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        ) : (
-                          <Check className="w-4 h-4 mr-2" />
-                        )}
-                        {t("Save Gemini Key")}
-                      </Button>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              {user && session?.user.id === user.id && (
-                <GenerationProviderSettingsCard key={user.id} userId={user.id} accessToken={session.access_token} />
-              )}
-
-              <Card className="border-destructive/40">
-                <CardHeader>
-                  <CardTitle className="text-lg flex items-center gap-2 text-destructive">
-                    <Trash2 className="w-4 h-4" />
-                    {t("Danger Zone")}
-                  </CardTitle>
-                  <CardDescription>
-                    {t("Permanently delete your account and all associated data. This action cannot be undone.")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button
-                    variant="destructive"
-                    onClick={() => setShowDeleteDialog(true)}
-                    data-testid="button-delete-account"
-                  >
-                    <Trash2 className="w-4 h-4 mr-2" />
-                    {t("Delete Account")}
-                  </Button>
-                </CardContent>
-              </Card>
-            </>
-          ) : (
-            <Card>
-              <CardContent className="py-8 text-center text-muted-foreground">
-                {t("No brand configured. Please complete onboarding first.")}
-              </CardContent>
-            </Card>
-          )}
-        </div>
+      {activeSection !== "social" && !brand && (
+        <EmptyState icon={Building2} title={t("No brand configured. Please complete onboarding first.")} />
       )}
 
-      {activeSection === "colors" && (
-        <div>
-          {brand ? (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">{t("Colors")}</CardTitle>
-                <CardDescription>
-                  {t("Colors used in your AI-generated posts (2-4 colors)")}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="flex flex-row gap-6 items-end">
-                  {colors.map((color, index) => (
-                    <div key={index} className="flex flex-col gap-2 w-20">
-                      <Label className="text-xs font-medium text-muted-foreground">
-                        {index === 0 ? t("Primary") : index === 1 ? t("Secondary") : `${t("Color")} ${index + 1}`}
-                      </Label>
-                      <div className="relative">
-                        <ColorPicker
-                          value={isValidHex(color) ? color : "#888888"}
-                          onChange={(newColor) => {
-                            const newColors = [...colors];
-                            newColors[index] = newColor;
-                            setColors(newColors);
-                          }}
-                          placeholder="#000000"
-                          showHexInput={false}
-                          buttonClassName="w-20 h-20"
-                          data-testid={`color-picker-${index}`}
-                        />
-                        {colors.length > 2 && (
-                          <button
-                            type="button"
-                            className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full border border-border bg-background/95 shadow-sm hover:bg-muted transition-colors z-10"
-                            onClick={() => setColors(colors.filter((_, i) => i !== index))}
-                            data-testid={`remove-color-${index}`}
-                          >
-                            <X className="h-3 w-3" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                  {colors.length < 4 && (
-                    <div className="flex flex-col gap-2 w-20">
-                      <Label className="text-xs font-medium text-muted-foreground">{t("Add")}</Label>
-                      <button
-                        type="button"
-                        onClick={() => setColors([...colors, "#9CA3AF"])}
-                        className="h-20 w-20 rounded-md border-2 border-dashed border-border flex items-center justify-center hover:bg-muted/50 transition-colors"
-                        data-testid="add-color-button"
-                      >
-                        <span className="text-xl text-muted-foreground">+</span>
-                      </button>
-                    </div>
-                  )}
-                </div>
+      {activeSection === "info" && brand && (
+        <SettingsPanel>
+          <SettingsSection id="company-information" title={t("Company Information")} description={t("Your company details used in AI-generated content")}
+            onSubmit={() => void handleSaveBrandInfo()}>
+            <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
+              <FormField label={t("Company Name")} htmlFor="company-name">
+                <Input id="company-name" value={companyName} onChange={(e) => setCompanyName(e.target.value)}
+                  placeholder={t("e.g., Acme Inc")} data-testid="input-company-name" />
+              </FormField>
+              <FormField label={t("Industry / Type")} htmlFor="company-type">
+                <Input id="company-type" value={companyType} onChange={(e) => setCompanyType(e.target.value)}
+                  placeholder={t("e.g., Tech Startup, Fashion Brand, Restaurant")} data-testid="input-company-type" />
+              </FormField>
+            </div>
+            <FormField label={t("Style")}>
+              <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
+                {styles.map(({ id, label, description }) => (
+                  <TextChoice key={id} label={t(label)} description={t(description)} selected={brandStyle === id}
+                    onClick={() => setBrandStyle(id)} data-testid={`brand-style-card-${id}`} />
+                ))}
+              </div>
+            </FormField>
+            <SaveButton pending={savingBrandInfo} disabled={!companyName.trim() || !companyType.trim() || !brandStyle.trim()} data-testid="button-save-brand-info">
+              {t("Save Info")}
+            </SaveButton>
+          </SettingsSection>
 
-                <div className="flex items-center justify-between gap-4 flex-wrap">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs text-muted-foreground">{t("Preview")}:</span>
-                    <div className="flex gap-1.5">
-                      {colors.map((color, index) => (
-                        <div
-                          key={index}
-                          className="w-6 h-6 rounded-sm border border-border"
-                          style={{ backgroundColor: isValidHex(color) ? color : "#888888" }}
-                          title={`${t("Color")} ${index + 1}`}
-                          data-testid={`preview-color-${index}`}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <Button
-                    onClick={handleSaveColors}
-                    disabled={savingColors}
-                    data-testid="button-save-colors"
-                  >
-                    {savingColors ? (
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    ) : (
-                      <Check className="w-4 h-4 mr-2" />
-                    )}
-                    {t("Save Colors")}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-          ) : (
-            <Card>
-              <CardContent className="py-8 text-center text-muted-foreground">
-                {t("No brand configured. Please complete onboarding first.")}
-              </CardContent>
-            </Card>
+          {identity ? <SignInMethodsCard config={identity} /> : (
+            <SettingsSection id="account-security" title={t("Account Security")} onSubmit={() => void handleSetPassword()}
+              description={hasPasswordProvider
+                ? t("Change your password to keep your account secure.")
+                : t("Set a password to sign in with email/password in addition to social login.")}>
+              <p className="text-sm text-muted-foreground">
+                <span className="font-medium text-foreground">{user?.email || "-"}</span>
+                {" · "}{t("Login methods")}: {authProviders.length ? authProviders.join(", ") : t("Unknown")}
+              </p>
+              <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
+                <FormField label={t("New password")} htmlFor="new-password">
+                  <Input id="new-password" type="password" autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder={t("At least 6 characters")} data-testid="input-settings-new-password" />
+                </FormField>
+                <FormField label={t("Confirm password")} htmlFor="confirm-password">
+                  <Input id="confirm-password" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder={t("Repeat your password")} data-testid="input-settings-confirm-password" />
+                </FormField>
+              </div>
+              <SaveButton pending={savingPassword} data-testid="button-settings-save-password">
+                {hasPasswordProvider ? t("Update Password") : t("Set Password")}
+              </SaveButton>
+            </SettingsSection>
           )}
-        </div>
+
+          {usesOwnApiKey(profile) && <>
+            <SettingsSection id="openrouter-key" title={t("OpenRouter API Key")} onSubmit={() => void handleSaveOpenrouterApiKey()}
+              description={t("Used by affiliate accounts when Xareable is selected for image and caption generation. Create a key at openrouter.ai/keys.")}>
+              <Input aria-labelledby="openrouter-key" type="password" autoComplete="off" value={openrouterApiKey}
+                onChange={(e) => setOpenrouterApiKey(e.target.value)} placeholder="sk-or-v1-..." data-testid="input-openrouter-api-key" />
+              <SaveButton pending={savingOpenrouterKey} data-testid="button-save-openrouter-api-key">{t("Save OpenRouter Key")}</SaveButton>
+            </SettingsSection>
+            <SettingsSection id="gemini-key" title={t("Gemini API Key (video only)")} onSubmit={() => void handleSaveGeminiApiKey()}
+              description={t("Used only for video generation and editing, which still call Google directly. Everything else uses your OpenRouter key above. Leave empty if you do not create videos.")}>
+              <Input aria-labelledby="gemini-key" type="password" autoComplete="off" value={geminiApiKey}
+                onChange={(e) => setGeminiApiKey(e.target.value)} placeholder="AIza..." data-testid="input-gemini-api-key" />
+              <SaveButton pending={savingGeminiKey} data-testid="button-save-gemini-api-key">{t("Save Gemini Key")}</SaveButton>
+            </SettingsSection>
+          </>}
+
+          {user && session?.user.id === user.id && (
+            <GenerationProviderSettingsCard key={user.id} userId={user.id} accessToken={session.access_token} />
+          )}
+
+          <SettingsSection id="delete-account" title={t("Delete Account")}
+            description={t("Permanently delete your account and all associated data. This action cannot be undone.")}>
+            <Button variant="destructive" onClick={() => setShowDeleteDialog(true)} data-testid="button-delete-account">
+              <Trash2 aria-hidden="true" />{t("Delete Account")}
+            </Button>
+          </SettingsSection>
+        </SettingsPanel>
       )}
 
-      {activeSection === "logo" && (
-        <div>
-          {brand ? (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">{t("Logo")}</CardTitle>
-                <CardDescription>
-                  {t("Your logo used in AI-generated posts")}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-3">
-                  <Label className="text-xs font-medium text-muted-foreground block">{t("Current Logo")}</Label>
-                  <div className="relative group w-32 h-32 rounded-xl border-2 border-border bg-muted/40 flex items-center justify-center overflow-hidden">
-                    {logoPreview ? (
-                      <img src={logoPreview} alt={t("New logo preview")} className="max-w-full max-h-full object-contain" data-testid="img-logo-new-preview" />
-                    ) : brand.logo_url ? (
-                      <img src={brand.logo_url} alt={t("Brand logo")} className="max-w-full max-h-full object-contain" data-testid="img-logo-current" />
-                    ) : (
-                      <ImageIcon className="w-8 h-8 text-muted-foreground/40" />
-                    )}
-
-                    {(logoPreview || brand.logo_url) && (
-                      <button
-                        type="button"
-                        onClick={() => { setLogoFile(null); setLogoPreview(null); }}
-                        className="absolute top-2 right-2 z-20 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background/95 shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
-                        data-testid="button-remove-logo"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-
-                    <label
-                      className={`absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-background/90 transition-opacity cursor-pointer ${isLogoDragActive ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}
-                      onDrop={handleLogoDrop}
-                      onDragOver={handleLogoDragOver}
-                      onDragLeave={handleLogoDragLeave}
-                    >
-                      <Upload className="w-5 h-5 text-muted-foreground" />
-                      <span className="text-xs text-muted-foreground px-2 text-center">
-                        {logoFile ? logoFile.name : t("PNG, JPG, SVG up to 5MB")}
-                      </span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={handleLogoSelect}
-                        className="hidden"
-                        data-testid="input-logo-file-settings"
-                      />
-                    </label>
-                  </div>
-
-                  {logoFile && (
-                    <Button
-                      onClick={handleSaveLogo}
-                      disabled={savingLogo}
-                      data-testid="button-save-logo"
-                    >
-                      {savingLogo ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <Check className="w-4 h-4 mr-2" />
-                      )}
-                      {t("Save Logo")}
-                    </Button>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          ) : (
-            <Card>
-              <CardContent className="py-8 text-center text-muted-foreground">
-                {t("No brand configured. Please complete onboarding first.")}
-              </CardContent>
-            </Card>
-          )}
-        </div>
+      {activeSection === "colors" && brand && (
+        <SettingsPanel>
+          <SettingsSection id="brand-colors" title={t("Colors")} description={t("Colors used in your AI-generated posts (2-4 colors)")}>
+            <BrandColorsEditor colors={colors} onChange={setColors} />
+            <SaveButton type="button" onClick={handleSaveColors} pending={savingColors} data-testid="button-save-colors">{t("Save Colors")}</SaveButton>
+          </SettingsSection>
+        </SettingsPanel>
       )}
 
-      {activeSection === "style" && (
-        <div className="space-y-6">
-          {brand ? (
-            <>
-              {/* Card 1: Reference Photos */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">{t("Style References")}</CardTitle>
-                  <CardDescription>
-                    {t("Up to 10 reference photos used to style your AI-generated content")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3">
-                    {/* Filled slots — existing photos */}
-                    {photos.map((photo) => (
-                      <div key={photo.id} className="relative group aspect-square rounded-xl border-2 border-border overflow-hidden">
-                        <img
-                          src={photo.photo_url}
-                          alt={t("Reference photo")}
-                          className="w-full h-full object-cover"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleDeletePhoto(photo.id)}
-                          className="absolute top-1 right-1 z-10 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-background/95 shadow-sm opacity-0 group-hover:opacity-100 transition-opacity"
-                          data-testid="button-delete-reference-photo"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    ))}
-                    {/* Empty slots up to 10 */}
-                    {photos.length < 10 && Array.from({ length: 10 - photos.length }).map((_, i) => (
-                      <label
-                        key={`empty-${i}`}
-                        className={`aspect-square rounded-xl border-2 border-dashed flex items-center justify-center cursor-pointer transition-colors ${isPhotoDragActive ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/30"} ${uploadingPhoto && i === 0 ? "opacity-50 pointer-events-none" : ""}`}
-                        onDrop={(e) => { e.preventDefault(); setIsPhotoDragActive(false); const file = e.dataTransfer.files?.[0]; if (file) handleUploadPhoto(file); }}
-                        onDragOver={(e) => { e.preventDefault(); setIsPhotoDragActive(true); }}
-                        onDragLeave={() => setIsPhotoDragActive(false)}
-                        data-testid={i === 0 ? "label-upload-reference-photo" : undefined}
-                      >
-                        {uploadingPhoto && i === 0 ? (
-                          <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-                        ) : (
-                          <span className="text-xl text-muted-foreground">+</span>
-                        )}
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) => { const file = e.target.files?.[0]; if (file) handleUploadPhoto(file); e.target.value = ""; }}
-                        />
-                      </label>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
+      {activeSection === "logo" && brand && (
+        <SettingsPanel>
+          <SettingsSection id="brand-logo" title={t("Logo")} description={t("Your logo used in AI-generated posts")}>
+            <MediaDropzone className="max-w-md" label={t("Upload logo")} hint={t("PNG, JPG, WEBP or GIF up to 5MB")} accept={IMAGE_ACCEPT}
+              previewUrl={logoPreview || brand.logo_url} pending={savingLogo} onFiles={([file]) => setLogoFile(file)}
+              onRemove={logoPreview ? () => setLogoFile(null) : undefined}
+              testId="brand-logo-upload" inputTestId="input-logo-file-settings" />
+            {logoFile && (
+              <SaveButton type="button" onClick={handleSaveLogo} pending={savingLogo} data-testid="button-save-logo">{t("Save Logo")}</SaveButton>
+            )}
+          </SettingsSection>
+        </SettingsPanel>
+      )}
 
-              {/* Card 2: Style Description */}
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">{t("Visual Style")}</CardTitle>
-                  <CardDescription>
-                    {t("Describe your visual style in words — used as context in AI generation")}
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <Textarea
-                    value={styleDescription}
-                    onChange={(e) => setStyleDescription(e.target.value)}
-                    maxLength={1000}
-                    placeholder={t("e.g., Clean and minimalist with warm earthy tones, natural textures...")}
-                    className="min-h-[120px]"
-                    data-testid="textarea-style-description"
-                  />
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">{styleDescription.length}/1000</span>
-                    <Button
-                      onClick={handleSaveStyleDescription}
-                      disabled={savingStyleDesc}
-                      data-testid="button-save-style-description"
-                    >
-                      {savingStyleDesc ? (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      ) : (
-                        <Check className="w-4 h-4 mr-2" />
-                      )}
-                      {t("Save Style")}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </>
-          ) : (
-            <Card>
-              <CardContent className="py-8 text-center text-muted-foreground">
-                {t("No brand configured. Please complete onboarding first.")}
-              </CardContent>
-            </Card>
-          )}
-        </div>
+      {activeSection === "style" && brand && (
+        <SettingsPanel>
+          <SettingsSection id="style-references" title={t("Style References")} badge={<Badge variant="secondary">{photos.length} / 10</Badge>}
+            description={t("Up to 10 reference photos used to style your AI-generated content")}>
+            {loadingPhotos && <LoadingState />}
+            {failedPhotos && <Button variant="outline" onClick={() => void retryPhotos()}>{t("Retry")} · {t("Style References")}</Button>}
+            <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 xl:grid-cols-5">
+              {photos.map((photo) => (
+                <div key={photo.id} className="group relative aspect-square overflow-hidden rounded-xl border">
+                  <img src={photo.photo_url} alt={t("Reference photo")} className="h-full w-full object-cover" />
+                  <IconAction icon={X} label={t("Remove")} variant="overlay" onHover onClick={() => handleDeletePhoto(photo.id)}
+                    className="absolute right-1.5 top-1.5 text-white hover:text-white" data-testid="button-delete-reference-photo" />
+                </div>
+              ))}
+              {!loadingPhotos && !failedPhotos && photos.length < 10 && (
+                <MediaDropzone className="aspect-square h-auto" label={t("Add photo")} hint={t("Up to 5MB")} icon={ImagePlus} accept={IMAGE_ACCEPT}
+                  pending={uploadingPhoto} onFiles={([file]) => handleUploadPhoto(file)} testId="label-upload-reference-photo" />
+              )}
+            </div>
+          </SettingsSection>
+          <SettingsSection id="visual-style" title={t("Visual Style")} onSubmit={() => void handleSaveStyleDescription()}
+            description={t("Describe your visual style in words — used as context in AI generation")}>
+            <Textarea aria-labelledby="visual-style" value={styleDescription} onChange={(e) => setStyleDescription(e.target.value)} maxLength={1000}
+              placeholder={t("e.g., Clean and minimalist with warm earthy tones, natural textures...")}
+              className="min-h-32" data-testid="textarea-style-description" />
+            <SettingsActions note={<span className="tabular-nums">{styleDescription.length}/1000</span>}>
+              <SaveButton pending={savingStyleDesc} data-testid="button-save-style-description">{t("Save Style")}</SaveButton>
+            </SettingsActions>
+          </SettingsSection>
+        </SettingsPanel>
       )}
 
       {activeSection === "social" && (
-        <div>
-          <SocialSettingsLayout>
-            <SocialSettingsSection
-              id="personal-publishing-connection"
-              title={t("Social publishing (Zernio)")}
-              description={t("Choose how Xareable connects to Zernio.")}
-              badge={socialStatus?.configured && (
-                <Badge variant="secondary" data-testid="badge-social-configured">{t("Configured")}</Badge>
-              )}
-            >
-              {socialStatusQuery.isPending ? (
-                <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>
-              ) : socialStatusQuery.isError || !socialStatus ? (
-                <div className="space-y-3">
-                  <p role="alert" className="text-sm text-destructive">{t("Could not load publishing settings.")}</p>
-                  <Button variant="outline" size="sm" onClick={() => void socialStatusQuery.refetch()}>{t("Retry")}</Button>
+        <SettingsPanel>
+          <SettingsSection id="personal-publishing-connection" title={t("Social publishing (Zernio)")} description={t("Choose how Xareable connects to Zernio.")}
+            onSubmit={() => void handleSaveZernioKey()}
+            badge={socialStatus?.configured && <Badge variant="success" data-testid="badge-social-configured">{t("Configured")}</Badge>}>
+            {socialStatusQuery.isPending ? <LoadingState className="py-4" /> : socialStatusQuery.isError || !socialStatus ? (
+              <div className="space-y-3">
+                <p role="alert" className="text-sm text-destructive">{t("Could not load publishing settings.")}</p>
+                <Button type="button" variant="outline" size="sm" onClick={() => void socialStatusQuery.refetch()}>{t("Retry")}</Button>
+              </div>
+            ) : <>
+              {socialStatus.mode === "global" && (
+                <div data-testid="alert-social-global-mode" className="space-y-1 text-sm">
+                  <p className="font-medium">{t("Provided by the platform")}</p>
+                  <p className="text-muted-foreground">{t("Your own API key is optional.")}</p>
                 </div>
-              ) : (
-                <div className="space-y-4">
-                  {socialStatus.mode === "global" && (
-                    <div data-testid="alert-social-global-mode" className="space-y-1">
-                      <p className="text-sm font-medium">{t("Provided by the platform")}</p>
-                      <p className="text-sm text-muted-foreground">{t("Your own API key is optional.")}</p>
-                    </div>
-                  )}
+              )}
+              {socialStatus.mode === "byok" && <p className="text-sm font-medium">{t("Your Zernio key is saved.")}</p>}
+              {socialStatus.configured && !editingZernioKey ? (
+                <SettingsActions>
+                  <Button type="button" variant="outline" disabled={changingZernioKey} onClick={() => setEditingZernioKey(true)}>
+                    {t(socialStatus.mode === "byok" ? "Replace key" : "Add your own key")}
+                  </Button>
                   {socialStatus.mode === "byok" && (
-                    <p className="text-sm font-medium">{t("Your Zernio key is saved.")}</p>
+                    <Button type="button" variant="ghost" onClick={handleRemoveZernioKey} disabled={changingZernioKey} data-testid="button-remove-zernio-key">
+                      {removingZernioKey && <Spinner />}{t("Remove key")}
+                    </Button>
                   )}
-                  {socialStatus.configured && !editingZernioKey ? (
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button variant="outline" size="sm" disabled={changingZernioKey} onClick={() => setEditingZernioKey(true)}>
-                        {t(socialStatus.mode === "byok" ? "Replace key" : "Add your own key")}
-                      </Button>
-                      {socialStatus.mode === "byok" && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={handleRemoveZernioKey}
-                          disabled={changingZernioKey}
-                          data-testid="button-remove-zernio-key"
-                        >
-                          {removingZernioKey && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
-                          {t("Remove key")}
-                        </Button>
-                      )}
-                    </div>
-                  ) : (
-                    <form className="space-y-3" onSubmit={event => {
-                      event.preventDefault();
-                      void handleSaveZernioKey();
-                    }}>
-                      <div className="max-w-md space-y-2">
-                        <Label htmlFor="zernio-api-key">{t("Zernio API Key")}</Label>
-                        <Input
-                          id="zernio-api-key"
-                          type="password"
-                          autoComplete="off"
-                          autoFocus={editingZernioKey}
-                          spellCheck={false}
-                          value={zernioKeyInput}
-                          onChange={event => setZernioKeyInput(event.target.value)}
-                          placeholder="zk_..."
-                          disabled={changingZernioKey}
-                          data-testid="input-zernio-api-key"
-                        />
-                        <a
-                          href="https://zernio.com/dashboard/api-keys"
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-block text-sm text-foreground underline underline-offset-4 hover:text-muted-foreground"
-                        >
-                          {t("Create a Zernio API key")}
-                        </a>
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Button
-                          type="submit"
-                          disabled={changingZernioKey || !zernioKeyInput.trim()}
-                          data-testid="button-save-zernio-key"
-                        >
-                          {savingZernioKey && <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />}
-                          {t("Save key")}
-                        </Button>
-                        {editingZernioKey && (
-                          <Button type="button" variant="ghost" disabled={changingZernioKey} onClick={() => {
-                            setZernioKeyInput("");
-                            setEditingZernioKey(false);
-                          }}>
-                            {t("Cancel")}
-                          </Button>
-                        )}
-                      </div>
-                    </form>
+                </SettingsActions>
+              ) : <>
+                <FormField label={t("Zernio API Key")} htmlFor="zernio-api-key" hint={<ZernioKeyLink />}>
+                  <Input id="zernio-api-key" type="password" autoComplete="off" autoFocus={editingZernioKey} spellCheck={false}
+                    value={zernioKeyInput} onChange={event => setZernioKeyInput(event.target.value)} placeholder="zk_..."
+                    disabled={changingZernioKey} data-testid="input-zernio-api-key" />
+                </FormField>
+                <SettingsActions>
+                  <SaveButton pending={savingZernioKey} disabled={changingZernioKey || !zernioKeyInput.trim()} data-testid="button-save-zernio-key">{t("Save key")}</SaveButton>
+                  {editingZernioKey && (
+                    <Button type="button" variant="ghost" disabled={changingZernioKey} onClick={() => {
+                      setZernioKeyInput("");
+                      setEditingZernioKey(false);
+                    }}>{t("Cancel")}</Button>
                   )}
-                </div>
-              )}
-            </SocialSettingsSection>
+                </SettingsActions>
+              </>}
+            </>}
+          </SettingsSection>
 
-            <SocialSettingsSection
-              id="personal-connected-accounts"
-              title={t("Connected accounts")}
-              description={t("Choose where posts can be published and scheduled.")}
-            >
-              {socialStatusQuery.isPending ? (
-                <p className="text-sm text-muted-foreground">{t("Loading…")}</p>
-              ) : socialStatusQuery.isError ? null : !socialStatus?.configured ? (
-                <p className="text-sm text-muted-foreground">{t("Connect a publishing service to add social accounts.")}</p>
-              ) : (
-                <div className="space-y-4">
-                  {socialAccountsQuery.isPending ? (
-                    <p role="status" className="text-sm text-muted-foreground">{t("Loading…")}</p>
-                  ) : socialAccountsQuery.isError ? (
-                    <div className="space-y-2">
-                      <p role="alert" className="text-sm text-destructive">{t("Could not load connected accounts.")}</p>
-                      <Button variant="outline" size="sm" onClick={() => void socialAccountsQuery.refetch()}>{t("Retry")}</Button>
-                    </div>
-                  ) : socialAccounts.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">{t("No accounts connected yet.")}</p>
-                  ) : (
-                    <ul className="divide-y rounded-md border">
-                      {socialAccounts.map(account => (
-                        <li
-                          key={account.id}
-                          className="flex flex-wrap items-center justify-between gap-3 px-3 py-2"
-                          data-testid={`row-connected-account-${account.id}`}
-                        >
-                          <SocialAccountIdentity platform={account.platform} name={account.display_name ?? undefined} username={account.username ?? undefined} />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            disabled={changingZernioKey}
-                            onClick={() => setPendingDisconnectAccountId(account.id)}
-                            data-testid={`button-disconnect-account-${account.id}`}
-                          >
-                            {t("Disconnect")}
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="flex flex-wrap gap-2">
-                    {SOCIAL_PLATFORMS.map((platform) => (
-                      <Button
-                        key={platform}
-                        variant="outline"
-                        onClick={() => handleConnectSocial(platform)}
-                        disabled={changingZernioKey || connectingPlatform !== null}
-                        data-testid={`button-connect-${platform}`}
-                      >
-                        {connectingPlatform === platform ? (
-                          <Loader2 aria-hidden="true" className="mr-2 h-4 w-4 animate-spin" />
-                        ) : (
-                          <SocialPlatformIcon platform={platform} className="mr-2 h-4 w-4" />
-                        )}
-                        {t(`Connect ${SOCIAL_PLATFORM_NAMES[platform]}`)}
-                      </Button>
-                    ))}
+          <SettingsSection id="personal-connected-accounts" title={t("Connected accounts")} description={t("Choose where posts can be published and scheduled.")}>
+            {socialStatusQuery.isPending ? <LoadingState className="py-4" />
+              : !socialStatus?.configured ? <p className="text-sm text-muted-foreground">{t("Connect a publishing service to add social accounts.")}</p> : <>
+                {socialAccountsQuery.isPending ? <LoadingState className="py-4" /> : socialAccountsQuery.isError ? (
+                  <div className="space-y-2">
+                    <p role="alert" className="text-sm text-destructive">{t("Could not load connected accounts.")}</p>
+                    <Button variant="outline" size="sm" onClick={() => void socialAccountsQuery.refetch()}>{t("Retry")}</Button>
                   </div>
-                </div>
-              )}
-            </SocialSettingsSection>
-          </SocialSettingsLayout>
-        </div>
+                ) : socialAccounts.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("No accounts connected yet.")}</p>
+                ) : (
+                  <SocialAccountList testIdPrefix="row-connected-account-"
+                    accounts={socialAccounts.map(({ id, platform, username, display_name }) => ({ id, platform, username, name: display_name }))}
+                    trailing={account => (
+                      <Button variant="ghost" size="sm" disabled={changingZernioKey} onClick={() => setPendingDisconnectAccountId(account.id)}
+                        data-testid={`button-disconnect-account-${account.id}`}>{t("Disconnect")}</Button>
+                    )} />
+                )}
+                <ConnectAccountButtons onConnect={handleConnectSocial} connecting={connectingPlatform} disabled={changingZernioKey} />
+              </>}
+          </SettingsSection>
+        </SettingsPanel>
       )}
 
-      <AlertDialog open={pendingDisconnectAccountId !== null} onOpenChange={(open) => !open && !disconnectingAccount && setPendingDisconnectAccountId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Disconnect account?")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("You can reconnect it later. Posts already published will not be affected.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={disconnectingAccount}>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={disconnectingAccount}
-              onClick={(e) => {
-                e.preventDefault();
-                void handleDisconnectAccount();
-              }}
-              data-testid="button-confirm-disconnect-account"
-            >
-              {disconnectingAccount ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
-              {t("Disconnect")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("Delete Account")}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("This will permanently delete your account, brand, posts, and all associated data. This action cannot be undone.")}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletingAccount}>{t("Cancel")}</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deletingAccount}
-              onClick={handleDeleteAccount}
-              data-testid="button-confirm-delete-account"
-            >
-              {deletingAccount ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Trash2 className="w-4 h-4 mr-2" />}
-              {t("Delete Account")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog open={pendingDisconnectAccountId !== null} onClose={() => setPendingDisconnectAccountId(null)} pending={disconnectingAccount} destructive
+        title={t("Disconnect account?")} description={t("You can reconnect it later. Posts already published will not be affected.")}
+        confirmLabel={t("Disconnect")} onConfirm={() => void handleDisconnectAccount()} testId="button-confirm-disconnect-account" />
+      <ConfirmDialog open={showDeleteDialog} onClose={() => setShowDeleteDialog(false)} pending={deletingAccount} destructive
+        title={t("Delete Account")} description={t("This will permanently delete your account, brand, posts, and all associated data. This action cannot be undone.")}
+        confirmLabel={t("Delete Account")} onConfirm={() => void handleDeleteAccount()} testId="button-confirm-delete-account" />
     </SettingsPageLayout>
   );
 }

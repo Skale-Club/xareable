@@ -12,12 +12,6 @@ export const LANGUAGE_NAMES: Record<SupportedLanguage, string> = {
   es: "Español",
 };
 
-export const LANGUAGE_FLAGS: Record<SupportedLanguage, string> = {
-  en: "🇺🇸",
-  pt: "🇧🇷",
-  es: "🇪🇸",
-};
-
 // ── Translation Schemas ──────────────────────────────────────────────────────
 
 export const translationSchema = z.object({
@@ -1483,6 +1477,10 @@ export type GenerateResponse = z.infer<typeof generateResponseSchema>;
 
 export const carouselRequestSchema = z.object({
   prompt: z.string().min(1, "Prompt is required"),
+  reference_images: z.array(z.object({
+    mimeType: z.enum(["image/jpeg", "image/webp", "image/png"]),
+    data: z.string().min(1).max(6_990_508),
+  })).max(4).optional(),
   slide_count: z.number().int().min(3).max(8),
   aspect_ratio: z.enum(["1:1", "4:5"]),
   idempotency_key: z.string().uuid(),
@@ -1512,6 +1510,8 @@ export type EnhanceRequest = z.infer<typeof enhanceRequestSchema>;
 
 export const editPostRequestSchema = z.object({
   post_id: z.string().uuid(),
+  // Omitted for legacy clients (latest), null for the original, UUID for an exact edit.
+  version_id: z.string().uuid().nullable().optional(),
   edit_prompt: z.string().min(1, "Edit prompt is required"),
   content_language: z.enum(SUPPORTED_LANGUAGES).default("en"),
   source: z.enum(["manual", "quick_remake"]).default("manual"),
@@ -1913,9 +1913,9 @@ export type BillingSpendingControls = z.infer<typeof billingSpendingControlsSche
 
 export const updateBillingSpendingControlsRequestSchema = z.object({
   usage_alert_micros: z.number().int().min(0).nullable(),
-  usage_budget_micros: z.number().int().min(0).nullable(),
+  usage_budget_micros: z.number().int().positive().safe().nullable(),
   usage_budget_enabled: z.boolean(),
-});
+}).refine(value => value.usage_budget_enabled === (value.usage_budget_micros !== null));
 export type UpdateBillingSpendingControlsRequest = z.infer<typeof updateBillingSpendingControlsRequestSchema>;
 
 export const billingOverviewResponseSchema = z.object({
@@ -2084,6 +2084,8 @@ export type InstagramPublishOptions = z.infer<typeof instagramPublishOptionsSche
 
 export const socialPublishRequestSchema = z.object({
   post_id: z.string().uuid(),
+  version_id: z.string().uuid().nullable().optional(),
+  expected_media: z.array(z.string().min(1).max(8192)).min(1).max(10).optional(),
   account_ids: z.array(z.string().uuid()).min(1).max(10),
   caption: z.string().max(5000).optional(),
   scheduled_for: z.string().datetime({ offset: true }).optional(),

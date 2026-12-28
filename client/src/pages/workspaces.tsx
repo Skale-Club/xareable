@@ -1,17 +1,23 @@
-import { useState } from "react";
+import { FormField } from "@/components/ui/form-field";
+import { LoadingState } from "@/components/ui/spinner";
+import { EntityAvatar } from "@/components/ui/entity-avatar";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Page, PageHeader } from "@/components/ui/page";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Building2, Home, Plus, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, Building2, Plus, Sparkles, Users } from "lucide-react";
 import { useLocation } from "wouter";
 import { useTranslation } from "@/hooks/useTranslation";
 import { queryClient } from "@/lib/queryClient";
 import { useAuth } from "@/lib/auth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { platformWorkspacesQueryKey, useWorkspace, workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
+import { platformWorkspacesQueryKey, roleLabels, useWorkspace, workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { WorkspaceMembersDialog } from "@/components/workspace-members-dialog";
 import { WorkspaceGenerationPolicyPanel } from "@/components/workspace-generation";
 import { ContentLanguageSelect } from "@/components/ui/ContentLanguageSelect";
@@ -19,6 +25,44 @@ import type { SupportedLanguage } from "@shared/schema";
 import { canManageMembers } from "@shared/workspace-permissions";
 
 type PlatformCompany = Omit<WorkspaceSummary, "role"> & { member_count: number; owners: string[] };
+
+const gridClass = "grid gap-4 sm:grid-cols-2 2xl:grid-cols-3";
+
+function WorkspaceCard({ name, logoUrl, detail, owners = [], official = false, current = false, actions, onOpen, testId, openTestId }: {
+  name: string;
+  logoUrl?: string | null;
+  detail: string;
+  owners?: string[];
+  official?: boolean;
+  current?: boolean;
+  actions?: ReactNode;
+  onOpen?: () => void;
+  testId: string;
+  openTestId?: string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Card className="flex flex-col" data-testid={testId}>
+      <div className="flex flex-1 items-start gap-4 p-5">
+        <EntityAvatar name={name} src={logoUrl} size="lg" />
+        <div className="min-w-0 flex-1">
+          <h2 className="section-title break-words">{name}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{detail}</p>
+          {owners.length > 0 && <p className="mt-0.5 truncate text-xs text-muted-foreground" title={owners.join(", ")}>{owners.join(", ")}</p>}
+        </div>
+        {official ? <Badge variant="success">{t("Skale Club")}</Badge> : current && <Badge variant="secondary">{t("Open now")}</Badge>}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-card-border px-3 py-2.5">
+        <div className="flex flex-wrap items-center gap-1">{actions}</div>
+        {onOpen && (
+          <Button size="sm" variant="secondary" onClick={onOpen} aria-label={`${t("Open workspace")}: ${name}`} data-testid={openTestId}>
+            {t("Open")}<ArrowRight aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+    </Card>
+  );
+}
 
 export default function WorkspacesPage({ administration = false }: { administration?: boolean }) {
   const { t, language: interfaceLanguage } = useTranslation();
@@ -82,134 +126,79 @@ export default function WorkspacesPage({ administration = false }: { administrat
   const memberships = new Map(workspaces.map((workspace) => [workspace.id, workspace]));
 
   return (
-    <div className="flex-1 overflow-auto" data-testid="workspaces-page">
-      <div className="mx-auto w-full max-w-6xl p-6">
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <h1 className="text-2xl font-bold tracking-tight">{t("Workspaces")}</h1>
-          {administration && canCreateCompany && (
-            <Button onClick={() => {
-              setOwnerEmail(user?.email ?? "");
-              setLanguage(interfaceLanguage);
-              setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
-              setCreateOpen(true);
-            }} disabled={!schemaReady} className="gap-2" data-testid="button-create-workspace">
-              <Plus className="h-4 w-4" />
-              {t("New company")}
-            </Button>
-          )}
-        </div>
+    <Page testId="workspaces-page">
+      <PageHeader title={t("Workspaces")} actions={administration && canCreateCompany && (
+        <Button onClick={() => {
+          setOwnerEmail(user?.email ?? "");
+          setLanguage(interfaceLanguage);
+          setTimezone(Intl.DateTimeFormat().resolvedOptions().timeZone);
+          setCreateOpen(true);
+        }} disabled={!schemaReady} data-testid="button-create-workspace">
+          <Plus aria-hidden="true" />
+          {t("New company")}
+        </Button>
+      )} />
 
-        {!schemaReady && (
-          <Card className="mb-6 border-amber-500/30 bg-amber-500/5">
-            <CardContent className="flex gap-3 p-5 text-sm text-muted-foreground">
-              <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
-              <p>{t("Workspace setup is waiting for the platform migration. No workspace data has been created yet.")}</p>
-            </CardContent>
-          </Card>
-        )}
+      {!schemaReady && (
+        <Alert variant="warning">
+          <Building2 />
+          <AlertDescription>{t("Workspace setup is waiting for the platform migration. No workspace data has been created yet.")}</AlertDescription>
+        </Alert>
+      )}
 
-        {!administration && <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {!administration && (
+        <div className={gridClass}>
           {!workspaces.some((workspace) => workspace.kind === "personal") && (
-            <Card data-testid="workspace-card-personal">
-              <CardHeader>
-                <Home className="h-5 w-5 text-violet-400" />
-                <CardTitle>{t("Personal workspace")}</CardTitle>
-              </CardHeader>
-              <CardContent className="flex justify-end">
-                <Button size="sm" variant="outline" onClick={() => openWorkspace()}>
-                  {t("Open workspace")}
-                </Button>
-              </CardContent>
-            </Card>
+            <WorkspaceCard testId="workspace-card-personal" name={t("Personal workspace")} detail={t("Personal workspace")}
+              onOpen={() => openWorkspace()} />
           )}
           {workspaces.map((workspace) => (
-            <Card key={workspace.id} data-testid={`workspace-card-${workspace.slug}`}>
-              <CardHeader className="pb-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-violet-400/10">
-                    <Building2 className="h-5 w-5 text-violet-400" />
-                  </div>
-                  <span className="rounded-full bg-muted px-2 py-1 text-xs font-medium capitalize">{t(workspace.role)}</span>
-                </div>
-                <CardTitle className="pt-3 text-lg">{workspace.name}</CardTitle>
-              </CardHeader>
-              <CardContent className="flex items-center gap-2 text-sm text-muted-foreground">
-                <Users className="h-4 w-4" />
-                {workspace.kind === "personal" ? t("Personal workspace") : t("Company workspace")}
-              </CardContent>
-              <CardContent className="flex justify-end gap-2 px-6 pb-5 pt-0">
-                {workspace.kind === "company" && canManageMembers({ role: workspace.role, isPlatformAdmin: false }) && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setManaging({ id: workspace.id, name: workspace.name })}
-                    data-testid={`button-people-${workspace.slug}`}
-                  >
-                    {t("People")}
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant={activeWorkspace?.id === workspace.id ? "secondary" : "outline"}
-                  onClick={() => openWorkspace(workspace)}
-                  data-testid={`button-select-workspace-${workspace.slug}`}
-                >
-                  {t("Open workspace")}
+            <WorkspaceCard key={workspace.id} testId={`workspace-card-${workspace.slug}`} name={workspace.name} logoUrl={workspace.logo_url}
+              detail={workspace.kind === "personal" ? t("Personal workspace") : t(roleLabels[workspace.role])}
+              current={activeWorkspace?.id === workspace.id}
+              onOpen={() => openWorkspace(workspace)} openTestId={`button-select-workspace-${workspace.slug}`}
+              actions={workspace.kind === "company" && canManageMembers({ role: workspace.role, isPlatformAdmin: false }) && (
+                <Button size="sm" variant="ghost" onClick={() => setManaging({ id: workspace.id, name: workspace.name })}
+                  data-testid={`button-people-${workspace.slug}`}>
+                  <Users aria-hidden="true" />{t("People")}
                 </Button>
-              </CardContent>
-            </Card>
+              )} />
           ))}
-        </div>}
+        </div>
+      )}
 
-        {administration && isPlatformAdmin && (
-          <section className="mt-12" data-testid="platform-companies">
-            <div className="mb-4 flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-emerald-400" />
-              <h2 className="text-lg font-semibold">{t("All companies")}</h2>
-            </div>
-            {platformLoading ? (
-              <p className="text-sm text-muted-foreground">{t("Loading workspaces…")}</p>
-            ) : platformError ? (
-              <p role="alert" className="text-sm text-destructive">{platformError.message}</p>
-            ) : !platform?.workspaces.length ? (
-              <p className="text-sm text-muted-foreground">{t("No companies yet.")}</p>
-            ) : (
-              <div className="divide-y rounded-md border">
-                {platform.workspaces.map((company) => (
-                  <div key={company.id} className="flex flex-wrap items-center gap-3 p-4" data-testid={`platform-company-${company.slug}`}>
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">
-                        {company.name}
-                        {company.is_skale_club && <span className="ml-2 rounded-full bg-emerald-400/10 px-2 py-0.5 text-xs text-emerald-400">{t("Skale Club")}</span>}
-                      </p>
-                      <p className="truncate text-xs text-muted-foreground">
-                        /{company.slug} · {company.member_count} {t("people")}
-                        {company.owners.length > 0 && ` · ${t("Owner")}: ${company.owners.join(", ")}`}
-                      </p>
-                    </div>
-                    <Button size="sm" variant="outline" onClick={() => setGenerationPolicy(company)}>{t("Generation")}</Button>
-                    {memberships.get(company.id)?.role === "owner" && (
-                      <Button size="sm" variant="outline" onClick={() => setManaging({ id: company.id, name: company.name })}>
-                        {t("Manage people")}
-                      </Button>
-                    )}
-                    {memberships.has(company.id) && (
-                      <Button
-                        size="sm"
-                        variant={activeWorkspace?.id === company.id ? "secondary" : "outline"}
-                        onClick={() => openWorkspace(memberships.get(company.id))}
-                        data-testid={`button-switch-${company.slug}`}
-                      >
-                        {t("Open workspace")}
-                      </Button>
-                    )}
-                  </div>
-                ))}
+      {administration && isPlatformAdmin && (
+        <div data-testid="platform-companies">
+          {platformLoading ? <LoadingState label={t("Loading workspaces…")} />
+            : platformError ? <Alert variant="destructive">{platformError.message}</Alert>
+            : !platform?.workspaces.length ? <EmptyState icon={Building2} title={t("No companies yet.")} />
+            : (
+              <div className={gridClass}>
+                {platform.workspaces.map((company) => {
+                  const membership = memberships.get(company.id);
+                  return (
+                    <WorkspaceCard key={company.id} testId={`platform-company-${company.slug}`} name={company.name}
+                      logoUrl={company.logo_url} official={company.is_skale_club} current={activeWorkspace?.id === company.id}
+                      detail={`${company.member_count} ${t(company.member_count === 1 ? "person" : "people")}`}
+                      owners={company.owners}
+                      onOpen={membership && (() => openWorkspace(membership))} openTestId={`button-switch-${company.slug}`}
+                      actions={<>
+                        {membership?.role === "owner" && (
+                          <Button size="sm" variant="ghost" aria-label={t("Manage people")}
+                            onClick={() => setManaging({ id: company.id, name: company.name })}>
+                            <Users aria-hidden="true" />{t("People")}
+                          </Button>
+                        )}
+                        <Button size="sm" variant="ghost" onClick={() => setGenerationPolicy(company)}>
+                          <Sparkles aria-hidden="true" />{t("Generation")}
+                        </Button>
+                      </>} />
+                  );
+                })}
               </div>
             )}
-          </section>
-        )}
-      </div>
+        </div>
+      )}
 
       <WorkspaceMembersDialog
         key={managing?.id}
@@ -237,29 +226,27 @@ export default function WorkspacesPage({ administration = false }: { administrat
             <DialogTitle>{t("Create company")}</DialogTitle>
             <DialogDescription>{t("A company workspace keeps its work separate from every other company.")}</DialogDescription>
           </DialogHeader>
-          <form className="space-y-4" onSubmit={(event) => {
+          <form className="space-y-field" onSubmit={(event) => {
             event.preventDefault();
             if (canCreateCompany && !createWorkspace.isPending) createWorkspace.mutate();
           }}>
-            <div className="space-y-2">
-              <Label htmlFor="workspace-name">{t("Company name")}</Label>
+            <FormField label={t("Company name")} htmlFor="workspace-name">
               <Input id="workspace-name" value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={120} required autoFocus />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="workspace-slug">{t("Workspace URL")}</Label>
-              <Input id="workspace-slug" value={slug} onChange={(event) => setSlug(event.target.value)} placeholder={t("Optional — made from the company name if blank")} maxLength={80} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="workspace-owner">{t("Owner email")}</Label>
+            </FormField>
+            <FormField label={t("Owner email")} htmlFor="workspace-owner">
               <Input id="workspace-owner" type="email" value={ownerEmail} onChange={(event) => setOwnerEmail(event.target.value)} maxLength={254} required />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <ContentLanguageSelect value={language} onChange={setLanguage} label={t("Content Language")} />
-              <div className="space-y-2">
-                <Label htmlFor="new-workspace-timezone">{t("Time zone")}</Label>
+            </FormField>
+            <div className="grid gap-x-4 gap-y-field sm:grid-cols-2">
+              <FormField label={t("Content Language")}>
+                <ContentLanguageSelect value={language} onChange={setLanguage} label="" />
+              </FormField>
+              <FormField label={t("Time zone")} htmlFor="new-workspace-timezone">
                 <Input id="new-workspace-timezone" value={timezone} onChange={(event) => setTimezone(event.target.value)} placeholder="America/Sao_Paulo" required />
-              </div>
+              </FormField>
             </div>
+            <FormField label={t("Workspace URL")} htmlFor="workspace-slug" optional hint={t("Made from the company name if blank")}>
+              <Input id="workspace-slug" value={slug} onChange={(event) => setSlug(event.target.value)} maxLength={80} />
+            </FormField>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>{t("Cancel")}</Button>
               <Button type="submit" disabled={name.trim().length < 2 || !ownerEmail.trim() || !timezone.trim() || createWorkspace.isPending}>
@@ -269,6 +256,6 @@ export default function WorkspacesPage({ administration = false }: { administrat
           </form>
         </DialogContent>
       </Dialog>
-    </div>
+    </Page>
   );
 }
