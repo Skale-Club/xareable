@@ -567,13 +567,12 @@ export function PostViewerDialog() {
                             <Button className="w-full" onClick={() => setIsPublishDialogOpen(true)} data-testid="button-open-social-publish">
                                 <Share2 aria-hidden="true" />{t("Publish")}
                             </Button>
-                            <div className="grid grid-cols-3 gap-2">
-                                <Button variant="outline" className="px-2" onClick={() => void handleDownload()} data-testid="button-download-selected">
+                            <div className="flex flex-wrap gap-2 [&>button]:flex-1 [&>button]:px-3">
+                                <Button variant="outline" onClick={() => void handleDownload()} data-testid="button-download-selected">
                                     <Download aria-hidden="true" />{t("Download")}
                                 </Button>
                                 <Button
                                     variant="outline"
-                                    className="px-2"
                                     onClick={() => {
                                         if (isCarousel && currentSlideIndex === 0) {
                                             toast({
@@ -588,7 +587,7 @@ export function PostViewerDialog() {
                                 >
                                     <Edit3 aria-hidden="true" />{t("Edit")}
                                 </Button>
-                                <Button variant="outline" className="px-2" onClick={handleQuickRemake} title={t("Quick Remake")}
+                                <Button variant="outline" onClick={handleQuickRemake} title={t("Quick Remake")}
                                     disabled={!aiPromptUsed || isQuickRemaking || (isCarousel && carouselSlides.length === 0)}
                                     data-testid="button-quick-remake">
                                     {isQuickRemaking ? <Spinner /> : <RotateCcw aria-hidden="true" />}{t("Remake")}

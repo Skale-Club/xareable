@@ -23,7 +23,7 @@ const screens = [
   ['affiliate', 'Affiliate', 'Personal', 'affiliate-dashboard.tsx', { path: '/affiliate', viewer: 'affiliate' }],
 
   ['company-posts', 'Company posts', 'Company', 'workspace-posts.tsx', { path: '/dashboard', viewer: 'company', data: '^/api/workspaces/[^/]+/posts', states: ['empty', 'loading'] }],
-  ['company-new-draft', 'Company new draft', 'Company', 'workspace-posts.tsx', { path: '/dashboard', viewer: 'company', steps: ['[data-testid="nav-new-draft"], [data-testid="workspace-new-draft"]'] }],
+  ['company-new-draft', 'Company new draft', 'Company', 'workspace-posts.tsx', { path: '/dashboard', viewer: 'company', steps: ['[data-testid="nav-new-draft"], [data-testid="workspace-new-draft"], [data-testid="workspace-new-post"]'] }],
   ['company-autopilot', 'Company autopilot', 'Company', 'workspace-autopilot.tsx', { path: '/autopilot', viewer: 'company' }],
   ['company-settings', 'Company settings', 'Company', 'workspace-settings.tsx', { path: '/settings', viewer: 'company' }],
   ['company-trash', 'Company trash', 'Company', 'workspace-posts.tsx', { path: '/trash', viewer: 'company' }],

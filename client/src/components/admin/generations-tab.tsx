@@ -59,7 +59,7 @@ export function GenerationFilters({ status, onStatus, type, onType }: {
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex gap-2">
+    <div className="flex flex-wrap gap-2">
       <OptionSelect value={status} onChange={onStatus} label={t("Status")} className="w-auto min-w-36 gap-2" options={[
         { value: "all", label: t("All Status") }, { value: "completed", label: t("Success") }, { value: "failed", label: t("Failed") },
       ]} />

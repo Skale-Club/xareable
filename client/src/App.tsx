@@ -309,11 +309,10 @@ function AppContent() {
                           setAdminMode(false);
                           setLocation("/dashboard");
                         }}
-                        className="gap-2"
                         data-testid="btn-exit-admin"
                       >
-                        <ShieldOff className="w-4 h-4" />
-                        <span>{t("Exit Admin")}</span>
+                        <ShieldOff aria-hidden="true" />
+                        <span className="max-sm:sr-only">{t("Exit Admin")}</span>
                       </Button>
                     </div>
                   </header>
