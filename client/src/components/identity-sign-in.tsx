@@ -8,7 +8,8 @@ import { PhoneInput } from "@/components/ui/phone-input";
 import { Spinner } from "@/components/ui/spinner";
 import { useTranslation } from "@/hooks/useTranslation";
 import {
-  cancelPhoneCode, confirmPhoneCode, identityErrorMessage, prepareGooglePopup, sendPhoneCode, type FirebaseConfig,
+  cancelPhoneCode, confirmPhoneCode, finishGoogleRedirect, googleRedirectPending, identityErrorMessage, prepareGooglePopup,
+  sendPhoneCode, type FirebaseConfig,
 } from "@/lib/identity/google";
 import { sessionChanged } from "@/lib/identity/session";
 import { defaultCountry, phoneToE164, type PhoneValue } from "@/lib/phone";
@@ -50,10 +51,32 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
 
   useEffect(() => {
     if (!withGoogle) return;
-    prepareGooglePopup(config)
+    // Only the sign-in window falls back to a redirect: linking in Settings keeps the popup.
+    prepareGooglePopup(config, { redirect: purpose === "login" })
       .then((open) => { if (mounted.current) setOpenGoogle(() => open); })
       .catch((reason) => { if (mounted.current) setError(identityErrorMessage(reason)); });
-  }, [config, withGoogle]);
+  }, [config, withGoogle, purpose]);
+
+  useEffect(() => {
+    if (purpose !== "login" || !googleRedirectPending()) return;
+    void run("google", async () => {
+      onFinishing?.(true);
+      let idToken: string | null;
+      try {
+        idToken = await finishGoogleRedirect(config);
+      } catch (reason) {
+        onFinishing?.(false);
+        throw reason;
+      }
+      if (!idToken) {
+        onFinishing?.(false);
+        throw { code: "google_redirect_empty" };
+      }
+      await exchange(idToken);
+    });
+    // Runs once, on the visit that returns from Google.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (wait <= 0) return;

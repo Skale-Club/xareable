@@ -60,12 +60,44 @@ export async function confirmPhoneCode(phone: string, code: string): Promise<str
   return (await confirmation.result.confirm(code)).user.getIdToken(true);
 }
 
-/** Loads the SDK first, so the returned function opens the popup inside the person's click. */
-export async function prepareGooglePopup(config: FirebaseConfig): Promise<() => Promise<string>> {
+const REDIRECT_FLAG = "xareable-google-redirect";
+
+/**
+ * Loads the SDK first, so the returned function opens the popup inside the person's click.
+ * With `redirect`, a blocked popup (embedded browsers open it as a detached tab) sends the page to
+ * Google instead, and finishGoogleRedirect() completes on the way back.
+ */
+export async function prepareGooglePopup(
+  config: FirebaseConfig,
+  options: { redirect?: boolean } = {},
+): Promise<() => Promise<string>> {
   const { auth, sdk } = await prepare(config);
   const provider = new sdk.GoogleAuthProvider();
   provider.setCustomParameters({ prompt: "select_account" });
-  return async () => (await sdk.signInWithPopup(auth, provider)).user.getIdToken(true);
+  return async () => {
+    try {
+      return (await sdk.signInWithPopup(auth, provider)).user.getIdToken(true);
+    } catch (error) {
+      if (!options.redirect || (error as { code?: string } | null)?.code !== "auth/popup-blocked") throw error;
+      window.sessionStorage.setItem(REDIRECT_FLAG, "1");
+      await sdk.signInWithRedirect(auth, provider);
+      return new Promise<string>(() => {}); // the page is leaving
+    }
+  };
+}
+
+/** Whether this visit is the return from a Google redirect started by prepareGooglePopup. */
+export function googleRedirectPending(): boolean {
+  return window.sessionStorage.getItem(REDIRECT_FLAG) === "1";
+}
+
+/** Completes a Google sign-in that fell back to a redirect; null when nothing came back. */
+export async function finishGoogleRedirect(config: FirebaseConfig): Promise<string | null> {
+  if (!googleRedirectPending()) return null;
+  window.sessionStorage.removeItem(REDIRECT_FLAG);
+  const { auth, sdk } = await prepare(config);
+  const result = await sdk.getRedirectResult(auth);
+  return result ? result.user.getIdToken(true) : null;
 }
 
 /** English text for an error from Google or from /api/auth; the caller translates it. */
@@ -81,6 +113,8 @@ export function identityErrorMessage(error: unknown): string {
       return "Sign-in was cancelled.";
     case "auth/popup-blocked":
       return "Allow the sign-in popup in your browser and try again.";
+    case "google_redirect_empty":
+      return "Google sign-in did not finish in this browser. Use your phone number or another browser.";
     case "auth/invalid-phone-number":
       return "Enter a valid phone number, including the country code.";
     case "auth/invalid-verification-code":

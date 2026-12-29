@@ -1191,6 +1191,7 @@ export const pt: Record<string, string> = {
   "manager": "gestor",
   "creator": "criador",
   "viewer": "leitor",
+  "Google sign-in did not finish in this browser. Use your phone number or another browser.": "O login com Google não terminou neste navegador. Use seu telefone ou outro navegador.",
   "Sign-in was cancelled.": "A entrada foi cancelada.",
   "Allow the sign-in popup in your browser and try again.": "Permita a janela de entrada no navegador e tente de novo.",
   "Enter a valid phone number, including the country code.": "Digite um telefone válido, com o código do país.",
