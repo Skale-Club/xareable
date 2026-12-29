@@ -113,6 +113,8 @@ export function identityErrorMessage(error: unknown): string {
       return "Sign-in was cancelled.";
     case "auth/popup-blocked":
       return "Allow the sign-in popup in your browser and try again.";
+    case "google_redirect_empty":
+      return "Google sign-in did not finish in this browser. Use your phone number or another browser.";
     case "auth/invalid-phone-number":
       return "Enter a valid phone number, including the country code.";
     case "auth/invalid-verification-code":

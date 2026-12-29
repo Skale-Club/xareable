@@ -68,8 +68,11 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
         onFinishing?.(false);
         throw reason;
       }
-      if (idToken) await exchange(idToken);
-      else onFinishing?.(false);
+      if (!idToken) {
+        onFinishing?.(false);
+        throw { code: "google_redirect_empty" };
+      }
+      await exchange(idToken);
     });
     // Runs once, on the visit that returns from Google.
     // eslint-disable-next-line react-hooks/exhaustive-deps
