@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { googleRedirectPending } from "@/lib/identity/google";
 
 export type AuthDialogTab = "signin" | "signup" | "reset";
 
@@ -13,7 +14,8 @@ interface AuthDialogState {
 const AuthDialogContext = createContext<AuthDialogState | null>(null);
 
 export function AuthDialogProvider({ children }: { children: ReactNode }) {
-  const [isOpen, setIsOpen] = useState(false);
+  // Back from a Google redirect: reopen the window so it can finish the sign-in.
+  const [isOpen, setIsOpen] = useState(() => typeof window !== "undefined" && googleRedirectPending());
   const [initialTab, setInitialTab] = useState<AuthDialogTab>("signin");
   const [redirectPath, setRedirectPath] = useState<string>("/dashboard");
 

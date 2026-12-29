@@ -8,6 +8,7 @@ import { startCronJobs } from "./services/cleanup-cron.service.js";
 import { captureException, installProcessSafetyNets } from "./lib/observability.js";
 import { mcpBodyLimits } from "./middleware/mcp-body.middleware.js";
 import { mountLocalDevStack } from "./lib/local-dev-stack.js";
+import { mountFirebaseAuthProxy } from "./lib/firebase-auth-proxy.js";
 import { assertIdentityConfig } from "./lib/identity.js";
 import { previewBase, stripPreviewBase } from "./lib/preview-base.js";
 
@@ -26,6 +27,7 @@ declare module "http" {
 
 if (previewBase()) app.use(stripPreviewBase(previewBase()));
 mountLocalDevStack(app);
+mountFirebaseAuthProxy(app);
 app.use(mcpBodyLimits);
 app.use(
   express.json({
