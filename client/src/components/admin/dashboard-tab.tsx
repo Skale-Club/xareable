@@ -28,6 +28,7 @@ import {
   GenerationFilters, generationsUrl, type GenerationsResponse, type GenerationStatusFilter, type GenerationTypeFilter,
 } from "./generations-tab";
 import { LoadError } from "./load-error";
+import { OperationalAlerts } from "./operational-alerts";
 
 const day = (date: Date) => format(date, "yyyy-MM-dd");
 const percent = (value: number) => `${value.toFixed(value >= 10 ? 0 : 1)}%`;
@@ -120,6 +121,8 @@ export function DashboardTab() {
         <IconAction icon={RefreshCw} label={t("Refresh")} variant="outline" className={cn("h-10 w-10", refreshing && "[&_svg]:animate-spin")}
           disabled={refreshing} onClick={() => { void statsQuery.refetch(); void recentQuery.refetch(); }} />
       </>} />
+
+      <OperationalAlerts />
 
       {statsQuery.isLoading && <PageLoader />}
       {statsQuery.error && <LoadError title={t("Admin data failed to load")} error={statsQuery.error} />}

@@ -132,11 +132,13 @@ export async function runAndRecord<T>(
   const startedAt = new Date();
   try {
     const result = await fn();
+    const failed = result && typeof result === "object" && "failed" in result ? Number(result.failed) : 0;
     const finishedAt = new Date();
     await recordCronRun({
       job_name: jobName,
       trigger,
-      status: "ok",
+      status: failed > 0 ? "error" : "ok",
+      error_message: failed > 0 ? String(failed) + " item(s) failed" : null,
       started_at: startedAt,
       finished_at: finishedAt,
       duration_ms: finishedAt.getTime() - startedAt.getTime(),

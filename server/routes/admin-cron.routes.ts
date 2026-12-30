@@ -12,6 +12,9 @@
 import { Router } from "express";
 import { z } from "zod";
 import { requireAdminGuard } from "../middleware/auth.middleware.js";
+import { canCollectOverage } from "../lib/billing-mode.js";
+import { cronCadenceMs, getOperationalAlerts } from "../services/operational-alerts.js";
+import { getOverageBillingCadenceDays } from "../stripe.js";
 import {
     CRON_JOB_NAMES,
     getRecentCronRuns,
@@ -30,34 +33,12 @@ const runsQuerySchema = z.object({
     limit: z.coerce.number().int().min(1).max(MAX_RUNS_LIMIT).optional(),
 });
 
-/**
- * Expected cadence per job, used to derive the `stale` flag in
- * GET /api/admin/cron/health. Mirrors CLAUDE.md "Deployment & Cron":
- *   - autopost_sweep: every 5 min
- *   - social_publication_status_sweep: every 15 min
- *   - trash_sweep / purge_sweep: every 6h
- *   - overage_batch: weekly (cadence is itself admin-configurable via
- *     billing_settings.overage_billing_cadence_days — see
- *     resolveOverageCronExpression() in cleanup-cron.service.ts — so this is
- *     a generous upper bound, not the live cron expression).
- *
- * Staleness threshold is a multiple of the cadence (not the cadence itself)
- * so a single slow/late tick doesn't false-positive; it only fires once a
- * job has plausibly missed at least one full cycle.
- */
-const EXPECTED_CADENCE_MS: Record<CronJobName, number> = {
-    autopost_sweep: 5 * 60 * 1000,
-    social_publication_status_sweep: 15 * 60 * 1000,
-    trash_sweep: 6 * 60 * 60 * 1000,
-    purge_sweep: 6 * 60 * 60 * 1000,
-    overage_batch: 7 * 24 * 60 * 60 * 1000,
-};
-
 /** How many missed cycles before a job is flagged stale. */
 const STALE_CYCLE_MULTIPLIER = 2;
 
 interface CronJobHealth {
     job_name: CronJobName;
+    enabled: boolean;
     has_run: boolean;
     status: CronRunRow["status"] | null;
     started_at: string | null;
@@ -104,31 +85,36 @@ router.get("/api/admin/cron/health", async (req, res) => {
     if (!guard) return;
 
     try {
-        const latest = await getLatestRunPerJob();
+        const overageEnabled = canCollectOverage();
+        const [latest, overageDays] = await Promise.all([
+            getLatestRunPerJob(),
+            overageEnabled ? getOverageBillingCadenceDays() : 7,
+        ]);
         const now = Date.now();
 
         const jobs: CronJobHealth[] = CRON_JOB_NAMES.map((jobName) => {
             const run = latest[jobName];
+            const enabled = jobName !== "overage_batch" || overageEnabled;
             if (!run) {
                 return {
                     job_name: jobName,
+                    enabled,
                     has_run: false,
                     status: null,
                     started_at: null,
                     duration_ms: null,
                     result: null,
                     error_message: null,
-                    // Never having run at all is itself the strongest possible
-                    // staleness signal — always flagged.
-                    stale: true,
+                    stale: enabled,
                 };
             }
 
             const ageMs = now - new Date(run.started_at).getTime();
-            const stale = ageMs > EXPECTED_CADENCE_MS[jobName] * STALE_CYCLE_MULTIPLIER;
+            const stale = enabled && ageMs > cronCadenceMs(jobName, overageDays) * STALE_CYCLE_MULTIPLIER;
 
             return {
                 job_name: jobName,
+                enabled,
                 has_run: true,
                 status: run.status,
                 started_at: run.started_at,
@@ -143,6 +129,18 @@ router.get("/api/admin/cron/health", async (req, res) => {
     } catch (err) {
         console.error("[admin-cron] getLatestRunPerJob failed:", err instanceof Error ? err.message : err);
         res.status(500).json({ message: "Failed to load cron health" });
+    }
+});
+
+router.get("/api/admin/cron/alerts", async (req, res) => {
+    const guard = await requireAdminGuard(req, res);
+    if (!guard) return;
+    res.set("Cache-Control", "no-store");
+    try {
+        res.json(await getOperationalAlerts());
+    } catch {
+        console.error("[admin-cron] Operational alerts snapshot unavailable");
+        res.status(503).json({ message: "Operational alerts are unavailable" });
     }
 });
 
