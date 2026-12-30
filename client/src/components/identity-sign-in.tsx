@@ -12,7 +12,7 @@ import {
   sendPhoneCode, type FirebaseConfig,
 } from "@/lib/identity/google";
 import { sessionChanged } from "@/lib/identity/session";
-import { defaultCountry, phoneToE164, type PhoneValue } from "@/lib/phone";
+import { DEFAULT_PHONE_COUNTRY, phoneToE164, type PhoneValue } from "@/lib/phone";
 
 const RESEND_SECONDS = 30;
 
@@ -27,9 +27,9 @@ interface Props {
 }
 
 export function IdentitySignIn({ config, purpose = "login", methods = ["phone", "google"], onDone, onFinishing }: Props) {
-  const { t, language } = useTranslation();
+  const { t } = useTranslation();
   const [step, setStep] = useState<"start" | "code">("start");
-  const [phone, setPhone] = useState<PhoneValue>(() => ({ country: defaultCountry(language, navigator.languages), number: "" }));
+  const [phone, setPhone] = useState<PhoneValue>(() => ({ country: DEFAULT_PHONE_COUNTRY, number: "" }));
   const [sentTo, setSentTo] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<"phone" | "google" | null>(null);

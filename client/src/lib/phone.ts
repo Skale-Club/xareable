@@ -15,9 +15,8 @@ const FIRST: CountryCode[] = ["US", "BR"];
 export const callingCode = (country: CountryCode) => `+${getCountryCallingCode(country)}`;
 const digitsOf = (value: string) => value.replace(/\D/g, "");
 
-export function defaultCountry(language: string, locales: readonly string[] = []): CountryCode {
-  return language === "pt" || locales.some((locale) => /-BR$/i.test(locale)) ? "BR" : "US";
-}
+/** Always start on the first country, regardless of UI or browser language. */
+export const DEFAULT_PHONE_COUNTRY = FIRST[0];
 
 /** The two main countries first, then every other one by its name in the person's language. */
 export function listCountries(language: string) {

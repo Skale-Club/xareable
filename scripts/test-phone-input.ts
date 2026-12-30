@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { changeCountry, defaultCountry, editPhone, formatPhone, listCountries, phoneToE164, type CountryCode } from "../client/src/lib/phone.js";
+import { callingCode, changeCountry, DEFAULT_PHONE_COUNTRY, editPhone, formatPhone, listCountries, phoneToE164, type CountryCode } from "../client/src/lib/phone.js";
 
 /** Types one character at a time, as a person does. */
 function type(country: CountryCode, text: string) {
@@ -27,10 +27,14 @@ assert.equal(editPhone(formatPhone("BR", ""), "+351 912 345 678").country, "PT")
 assert.equal(changeCountry(type("US", "1198888"), "BR").number, "(11) 98888");
 assert.equal(changeCountry(type("BR", "11988887777"), "PT").number, "");
 
-assert.equal(defaultCountry("pt"), "BR");
-assert.equal(defaultCountry("en", ["en-US"]), "US");
-assert.equal(defaultCountry("en", ["en-US", "pt-BR"]), "BR");
-const { first, others } = listCountries("pt");
-assert.deepEqual(first.map(({ name }) => name), ["Estados Unidos", "Brasil"]);
-assert.ok(others.length > 200);
-console.log("PASS phone input: mask, country detection and E.164");
+assert.equal(DEFAULT_PHONE_COUNTRY, "US");
+assert.equal(callingCode(DEFAULT_PHONE_COUNTRY), "+1");
+for (const language of ["pt", "en", "es"]) {
+  const { first, others } = listCountries(language);
+  assert.deepEqual(first.map(({ code }) => code), [DEFAULT_PHONE_COUNTRY, "BR"]);
+  assert.deepEqual(first.map(({ code }) => callingCode(code)), ["+1", "+55"]);
+  assert.ok(others.length > 200);
+  assert.ok(!others.some(({ code }) => code === "US" || code === "BR"));
+}
+assert.deepEqual(listCountries("pt").first.map(({ name }) => name), ["Estados Unidos", "Brasil"]);
+console.log("PASS phone input: US default, Brazil second, mask, country detection and E.164");
