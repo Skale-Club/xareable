@@ -222,8 +222,12 @@ router.post("/api/admin/workspaces/:id/enter", requireAuth as any, async (req, r
  */
 router.post("/api/workspaces/accept-invites", requireAuth as any, async (req, res) => {
   const authReq = req as unknown as AuthenticatedRequest;
-  const accepted = await acceptPendingInvites(authReq.user);
-  return res.json({ accepted });
+  res.set("Cache-Control", "no-store");
+  try {
+    return res.json(await acceptPendingInvites(authReq.user));
+  } catch {
+    return res.status(503).json({ message: "Could not check company invitations." });
+  }
 });
 
 /** Loads the caller's authority over a workspace, or sends the right error. */

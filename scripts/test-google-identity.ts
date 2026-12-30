@@ -34,7 +34,7 @@ await db.exec(`
   alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
   alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 `);
-for (const file of ["20261227000000_lock_profile_insert.sql", "20261227001000_google_identity.sql"]) {
+for (const file of ["20261227000000_lock_profile_insert.sql", "20261227001000_google_identity.sql", "20261230000600_atomic_link.sql"]) {
   await db.exec(await readFile(new URL(`../supabase/migrations/${file}`, import.meta.url), "utf8"));
 }
 
@@ -208,6 +208,13 @@ try {
   assert.ok((await ana.session()).user.email_confirmed_at);
   assert.deepEqual((await ana.call("GET", "/api/auth/methods")).body, { phone: "+15550100001", google: ["ana@example.com"] });
   assert.equal((await browser().call("GET", "/api/auth/methods")).status, 401);
+
+  // A contact conflict during the second write must roll back the new binding.
+  await db.exec("reset role; insert into auth.users(phone) values ('15550100999')");
+  assert.equal((await ana.link(await phoneToken("fb-conflict", "+15550100999"))).body.code, "identity_conflict");
+  await db.exec("reset role");
+  assert.equal((await db.query("select * from identity_bindings where subject='fb-conflict'")).rows.length, 0);
+  assert.equal((await ana.session()).user.phone, "15550100001");
 
   // A changed phone: other sessions end, the old number opens nothing, and its next owner can use it.
   assert.equal((await ana.link(await phoneToken("fb-ana-2", "+15550100002"))).body.status, "active");

@@ -38,11 +38,31 @@ export async function findConfirmedUserByEmail(email: string) {
  * confirmed email is trusted, so nobody can claim an invite by typing someone
  * else's address into a sign-up form.
  */
-export async function acceptPendingInvites(user: User): Promise<number> {
-  if (!user.email || !user.email_confirmed_at) return 0;
-  const { data, error } = await createAdminSupabase().rpc("accept_workspace_invites", {
+export async function acceptPendingInvites(user: User) {
+  if (!user.email || !user.email_confirmed_at) return { accepted: 0, invitations: [] };
+
+  const email = normalizeInviteEmail(user.email);
+  const admin = createAdminSupabase();
+  const { data: accepted, error: acceptanceError } = await admin.rpc("accept_workspace_invites", {
     p_user_id: user.id,
-    p_email: normalizeInviteEmail(user.email),
+    p_email: email,
   });
-  return error || typeof data !== "number" ? 0 : data;
+  if (acceptanceError || typeof accepted !== "number") throw new Error("Could not accept invitations.");
+
+  // A retry after losing the response can still offer a company the caller joined.
+  const { data: receipts, error: receiptError } = await admin.from("workspace_invites")
+    .select("id, workspace_id")
+    .eq("email", email)
+    .not("accepted_at", "is", null)
+    .order("accepted_at", { ascending: false })
+    .order("id", { ascending: false });
+  if (receiptError) throw new Error("Could not load accepted invitations.");
+  if (!receipts?.length) return { accepted, invitations: [] };
+
+  const { data: memberships, error: membershipError } = await admin.from("workspace_members")
+    .select("workspace_id")
+    .eq("user_id", user.id);
+  if (membershipError) throw new Error("Could not load workspace memberships.");
+  const workspaceIds = new Set(memberships?.map(member => member.workspace_id));
+  return { accepted, invitations: receipts.filter(invite => workspaceIds.has(invite.workspace_id)) };
 }

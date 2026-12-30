@@ -24,6 +24,7 @@ import { PageLoader } from "@/components/page-loader";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { AuthDialogProvider, useAuthDialog, type AuthDialogTab } from "@/lib/auth-dialog";
 import { WorkspaceProvider, useWorkspace } from "@/lib/workspace";
+import { WorkspaceInvitations } from "@/components/workspace-invitations";
 import { takeMcpGoogleReturn } from "@/lib/mcp-google-return";
 import { useBackGuard, useGuardedLocation } from "@/hooks/use-unsaved-changes";
 
@@ -148,7 +149,8 @@ function getPrivatePageTitle(pathname: string, appName: string) {
 
 function AppContent() {
   const { user, profile, brand, loading } = useAuth();
-  const { activeWorkspace, loading: workspaceLoading, loadFailed, reloadWorkspaces, selectWorkspace, isPlatformAdmin } = useWorkspace();
+  const { activeWorkspace, loading: workspaceLoading, loadFailed, reloadWorkspaces, selectWorkspace, isPlatformAdmin,
+    invitationOffers, checkingInvitations, invitationCheckFailed, inviteCheckSkipped } = useWorkspace();
   const company = activeWorkspace?.kind === "company" ? activeWorkspace : null;
   const { isAdminMode, setAdminMode } = useAdminMode();
   const { settings } = useAppSettings();
@@ -164,12 +166,13 @@ function AppContent() {
   const isCompanyDirectory = location === "/admin/workspaces";
   const canViewAdminRoute = isAdminRoute && (isCompanyDirectory ? isPlatformAdmin : Boolean(profile?.is_admin));
   const workspaceOnly = Boolean(company) || (!brand && location === "/workspaces");
+  const needsWorkspaceChoice = !brand && !workspaceOnly && !canViewAdminRoute && !inviteCheckSkipped;
 
   useEffect(() => {
     if (isAdminMode !== canViewAdminRoute) setAdminMode(canViewAdminRoute);
   }, [isAdminMode, canViewAdminRoute, setAdminMode]);
 
-  if (loading || workspaceLoading) {
+  if (loading || workspaceLoading || needsWorkspaceChoice && checkingInvitations) {
     return (
       <>
         <Seo
@@ -210,6 +213,10 @@ function AppContent() {
         </div>
       </div>
     );
+  }
+
+  if (needsWorkspaceChoice && (invitationOffers.length > 0 || invitationCheckFailed)) {
+    return <WorkspaceInvitations firstVisit />;
   }
 
   if (!brand && !workspaceOnly && !canViewAdminRoute) {
@@ -317,6 +324,7 @@ function AppContent() {
                       </Button>
                     </div>
                   </header>
+                  <WorkspaceInvitations />
                   <main className="flex flex-1 flex-col overflow-hidden rounded-t-2xl border-t border-card-border bg-background md:rounded-2xl md:border">
                     <Suspense fallback={<ContentSuspenseFallback />}>
                       {isCompanyDirectory ? <WorkspacesPage administration /> : <AdminPage initialTab={adminTab} />}
@@ -377,6 +385,7 @@ function AppContent() {
                 )}
               </div>
             </header>
+            <WorkspaceInvitations />
             <main className="flex flex-1 flex-col overflow-hidden rounded-t-2xl border-t border-card-border bg-background md:rounded-2xl md:border">
               <Suspense fallback={<ContentSuspenseFallback />}>
                 {company && location === "/simulagol" ? (

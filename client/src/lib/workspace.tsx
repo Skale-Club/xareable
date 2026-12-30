@@ -1,7 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/lib/auth";
 import { queryClient } from "@/lib/queryClient";
+import { workspaceInvitationOffers, type WorkspaceInvitation, type WorkspaceInvitationOffer } from "./workspace-invitations";
 import type { WorkspaceRole } from "@shared/schema";
 
 export type WorkspaceSummary = {
@@ -33,11 +34,20 @@ type WorkspaceState = {
   canCreateCompany: boolean;
   selectWorkspace: (workspaceId: string | null) => boolean;
   reloadWorkspaces: () => Promise<void>;
+  invitationOffers: WorkspaceInvitationOffer[];
+  checkingInvitations: boolean;
+  invitationCheckFailed: boolean;
+  inviteCheckSkipped: boolean;
+  dismissInvitations: (ids: string[]) => void;
+  skipInvitationCheck: () => void;
+  retryInvitations: () => void;
 };
 
 export const roleLabels: Record<WorkspaceRole, string> = { owner: "Owner", manager: "Manager", creator: "Creator", viewer: "Viewer" };
 
 const ACTIVE_WORKSPACE_KEY = "xareable_active_workspace_id";
+const DISMISSED_INVITATIONS_KEY = "xareable_dismissed_invitations";
+type InvitationsResponse = { accepted: number; invitations?: WorkspaceInvitation[] };
 const WorkspaceContext = createContext<WorkspaceState | null>(null);
 
 export const workspacesQueryKey = (userId: string) => ["/api/workspaces", userId] as const;
@@ -48,6 +58,15 @@ function savedWorkspace(userId: string) {
     return window.localStorage.getItem(`${ACTIVE_WORKSPACE_KEY}:${userId}`);
   } catch {
     return null;
+  }
+}
+
+function savedDismissedInvitations(userId: string): string[] {
+  try {
+    const ids: unknown = JSON.parse(window.localStorage.getItem(`${DISMISSED_INVITATIONS_KEY}:${userId}`) ?? "[]");
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
+  } catch {
+    return [];
   }
 }
 
@@ -69,7 +88,7 @@ export async function workspaceRequest<T>(
   const payload = await response.json().catch(() => null);
   if (!response.ok) {
     const error = new Error(payload?.message || response.statusText || "Workspace request failed.");
-    throw Object.assign(error, { status: response.status });
+    throw Object.assign(error, { status: response.status, payload });
   }
   return payload as T;
 }
@@ -98,23 +117,46 @@ function WorkspaceSession({ userId, accessToken, children }: {
     staleTime: 0,
   });
   const [selection, setSelection] = useState(() => userId ? savedWorkspace(userId) : null);
+  const [dismissedInvitations, setDismissedInvitations] = useState(() => userId ? savedDismissedInvitations(userId) : []);
+  const [inviteCheckSkipped, setInviteCheckSkipped] = useState(false);
   const workspaces = data?.workspaces ?? [];
   const personal = workspaces.find((workspace) => workspace.kind === "personal") ?? null;
   const selectedWorkspace = workspaces.find((workspace) => workspace.id === selection);
   const activeWorkspace = selectedWorkspace ?? personal;
 
-  useEffect(() => {
-    if (!accessToken || !userId) return;
-    const controller = new AbortController();
-    void workspaceRequest<{ accepted?: number }>(accessToken, "POST", "/api/workspaces/accept-invites", {
-      signal: controller.signal,
-    }).then(({ accepted }) => {
-      if (!controller.signal.aborted && accepted) {
-        void queryClient.invalidateQueries({ queryKey: workspacesQueryKey(userId) });
-      }
-    }).catch(() => {});
-    return () => controller.abort();
-  }, [accessToken, userId]);
+  const invitesEnabled = Boolean(userId && accessToken && data?.schemaReady);
+  const invitations = useQuery({
+    queryKey: ["/api/workspaces/accept-invites", userId],
+    enabled: invitesEnabled,
+    staleTime: Infinity,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: false,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const before = new Set(queryClient.getQueryData<WorkspacesResponse>(queryKey)?.workspaces.map(workspace => workspace.id));
+      const result = await workspaceRequest<InvitationsResponse>(accessToken, "POST", "/api/workspaces/accept-invites", {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+      });
+      if (!result.accepted && !result.invitations?.some(invite => !before.has(invite.workspace_id))) return result.invitations ?? [];
+      await queryClient.refetchQueries({ queryKey, exact: true }, { throwOnError: true });
+      if (result.invitations) return result.invitations;
+      // Older servers return a count instead of invitation receipts.
+      return (queryClient.getQueryData<WorkspacesResponse>(queryKey)?.workspaces ?? [])
+        .filter(workspace => !before.has(workspace.id))
+        .map(workspace => ({ id: workspace.id, workspace_id: workspace.id }));
+    },
+  });
+  const invitationOffers = workspaceInvitationOffers(invitations.data ?? [], workspaces, dismissedInvitations, activeWorkspace?.id);
+
+  const dismissInvitations = (ids: string[]) => {
+    const next = Array.from(new Set([...savedDismissedInvitations(userId), ...dismissedInvitations, ...ids]));
+    setDismissedInvitations(next);
+    try {
+      window.localStorage.setItem(`${DISMISSED_INVITATIONS_KEY}:${userId}`, JSON.stringify(next));
+    } catch {
+      // The dismissal remains available for this session.
+    }
+  };
 
   const selectWorkspace = (workspaceId: string | null) => {
     const latest = queryClient.getQueryData<WorkspacesResponse>(queryKey)?.workspaces;
@@ -140,7 +182,17 @@ function WorkspaceSession({ userId, accessToken, children }: {
       isPlatformAdmin: data?.isPlatformAdmin === true,
       canCreateCompany: data?.canCreateCompany === true,
       selectWorkspace,
-      reloadWorkspaces: () => queryClient.invalidateQueries({ queryKey }),
+      reloadWorkspaces: () => queryClient.invalidateQueries({ queryKey, exact: true }),
+      invitationOffers,
+      checkingInvitations: invitesEnabled && invitations.isFetching,
+      invitationCheckFailed: invitesEnabled && (invitations.isError || invitations.isPaused),
+      inviteCheckSkipped,
+      dismissInvitations,
+      skipInvitationCheck: () => setInviteCheckSkipped(true),
+      retryInvitations: () => {
+        setInviteCheckSkipped(false);
+        void invitations.refetch();
+      },
     }}>
       {children}
     </WorkspaceContext.Provider>

@@ -40,6 +40,7 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
   const [openGoogle, setOpenGoogle] = useState<(() => Promise<string>) | null>(null);
   const mounted = useRef(true);
   const withGoogle = methods.includes("google");
+  const returningUserHelp = purpose === "login" && withGoogle && methods.includes("phone");
 
   useEffect(() => {
     mounted.current = true;
@@ -212,6 +213,11 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
 
   return (
     <div className="space-y-field">
+      {returningUserHelp && (
+        <p className="text-sm text-muted-foreground">
+          {t("Already have an account? Sign in with Google using the email you used before. Then add your phone under Sign-in in your personal workspace settings.")}
+        </p>
+      )}
       {methods.includes("phone") && (
         <form
           className="space-y-5"
@@ -238,6 +244,14 @@ export function IdentitySignIn({ config, purpose = "login", methods = ["phone", 
         />
       )}
       {alert}
+      {returningUserHelp && (
+        <details className="space-y-2 text-sm text-muted-foreground">
+          <summary className="cursor-pointer font-medium text-foreground">{t("Need help getting back in?")}</summary>
+          <p>{t("If you already linked a phone number, use it to sign in. If you used Google, recover access to the same Google account. Contact support if neither option works.")}</p>
+          <a href="https://accounts.google.com/signin/recovery" target="_blank" rel="noopener noreferrer"
+            className="font-medium text-primary underline underline-offset-4">{t("Recover your Google account")}</a>
+        </details>
+      )}
     </div>
   );
 }

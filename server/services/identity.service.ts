@@ -15,7 +15,7 @@ export class IdentityError extends Error {
 }
 
 async function resolve(identity: VerifiedIdentity, currentUserId?: string): Promise<string | null> {
-  const { data, error } = await createAdminSupabase().rpc("identity_resolve", {
+  const { data, error } = await createAdminSupabase().rpc(currentUserId ? "link_verified_contact" : "identity_resolve", {
     p_issuer: identity.issuer, p_subject: identity.subject, p_provider: identity.provider,
     p_phone: identity.phone ?? null, p_email: identity.email ?? null, p_current: currentUserId ?? null,
   });
@@ -44,20 +44,7 @@ export async function signInAccount(identity: VerifiedIdentity): Promise<string>
 
 /** Adds a phone (replacing the current one) or a Google account to an account whose owner is proven. */
 export async function linkIdentity(identity: VerifiedIdentity, userId: string): Promise<void> {
-  const admin = createAdminSupabase();
   await resolve(identity, userId);
-  if (identity.phone) {
-    const { error } = await admin.auth.admin.updateUserById(userId, { phone: identity.phone, phone_confirm: true });
-    if (error) throw new Error("The phone could not be saved");
-    return;
-  }
-  const { data, error } = await admin.auth.admin.getUserById(userId);
-  if (error || !data.user) throw new Error("Account unavailable");
-  // A phone-only account has no email. Google proved this one, and company invites need it.
-  if (!data.user.email && identity.email) {
-    const { error: updateError } = await admin.auth.admin.updateUserById(userId, { email: identity.email, email_confirm: true });
-    if (updateError) throw new Error("The email could not be saved");
-  }
 }
 
 export async function startSession(userId: string, authTime = Date.now()): Promise<string> {
