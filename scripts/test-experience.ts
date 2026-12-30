@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { saveDraft, loadDraft, clearDraft, type CreatorDraft } from "../client/src/components/post-creator/use-creator-draft";
+import { creatorDraftAttachments, creatorResumeState, creatorSteps, detectTextRenderMode, gridColsForCount } from "../client/src/components/post-creator/creator-flow";
 import { isKnownClientRoute } from "../server/frontend-routes";
 import { updateBillingSpendingControlsRequestSchema } from "../shared/schema";
 import { consumeGeneration } from "../client/src/lib/generation-response";
@@ -44,6 +45,29 @@ test("a draft can only be read or cleared by the account that saved it", () => {
       assert.equal(storage.size, 0);
     }
   } finally { Reflect.deleteProperty(globalThis, "localStorage"); }
+});
+
+test("resuming the creator returns to the missing media step and retains legacy defaults", () => {
+  const files = ["reference.png", "reference.jpg"];
+  assert.deepEqual(creatorResumeState({ contentType: "carousel", step: 4, attachments: files }),
+    { step: 2, missingFiles: files, useBrandReferences: true });
+  assert.deepEqual(creatorResumeState({ contentType: "image", step: 5, attachments: files, useBrandReferences: false }),
+    { step: 1, missingFiles: files, useBrandReferences: false });
+  assert.equal(creatorResumeState({ contentType: "enhancement", step: 2 }).step, 1);
+  assert.equal(creatorResumeState({ contentType: "video", step: 5 }).step, creatorSteps("video").length - 1);
+  assert.deepEqual(creatorDraftAttachments("carousel", ["old.png"], ["new.png"]), ["old.png", "new.png"]);
+  assert.deepEqual(creatorDraftAttachments("enhancement", ["old.png"], ["reference.png"], "replacement.png"), ["replacement.png"]);
+  assert.deepEqual(creatorDraftAttachments("enhancement", ["old.png"], ["reference.png"]), ["old.png"]);
+});
+
+test("creator keeps exact text for dates, times and prices and preserves carousel grid sizes", () => {
+  assert.equal(detectTextRenderMode("   "), "auto");
+  assert.equal(detectTextRenderMode("Fresh summer deals"), "guided");
+  for (const text of ["15%", "R$ 5,99", "Save the date 15/06", "Starts at 08:30"]) {
+    assert.equal(detectTextRenderMode(text), "exact");
+  }
+  assert.deepEqual([3, 4, 5, 6, 7, 8].map(gridColsForCount),
+    ["grid-cols-3", "grid-cols-4", "grid-cols-3", "grid-cols-3", "grid-cols-4", "grid-cols-4"]);
 });
 
 test("streamed work must complete; original errors and replayed results survive", async () => {

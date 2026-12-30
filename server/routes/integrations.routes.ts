@@ -8,20 +8,14 @@ import { config, hasGeminiKeyConfigured } from "../config/index.js";
 import { requireAdminGuard } from "../middleware/auth.middleware.js";
 import { createAdminSupabase, createServerSupabase } from "../supabase.js";
 import {
-    adminFacebookDatasetStatusSchema,
-    adminGA4StatusSchema,
     adminIntegrationsStatusSchema,
     adminIntegrationsHealthResponseSchema,
     adminMarketingEventsResponseSchema,
     saveGHLSettingsRequestSchema,
-    saveGA4SettingsRequestSchema,
-    saveFacebookDatasetSettingsRequestSchema,
     adminGHLStatusSchema,
     marketingLeadTrackRequestSchema,
     saveTelegramSettingsRequestSchema,
     adminTelegramStatusSchema,
-    testGA4RequestSchema,
-    testFacebookDatasetRequestSchema,
     testTelegramRequestSchema,
 } from "../../shared/schema.js";
 import {
@@ -38,10 +32,11 @@ import {
     testTelegramConnection,
 } from "../integrations/telegram.js";
 import { trackMarketingEvent } from "../integrations/marketing.js";
+import { applyEnabledAtUpdate, safeTrimmed, toConnectionStatus } from "./integration-settings.helpers.js";
+import marketingProviderRoutes from "./marketing-provider.routes.js";
 
 const router = Router();
 const GTM_CONTAINER_ID_REGEX = /^GTM-[A-Z0-9]+$/i;
-const REQUEST_TIMEOUT_MS = 15_000;
 const INTEGRATION_HEALTH_WINDOW_DAYS_DEFAULT = 30;
 const INTEGRATION_HEALTH_WINDOW_DAYS_MIN = 1;
 const INTEGRATION_HEALTH_WINDOW_DAYS_MAX = 90;
@@ -58,11 +53,6 @@ const WEBSITE_EVENT_CHANNELS: Array<{ event_name: string; channels: HealthChanne
     { event_name: "Purchase", channels: ["ga4", "facebook"] },
 ];
 
-function safeTrimmed(value: unknown): string | null {
-    const normalized = String(value ?? "").trim();
-    return normalized.length > 0 ? normalized : null;
-}
-
 function parseTelegramMetadata(raw: unknown): { chat_ids: string[]; notify_on_new_signup: boolean } {
     const meta = (raw && typeof raw === "object") ? raw as Record<string, unknown> : {};
     const hasLegacyNotify = Object.prototype.hasOwnProperty.call(meta, "notify_on_new_chat");
@@ -72,13 +62,6 @@ function parseTelegramMetadata(raw: unknown): { chat_ids: string[]; notify_on_ne
         notify_on_new_signup: hasNotify
             ? Boolean(meta.notify_on_new_signup ?? meta.notify_on_new_chat)
             : true,
-    };
-}
-
-function parseFacebookDatasetMetadata(raw: unknown): { test_event_code: string | null } {
-    const meta = (raw && typeof raw === "object") ? raw as Record<string, unknown> : {};
-    return {
-        test_event_code: safeTrimmed(meta.test_event_code),
     };
 }
 
@@ -92,12 +75,6 @@ function parseStringRecord(raw: unknown): Record<string, string> {
         normalized[safeKey] = safeValue;
     }
     return normalized;
-}
-
-function maskSecret(secret: string | null | undefined): string | null {
-    if (!secret) return null;
-    if (secret.length <= 10) return "••••••••";
-    return `${secret.slice(0, 4)}${"•".repeat(8)}${secret.slice(-4)}`;
 }
 
 function toIsoDate(value: unknown): string | null {
@@ -132,19 +109,6 @@ function extractErrorMessage(value: unknown): string | null {
         }
     }
     return null;
-}
-
-function applyEnabledAtUpdate(
-    updateData: Record<string, unknown>,
-    existing: Record<string, any> | null,
-    enabled: boolean | undefined,
-): void {
-    if (typeof enabled !== "boolean") return;
-    if (enabled) {
-        updateData.enabled_at = existing?.enabled_at || new Date().toISOString();
-    } else {
-        updateData.enabled_at = null;
-    }
 }
 
 async function recordIntegrationDeliveryLog(input: {
@@ -206,11 +170,6 @@ function getRequestSourceUrl(req: Request): string | null {
     const protocol = safeTrimmed(req.get("x-forwarded-proto") || req.protocol || "https");
     if (!host || !protocol) return null;
     return `${protocol}://${host}`;
-}
-
-function toConnectionStatus(configured: boolean, enabled: boolean): "connected" | "disconnected" | "not_configured" {
-    if (!configured) return "not_configured";
-    return enabled ? "connected" : "disconnected";
 }
 
 function normalizeFieldKey(value: string): string {
@@ -477,148 +436,6 @@ async function syncLeadToGHL(input: {
         .eq("id", settings.id);
     if (updateError) {
         console.error("GHL sync succeeded but failed updating last_sync_at:", updateError.message);
-    }
-}
-
-async function sendGa4TestEvent(measurementId: string, apiSecret: string): Promise<{ success: boolean; message: string }> {
-    const url =
-        `https://www.google-analytics.com/debug/mp/collect?measurement_id=${encodeURIComponent(measurementId)}` +
-        `&api_secret=${encodeURIComponent(apiSecret)}`;
-
-    const body = {
-        client_id: `admin_test_${Date.now()}`,
-        events: [
-            {
-                name: "admin_integration_test",
-                params: { source: "admin", timestamp: new Date().toISOString() },
-            },
-        ],
-    };
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-    try {
-        const response = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-            signal: controller.signal,
-        });
-
-        clearTimeout(timeout);
-
-        const raw = await response.text().catch(() => "");
-        let parsed: unknown = null;
-        try {
-            parsed = raw ? JSON.parse(raw) : null;
-        } catch {
-            parsed = null;
-        }
-
-        if (!response.ok) {
-            const p = parsed as Record<string, any> | null;
-            return {
-                success: false,
-                message: p?.error?.message || raw || `GA4 request failed (${response.status})`,
-            };
-        }
-
-        const p = parsed as Record<string, any> | null;
-        const validationMessages = Array.isArray(p?.validationMessages)
-            ? p.validationMessages
-            : [];
-        const blockingError = validationMessages.find((item: any) => String(item?.severity || "").toUpperCase() === "ERROR");
-        if (blockingError) {
-            return {
-                success: false,
-                message: String(blockingError.description || "GA4 validation failed"),
-            };
-        }
-
-        return { success: true, message: "Connection successful" };
-    } catch (error: unknown) {
-        clearTimeout(timeout);
-        const isTimeout = error instanceof Error && error.name === "AbortError";
-        return {
-            success: false,
-            message: isTimeout ? "GA4 request timed out" : (error instanceof Error ? error.message : "GA4 request failed"),
-        };
-    }
-}
-
-async function sendFacebookDatasetTestEvent(
-    datasetId: string,
-    accessToken: string,
-    testEventCode: string | null,
-): Promise<{ success: boolean; message: string }> {
-    const url = `https://graph.facebook.com/v20.0/${encodeURIComponent(datasetId)}/events`;
-    const body: Record<string, unknown> = {
-        data: [
-            {
-                event_name: "admin_integration_test",
-                event_time: Math.floor(Date.now() / 1000),
-                event_id: `admin_test_${Date.now()}`,
-                action_source: "website",
-                user_data: {
-                    client_ip_address: "127.0.0.1",
-                    client_user_agent: "Admin_Test_Connection/1.0",
-                },
-                custom_data: { source: "admin" },
-            },
-        ],
-        access_token: accessToken,
-    };
-
-    if (testEventCode) {
-        body.test_event_code = testEventCode;
-    }
-
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-    try {
-        const response = await fetch(url, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(body),
-            signal: controller.signal,
-        });
-
-        clearTimeout(timeout);
-
-        const raw = await response.text().catch(() => "");
-        let parsed: unknown = null;
-        try {
-            parsed = raw ? JSON.parse(raw) : null;
-        } catch {
-            parsed = null;
-        }
-
-        const p = parsed as Record<string, any> | null;
-
-        if (!response.ok) {
-            return {
-                success: false,
-                message: p?.error?.message || raw || `Facebook request failed (${response.status})`,
-            };
-        }
-
-        if (p?.error?.message) {
-            return {
-                success: false,
-                message: String(p.error.message),
-            };
-        }
-
-        return { success: true, message: "Connection successful" };
-    } catch (error: unknown) {
-        clearTimeout(timeout);
-        const isTimeout = error instanceof Error && error.name === "AbortError";
-        return {
-            success: false,
-            message: isTimeout ? "Facebook request timed out" : (error instanceof Error ? error.message : "Facebook request failed"),
-        };
     }
 }
 
@@ -1327,287 +1144,7 @@ router.get("/api/admin/ghl/custom-fields", async (req: Request, res: Response): 
     res.json({ customFields: result.fields });
 });
 
-/**
- * GET /api/admin/ga4
- * Get current GA4 integration settings
- */
-router.get("/api/admin/ga4", async (req: Request, res: Response): Promise<void> => {
-    const adminResult = await requireAdminGuard(req, res);
-    if (!adminResult) return;
-
-    const sb = createAdminSupabase();
-    const { data: settings, error } = await sb
-        .from("integration_settings")
-        .select("*")
-        .eq("integration_type", "ga4")
-        .maybeSingle();
-
-    if (error && error.code !== "PGRST116") {
-        res.status(500).json({ message: error.message });
-        return;
-    }
-
-    const current = settings || { enabled: false, api_key: null, location_id: null, last_sync_at: null };
-    const configured = Boolean(current.api_key && current.location_id);
-    const enabled = Boolean(current.enabled && configured);
-
-    res.json(adminGA4StatusSchema.parse({
-        configured,
-        enabled,
-        measurement_id: current.location_id || null,
-        api_secret_masked: maskSecret(current.api_key),
-        last_tested_at: current.last_sync_at || null,
-        connection_status: toConnectionStatus(configured, enabled),
-    }));
-});
-
-/**
- * PUT /api/admin/ga4
- * Save GA4 integration settings
- */
-router.put("/api/admin/ga4", async (req: Request, res: Response): Promise<void> => {
-    const adminResult = await requireAdminGuard(req, res);
-    if (!adminResult) return;
-
-    const parseResult = saveGA4SettingsRequestSchema.safeParse(req.body);
-    if (!parseResult.success) {
-        res.status(400).json({ message: "Invalid request", errors: parseResult.error.errors });
-        return;
-    }
-
-    const { enabled, measurement_id, api_secret } = parseResult.data;
-    const sb = createAdminSupabase();
-    const { data: existing } = await sb
-        .from("integration_settings")
-        .select("id, enabled, enabled_at")
-        .eq("integration_type", "ga4")
-        .maybeSingle();
-
-    const updateData: Record<string, unknown> = {
-        updated_at: new Date().toISOString(),
-    };
-    if (typeof enabled === "boolean") updateData.enabled = enabled;
-    applyEnabledAtUpdate(updateData, existing || null, enabled);
-    if (measurement_id !== undefined) updateData.location_id = measurement_id;
-    if (api_secret !== undefined) updateData.api_key = api_secret;
-
-    const result = existing?.id
-        ? await sb.from("integration_settings").update(updateData).eq("id", existing.id).select("*").single()
-        : await sb.from("integration_settings").insert({ integration_type: "ga4", ...updateData }).select("*").single();
-
-    if (result.error) {
-        res.status(500).json({ message: result.error.message });
-        return;
-    }
-
-    const settings = result.data;
-    const configured = Boolean(settings.api_key && settings.location_id);
-    const enabledState = Boolean(settings.enabled && configured);
-
-    res.json(adminGA4StatusSchema.parse({
-        configured,
-        enabled: enabledState,
-        measurement_id: settings.location_id || null,
-        api_secret_masked: maskSecret(settings.api_key),
-        last_tested_at: settings.last_sync_at || null,
-        connection_status: toConnectionStatus(configured, enabledState),
-    }));
-});
-
-/**
- * POST /api/admin/ga4/test
- * Tests GA4 credentials
- */
-router.post("/api/admin/ga4/test", async (req: Request, res: Response): Promise<void> => {
-    const adminResult = await requireAdminGuard(req, res);
-    if (!adminResult) return;
-
-    const parseResult = testGA4RequestSchema.safeParse(req.body || {});
-    if (!parseResult.success) {
-        res.status(400).json({ message: "Invalid request", errors: parseResult.error.errors });
-        return;
-    }
-
-    const sb = createAdminSupabase();
-    const { data: settings } = await sb
-        .from("integration_settings")
-        .select("id, api_key, location_id")
-        .eq("integration_type", "ga4")
-        .maybeSingle();
-
-    const measurementId = parseResult.data.measurement_id || settings?.location_id || null;
-    const apiSecret = parseResult.data.api_secret || settings?.api_key || null;
-
-    if (!measurementId || !apiSecret) {
-        res.status(400).json({ success: false, message: "Measurement ID and API Secret are required" });
-        return;
-    }
-
-    const testResult = await sendGa4TestEvent(measurementId, apiSecret);
-    if (!testResult.success) {
-        res.status(400).json({ success: false, message: testResult.message });
-        return;
-    }
-
-    if (settings?.id) {
-        await sb.from("integration_settings").update({
-            last_sync_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-        }).eq("id", settings.id);
-    }
-
-    res.json({ success: true, message: "Connection successful" });
-});
-
-/**
- * GET /api/admin/facebook-dataset
- * Get current Facebook Dataset integration settings
- */
-router.get("/api/admin/facebook-dataset", async (req: Request, res: Response): Promise<void> => {
-    const adminResult = await requireAdminGuard(req, res);
-    if (!adminResult) return;
-
-    const sb = createAdminSupabase();
-    const { data: settings } = await sb
-        .from("integration_settings")
-        .select("*")
-        .in("integration_type", ["facebook_dataset", "facebook"])
-        .order("updated_at", { ascending: false, nullsFirst: false })
-        .limit(1)
-        .maybeSingle();
-
-    const current = settings || { enabled: false, api_key: null, location_id: null, custom_field_mappings: {}, last_sync_at: null };
-    const metadata = parseFacebookDatasetMetadata(current.custom_field_mappings);
-    const configured = Boolean(current.api_key && current.location_id);
-    const enabled = Boolean(current.enabled && configured);
-
-    res.json(adminFacebookDatasetStatusSchema.parse({
-        configured,
-        enabled,
-        dataset_id: current.location_id || null,
-        access_token_masked: maskSecret(current.api_key),
-        test_event_code: metadata.test_event_code,
-        last_tested_at: current.last_sync_at || null,
-        connection_status: toConnectionStatus(configured, enabled),
-    }));
-});
-
-/**
- * PUT /api/admin/facebook-dataset
- * Save Facebook Dataset integration settings
- */
-router.put("/api/admin/facebook-dataset", async (req: Request, res: Response): Promise<void> => {
-    const adminResult = await requireAdminGuard(req, res);
-    if (!adminResult) return;
-
-    const parseResult = saveFacebookDatasetSettingsRequestSchema.safeParse(req.body);
-    if (!parseResult.success) {
-        res.status(400).json({ message: "Invalid request", errors: parseResult.error.errors });
-        return;
-    }
-
-    const { enabled, dataset_id, access_token, test_event_code } = parseResult.data;
-    const sb = createAdminSupabase();
-    const { data: existing } = await sb
-        .from("integration_settings")
-        .select("*")
-        .in("integration_type", ["facebook_dataset", "facebook"])
-        .order("updated_at", { ascending: false, nullsFirst: false })
-        .limit(1)
-        .maybeSingle();
-
-    const existingMeta = parseFacebookDatasetMetadata(existing?.custom_field_mappings);
-    const updateData: Record<string, unknown> = {
-        updated_at: new Date().toISOString(),
-        custom_field_mappings: {
-            test_event_code: test_event_code === undefined ? existingMeta.test_event_code : (test_event_code || null),
-        },
-    };
-
-    if (typeof enabled === "boolean") updateData.enabled = enabled;
-    applyEnabledAtUpdate(updateData, existing || null, enabled);
-    if (dataset_id !== undefined) updateData.location_id = dataset_id;
-    if (access_token !== undefined) updateData.api_key = access_token;
-
-    if (existing?.integration_type && existing.integration_type !== "facebook_dataset") {
-        updateData.integration_type = "facebook_dataset";
-    }
-
-    const result = existing?.id
-        ? await sb.from("integration_settings").update(updateData).eq("id", existing.id).select("*").single()
-        : await sb.from("integration_settings").insert({ integration_type: "facebook_dataset", ...updateData }).select("*").single();
-
-    if (result.error) {
-        res.status(500).json({ message: result.error.message });
-        return;
-    }
-
-    const settings = result.data;
-    const metadata = parseFacebookDatasetMetadata(settings.custom_field_mappings);
-    const configured = Boolean(settings.api_key && settings.location_id);
-    const enabledState = Boolean(settings.enabled && configured);
-
-    res.json(adminFacebookDatasetStatusSchema.parse({
-        configured,
-        enabled: enabledState,
-        dataset_id: settings.location_id || null,
-        access_token_masked: maskSecret(settings.api_key),
-        test_event_code: metadata.test_event_code,
-        last_tested_at: settings.last_sync_at || null,
-        connection_status: toConnectionStatus(configured, enabledState),
-    }));
-});
-
-/**
- * POST /api/admin/facebook-dataset/test
- * Tests Facebook Dataset credentials
- */
-router.post("/api/admin/facebook-dataset/test", async (req: Request, res: Response): Promise<void> => {
-    const adminResult = await requireAdminGuard(req, res);
-    if (!adminResult) return;
-
-    const parseResult = testFacebookDatasetRequestSchema.safeParse(req.body || {});
-    if (!parseResult.success) {
-        res.status(400).json({ message: "Invalid request", errors: parseResult.error.errors });
-        return;
-    }
-
-    const sb = createAdminSupabase();
-    const { data: settings } = await sb
-        .from("integration_settings")
-        .select("*")
-        .in("integration_type", ["facebook_dataset", "facebook"])
-        .order("updated_at", { ascending: false, nullsFirst: false })
-        .limit(1)
-        .maybeSingle();
-
-    const metadata = parseFacebookDatasetMetadata(settings?.custom_field_mappings);
-    const datasetId = parseResult.data.dataset_id || settings?.location_id || null;
-    const accessToken = parseResult.data.access_token || settings?.api_key || null;
-    const testEventCode = parseResult.data.test_event_code === undefined
-        ? metadata.test_event_code
-        : (parseResult.data.test_event_code || null);
-
-    if (!datasetId || !accessToken) {
-        res.status(400).json({ success: false, message: "Dataset ID and Access Token are required" });
-        return;
-    }
-
-    const testResult = await sendFacebookDatasetTestEvent(datasetId, accessToken, testEventCode);
-    if (!testResult.success) {
-        res.status(400).json({ success: false, message: testResult.message });
-        return;
-    }
-
-    if (settings?.id) {
-        await sb.from("integration_settings").update({
-            last_sync_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-        }).eq("id", settings.id);
-    }
-
-    res.json({ success: true, message: "Connection successful" });
-});
+router.use(marketingProviderRoutes);
 
 /**
  * GET /api/admin/marketing-events

@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
-  DEFAULT_STYLE_CATALOG, MAX_FEATURED_POST_MOODS_PER_STYLE, type BrandReferencePhotosResponse, type CreditStatus, type StyleCatalog, type TextRenderMode,
+  DEFAULT_STYLE_CATALOG, MAX_FEATURED_POST_MOODS_PER_STYLE, type BrandReferencePhotosResponse, type CreditStatus, type StyleCatalog,
 } from "@shared/schema";
 import {
   DRAFT_DEBOUNCE_MS,
@@ -43,6 +43,10 @@ import {
 import { FormatPicker, IconChoice, LogoPicker, StepHeader, StepIntro, TextChoice, VoiceTextField } from "@/components/post-form-parts";
 import { useReferenceImages, type ReferenceImage } from "@/components/post-creator/use-reference-images";
 import { useEnhancementUpload, type EnhancementFile } from "@/components/post-creator/use-enhancement-upload";
+import {
+  CONTENT_TYPE_ENABLED, ENABLED_CONTENT_TYPES, creatorDraftAttachments, creatorResumeState,
+  creatorSteps, detectTextRenderMode, gridColsForCount, type ContentType,
+} from "@/components/post-creator/creator-flow";
 
 const POST_MOOD_ICONS: Record<string, React.ElementType> = {
   promo: Megaphone,
@@ -51,78 +55,10 @@ const POST_MOOD_ICONS: Record<string, React.ElementType> = {
   vibrant: Flame,
 };
 
-/** Toggles which content types appear in the Content Type step. Flip a
- *  boolean to enable/disable a type without touching the rest of the dialog.
- *  When exactly one type is enabled, the Content Type step is hidden and
- *  contentType is pre-set to that single value (D-02). */
-const CONTENT_TYPE_ENABLED = {
-  image: true,
-  video: false,
-  carousel: true,
-  enhancement: true,
-} as const;
-
-type ContentType = keyof typeof CONTENT_TYPE_ENABLED;
-
-/** Derived: list of enabled content types in fixed display order. */
-const ENABLED_CONTENT_TYPES = (Object.keys(CONTENT_TYPE_ENABLED) as ContentType[])
-  .filter((key) => CONTENT_TYPE_ENABLED[key]);
-
 /** Set to true to re-enable image resolution picker (512px/1K/2K/4K) */
 const RESOLUTION_PICKER_ENABLED = false;
 
-const IMAGE_STEPS = [
-  ...(ENABLED_CONTENT_TYPES.length >= 2 ? ["Content Type"] : []),
-  "Reference",
-  "Post Mood",
-  "Text on Image",
-  "Logo Placement",
-  "Format / Size",
-];
-
-const VIDEO_STEPS = [
-  "Content Type",
-  "Reference",
-  "Post Mood",
-  "Logo Placement",
-  "Format / Size",
-];
-
-const CAROUSEL_STEPS = [
-  ...(ENABLED_CONTENT_TYPES.length >= 2 ? ["Content Type"] : []),
-  "Slides",
-  "Reference",
-  "Post Mood",
-  "Format / Size",
-];
-
-const ENHANCEMENT_STEPS = [
-  ...(ENABLED_CONTENT_TYPES.length >= 2 ? ["Content Type"] : []),
-  "Upload Photo",
-  "Scenery Picker",
-];
-
-/**
- * F1 (D-02) — column count scales inversely with slide count to keep
- * thumbnails as large as possible inside the dialog body.
- * 3 → cols-3 (large), 4 → cols-4, 5-6 → cols-3 (2-row split), 7-8 → cols-4 (2-row split).
- */
-function gridColsForCount(count: number): string {
-  if (count <= 3) return "grid-cols-3";
-  if (count === 4) return "grid-cols-4";
-  if (count <= 6) return "grid-cols-3";
-  return "grid-cols-4";
-}
-
 type ViewMode = "form" | "generating" | "result";
-
-const EXACT_TEXT_PATTERN = /(?:[$€£¥]|\br\$\b|\busd\b|\beur\b|\bgbp\b|\d+[.,]\d{2}|\d+%|\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b|\b\d{2}:\d{2}\b)/i;
-
-function detectTextRenderMode(text: string): TextRenderMode {
-  const normalized = text.trim();
-  if (!normalized) return "auto";
-  return EXACT_TEXT_PATTERN.test(normalized) ? "exact" : "guided";
-}
 
 export function PostCreatorDialog() {
   const { brand, profile, user } = useAuth();
@@ -211,12 +147,7 @@ export function PostCreatorDialog() {
     (s) => s.is_active !== false,
   );
   const enhancementAvailable = activeSceneries.length > 0;
-  const steps = (() => {
-    if (contentType === "video") return VIDEO_STEPS;
-    if (contentType === "carousel") return CAROUSEL_STEPS;
-    if (contentType === "enhancement") return ENHANCEMENT_STEPS;
-    return IMAGE_STEPS;
-  })();
+  const steps = creatorSteps(contentType);
   const totalSteps = steps.length;
   const currentStepTitle = steps[step] || steps[0];
   const allPostMoods = catalog.post_moods;
@@ -314,8 +245,7 @@ export function PostCreatorDialog() {
   // form). NEVER persists referenceImages or enhancementFile (D-17).
   useEffect(() => {
     if (!isOpen || pendingDraft || viewMode !== "form") return;
-    const attachments = contentType === "enhancement" ? (enhancementFile ? [enhancementFile.file.name] : missingFiles)
-      : [...missingFiles, ...referenceImages.map(img => img.file.name)];
+    const attachments = creatorDraftAttachments(contentType, missingFiles, referenceImages.map(img => img.file.name), enhancementFile?.file.name);
     if (step === 0 && !referenceText && !copyText && !attachments.length && !sceneryId && contentType === "image") {
       if (pendingSave.current) clearSavedDraft();
       return;
@@ -408,13 +338,10 @@ export function PostCreatorDialog() {
   function handleContinueDraft() {
     if (!pendingDraft) return;
     setContentType(pendingDraft.contentType);
-    const needsFiles = pendingDraft.attachments ?? [];
-    setMissingFiles(needsFiles);
-    setUseBrandReferences(pendingDraft.useBrandReferences ?? true);
-    setStep(pendingDraft.contentType === "enhancement" ? 1 : needsFiles.length
-      ? (pendingDraft.contentType === "carousel" ? 2 : 1)
-      : Math.min(pendingDraft.step, (pendingDraft.contentType === "carousel" ? CAROUSEL_STEPS :
-        pendingDraft.contentType === "video" ? VIDEO_STEPS : IMAGE_STEPS).length - 1));
+    const resumed = creatorResumeState(pendingDraft);
+    setMissingFiles(resumed.missingFiles);
+    setUseBrandReferences(resumed.useBrandReferences);
+    setStep(resumed.step);
     setReferenceText(pendingDraft.referenceText);
     setSlideCount(pendingDraft.slideCount);
     setPostMood(pendingDraft.postMood);
