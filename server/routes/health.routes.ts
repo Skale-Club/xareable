@@ -1,3 +1,4 @@
+import { privateRestEnabled } from "../lib/private-rest.js";
 import { Router } from "express";
 import { createAdminSupabase } from "../supabase.js";
 
@@ -14,7 +15,7 @@ router.get("/api/health", (_req, res) => {
   });
 });
 
-// Readiness probe: verifies the critical upstream (Supabase) is reachable.
+// Readiness probe: check the data API and, in private mode, the account database.
 // For dashboards/alerts — NOT the container liveness check, since a transient
 // DB blip should never trigger a restart loop (that's what /api/health is for).
 router.get("/api/health/ready", async (_req, res) => {
@@ -23,6 +24,10 @@ router.get("/api/health/ready", async (_req, res) => {
     const sb = createAdminSupabase();
     const { error } = await sb.from("profiles").select("id").limit(1);
     checks.database = error ? "error" : "ok";
+    if (privateRestEnabled()) {
+      const accounts = await sb.auth.admin.listUsers({ page: 1, perPage: 1 });
+      checks.accounts = accounts.error ? "error" : "ok";
+    }
   } catch {
     checks.database = "error";
   }

@@ -7,6 +7,7 @@ import { logConfigStatus } from "./config/index.js";
 import { startCronJobs } from "./services/cleanup-cron.service.js";
 import { captureException, installProcessSafetyNets } from "./lib/observability.js";
 import { mcpBodyLimits } from "./middleware/mcp-body.middleware.js";
+import { mountPrivateRest } from "./lib/private-rest.js";
 import { mountLocalDevStack } from "./lib/local-dev-stack.js";
 import { mountFirebaseAuthProxy } from "./lib/firebase-auth-proxy.js";
 import { assertIdentityConfig } from "./lib/identity.js";
@@ -26,7 +27,7 @@ declare module "http" {
 }
 
 if (previewBase()) app.use(stripPreviewBase(previewBase()));
-mountLocalDevStack(app);
+if (!mountPrivateRest(app)) mountLocalDevStack(app);
 mountFirebaseAuthProxy(app);
 app.use(mcpBodyLimits);
 app.use(
@@ -102,8 +103,9 @@ export function log(message: string, source = "express") {
     log(`serving on port ${port}`);
     // Jobs trash posts, bill overage and publish. A development server must never run them:
     // its .env has pointed at the production database.
+    if (process.env.XAREABLE_DISABLE_JOBS === "true") return;
     if (process.env.NODE_ENV !== "production") {
-      log("scheduled jobs are off outside production");
+      log("scheduled jobs are off");
       return;
     }
     startCronJobs().catch((err) =>

@@ -5,6 +5,7 @@
 
 import { Router, Response } from "express";
 import { config } from "../config/index.js";
+import { privateRestEnabled } from "../lib/private-rest.js";
 import { browserSupabaseUrl } from "../lib/local-dev-stack.js";
 import { firebaseConfig, identityEnabled } from "../lib/identity.js";
 
@@ -17,7 +18,7 @@ const router = Router();
  */
 router.get("/api/config", (_, res: Response) => {
     res.json({
-        supabaseUrl: browserSupabaseUrl(config.SUPABASE_URL),
+        supabaseUrl: privateRestEnabled() ? "/" : browserSupabaseUrl(config.SUPABASE_URL),
         supabaseAnonKey: config.SUPABASE_ANON_KEY,
         firebase: identityEnabled() ? firebaseConfig() : undefined,
     });

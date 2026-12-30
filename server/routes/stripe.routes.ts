@@ -17,7 +17,7 @@ router.post("/api/stripe/webhook", async (req: Request, res: Response): Promise<
 
     if (!webhookSecret) {
         console.error("STRIPE_WEBHOOK_SECRET not configured");
-        res.status(500).json({ message: "Webhook secret not configured" });
+        res.status(400).json({ message: "Invalid signature" });
         return;
     }
 
@@ -35,7 +35,7 @@ router.post("/api/stripe/webhook", async (req: Request, res: Response): Promise<
         );
     } catch (err: any) {
         console.error("Webhook signature verification failed:", err.message);
-        res.status(400).json({ message: `Webhook Error: ${err.message}` });
+        res.status(400).json({ message: "Invalid signature" });
         return;
     }
 

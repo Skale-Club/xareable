@@ -1,4 +1,6 @@
 import { createClient, SupabaseClient } from "@supabase/supabase-js";
+import { privateAccounts } from "./lib/private-accounts.js";
+import { privateRestEnabled, privateRestFetch } from "./lib/private-rest.js";
 import { identityEnabled, renewDataToken } from "./lib/identity.js";
 
 export function createServerSupabase(userToken?: string): SupabaseClient {
@@ -21,6 +23,7 @@ export function createServerSupabase(userToken?: string): SupabaseClient {
 /** Same data client, but `auth.getUser` asks the app's own sessions instead of Supabase Auth. */
 function createIdentityClient(userToken?: string): SupabaseClient {
   const client = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_ANON_KEY!, {
+    global: privateRestEnabled() ? { fetch: privateRestFetch } : undefined,
     accessToken: async () => (userToken ? renewDataToken(userToken) : null),
   });
   const auth = {
@@ -42,9 +45,22 @@ function createIdentityClient(userToken?: string): SupabaseClient {
 }
 
 export function createAdminSupabase(): SupabaseClient {
-  return createClient(
+  const local = privateRestEnabled();
+  const client = createClient(
     process.env.SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false } }
+    {
+      auth: { autoRefreshToken: false, persistSession: false },
+      global: local ? { fetch: privateRestFetch } : undefined,
+    },
   );
+  if (!local) return client;
+  // The SDK still builds data queries. Account administration goes only to the private database.
+  return new Proxy(client, {
+    get(target, property) {
+      if (property === "auth") return { admin: privateAccounts };
+      const value = Reflect.get(target, property, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
 }
