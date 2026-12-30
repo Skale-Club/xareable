@@ -46,6 +46,17 @@ need no change and signing out works at once.
 With the switch on and a value missing, the server refuses to start. The site's domain must be in the
 project's authorized domains.
 
+In production `FIREBASE_AUTH_DOMAIN` is the site itself (`xareable.com`). The server then serves
+Google's helper pages `/__/auth/*` and `/__/firebase/*` from its own origin
+(`server/lib/firebase-auth-proxy.ts`), so the Google window returns to the site. This keeps sign-in
+working where the popup opens as a separate tab or third-party storage is blocked (embedded and in-app
+browsers). It needs `https://xareable.com/__/auth/handler` among the authorized redirect URIs of the
+OAuth client used by the Google provider. The preview keeps `skaleclub.firebaseapp.com`, because the
+preview gateway only routes `/xareable/*`.
+
+If the popup is blocked anyway, the sign-in window falls back to a full-page redirect to Google and
+finishes when the page comes back. Adding Google in Settings keeps the popup.
+
 ## Before production
 
 1. Apply both `20261227*` migrations.
