@@ -32,6 +32,7 @@ import { randomUUID } from "crypto";
 import {
     S3Client,
     PutObjectCommand,
+    DeleteObjectCommand,
     DeleteObjectsCommand,
     HeadObjectCommand,
     type ObjectIdentifier,
@@ -107,6 +108,35 @@ export type AssetBackend = "r2" | "supabase";
 export interface ParsedAssetUrl {
     backend: AssetBackend;
     key: string;
+}
+
+export type PostStorageLocation =
+    | { backend: "r2"; accountId: string; bucket: string; key: string }
+    | { backend: "supabase"; baseUrl: string; key: string };
+
+/** Delete one previously verified, immutable post asset from its recorded store. */
+export async function deletePostStorageObject(location: PostStorageLocation): Promise<void> {
+    if (location.backend === "r2") {
+        const settings = await requireSettings();
+        if (settings.accountId !== location.accountId || settings.bucket !== location.bucket) {
+            throw new Error("The post storage destination has changed");
+        }
+        await clientFor(settings).send(
+            new DeleteObjectCommand({ Bucket: location.bucket, Key: location.key }),
+            { abortSignal: AbortSignal.timeout(30_000) },
+        );
+        return;
+    }
+
+    const { privateRestEnabled } = await import("./private-rest.js");
+    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/+$/, "");
+    if (!supabaseUrl || privateRestEnabled() ||
+        browserAssetUrl(`${supabaseUrl}/storage/v1/object/public/${LEGACY_BUCKET}`) !== location.baseUrl) {
+        throw new Error("The post storage destination has changed");
+    }
+    const { createAdminSupabase } = await import("../supabase.js");
+    const { error } = await createAdminSupabase().storage.from(LEGACY_BUCKET).remove([location.key]);
+    if (error) throw new Error(error.message);
 }
 
 /**

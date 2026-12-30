@@ -13,7 +13,7 @@ import {
 } from "../services/caption-quality.service.js";
 import { uploadFile } from "../storage.js";
 import { createAdminSupabase } from "../supabase.js";
-import { deleteAssetsByUrl } from "../lib/r2.js";
+import { purgeTrashedPostRows } from "../services/storage-cleanup.service.js";
 
 const router = Router();
 
@@ -440,7 +440,7 @@ router.patch("/api/posts/:id/feedback", async (req: Request, res: Response): Pro
  * - versionNumber=0 promotes the oldest retained version.
  *   Remaining versions keep their numbers.
  * - versionNumber>=1 means a specific version from post_versions.
- * Storage files (image + thumbnail) are cleaned up.
+ * A database trigger queues removed media.
  */
 router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res: Response): Promise<void> => {
     const authResult = await authenticateUser(req as AuthenticatedRequest);
@@ -481,10 +481,6 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
         return;
     }
 
-    // Asset URLs, not storage paths — deleteAssetsByUrl routes each to R2 or
-    // the legacy Supabase bucket depending on which one actually holds it.
-    const filesToDelete: (string | null | undefined)[] = [];
-
     // Use admin client for mutations — no UPDATE RLS policy on posts or post_versions
     const adminSb = createAdminSupabase();
 
@@ -503,22 +499,9 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
             return;
         }
 
-        let { data: promoted, error: updateError } = await adminSb.rpc("promote_post_version", {
+        const { data: promoted, error: updateError } = await adminSb.rpc("promote_post_version", {
             p_post_id: postId, p_user_id: user.id, p_original_url: post.image_url, p_version_id: v1.id,
         });
-        // Until 20261228042000 is applied, promote in two guarded steps as before.
-        if (updateError?.code === "PGRST202") {
-            const { data: full } = await adminSb.from("post_versions")
-                .select("image_url, thumbnail_url, base_image_url, typography_meta").eq("id", v1.id).single();
-            const moved = full && await adminSb.from("posts").update({
-                image_url: full.image_url, thumbnail_url: full.thumbnail_url || null,
-                base_image_url: full.base_image_url, typography_meta: full.typography_meta,
-            }).eq("id", postId).eq("user_id", user.id).eq("image_url", post.image_url).select("id").maybeSingle();
-            updateError = moved?.error ?? null;
-            promoted = Boolean(moved?.data);
-            if (promoted) await adminSb.from("post_versions").delete().eq("id", v1.id);
-        }
-
         if (updateError) {
             console.error(`[Delete Original] Failed to promote:`, updateError);
             res.status(500).json({ message: "Failed to promote version" });
@@ -529,7 +512,6 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
             res.status(409).json({ message: "The original has changed. Reopen the post." });
             return;
         }
-        filesToDelete.push(...[post.image_url, post.thumbnail_url].filter(url => url !== v1.image_url && url !== v1.thumbnail_url));
     } else {
         // Deleting a specific version from post_versions
         const { data: targetVersion, error: versionError } = await supabase
@@ -560,7 +542,6 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
             res.status(409).json({ message: "This version is unavailable. Reopen the post." });
             return;
         }
-        filesToDelete.push(...[targetVersion.image_url, targetVersion.thumbnail_url].filter(url => url !== post.image_url && url !== post.thumbnail_url));
     }
 
     // Avoid renumbering versions referenced by other open viewers.
@@ -570,19 +551,13 @@ router.delete("/api/posts/:id/versions/:versionNumber", async (req: Request, res
         .eq("post_id", postId)
         .order("version_number", { ascending: true });
 
-    // Older posts sometimes share a thumbnail with one of their versions.
-    if (remainingVersions) {
-        const retained = new Set(remainingVersions.flatMap(v => [v.image_url, v.thumbnail_url]));
-        await deleteAssetsByUrl(filesToDelete.filter(url => !retained.has(url)));
-    }
-
     res.json({ success: true, message: "Version deleted", remaining_count: remainingVersions?.length || 0 });
 });
 
 /**
  * DELETE /api/posts/:id
  * Deletes a post by ID (must belong to authenticated user)
- * Also deletes associated images from storage
+ * The deletion transaction queues associated media.
  */
 router.delete("/api/posts/:id", async (req: Request, res: Response): Promise<void> => {
     const authResult = await authenticateUser(req as AuthenticatedRequest);
@@ -595,52 +570,35 @@ router.delete("/api/posts/:id", async (req: Request, res: Response): Promise<voi
     const { user, supabase } = authResult;
     const { id } = req.params;
 
-    // Verify ownership before deletion and get image URLs
     const { data: post, error: fetchError } = await supabase
         .from("posts")
-        .select("id, user_id, image_url, thumbnail_url")
+        .select("id, user_id")
         .eq("id", id)
+        .is("trashed_at", null)
         .single();
 
     if (fetchError || !post) {
         res.status(404).json({ message: "Post not found" });
         return;
     }
-
     if (post.user_id !== user.id) {
         res.status(403).json({ message: "Access denied" });
         return;
     }
 
-    // Get all version image URLs before deletion
-    const { data: versions } = await supabase
-        .from("post_versions")
-        .select("image_url, thumbnail_url")
-        .eq("post_id", id);
+    const { data: deleted, error } = await createAdminSupabase().rpc("delete_owned_post", {
+        p_id: id,
+        p_user_id: user.id,
+        p_trashed: false,
+    });
 
-    // Collect all asset URLs to delete from storage
-    const filesToDelete: (string | null | undefined)[] = [
-        post.image_url,
-        post.thumbnail_url,
-        ...(versions || []).flatMap((version) => [version.image_url, version.thumbnail_url]),
-    ];
-
-    // Delete the post (cascade will delete versions)
-    const { error: deleteError } = await supabase
-        .from("posts")
-        .delete()
-        .eq("id", id);
-
-    if (deleteError) {
+    if (error) {
         res.status(500).json({ message: "Failed to delete post" });
         return;
     }
-
-    // Delete files from storage (non-blocking, don't fail if this errors)
-    const cleanup = await deleteAssetsByUrl(filesToDelete);
-    const deletedCount = cleanup.r2 + cleanup.supabase;
-    if (deletedCount > 0) {
-        console.log(`[Storage Cleanup] Deleted ${deletedCount} files for post ${id}`);
+    if (!deleted) {
+        res.status(404).json({ message: "Post not found" });
+        return;
     }
 
     res.json({ success: true, message: "Post deleted" });
@@ -659,8 +617,6 @@ router.post("/api/posts/cleanup", async (req: Request, res: Response): Promise<v
         return;
     }
 
-    const adminSupabase = createAdminSupabase();
-
     // Check if user is admin
     const { data: profile, error: profileError } = await authResult.supabase
         .from("profiles")
@@ -673,62 +629,18 @@ router.post("/api/posts/cleanup", async (req: Request, res: Response): Promise<v
         return;
     }
 
-    // Delete expired posts
-    const now = new Date().toISOString();
-    const { data: expiredPosts, error: fetchError } = await adminSupabase
-        .from("posts")
-        .select("id, image_url, thumbnail_url")
-        .not("expires_at", "is", null)
-        .lte("expires_at", now);
-
-    if (fetchError) {
-        res.status(500).json({ message: "Failed to fetch expired posts" });
-        return;
-    }
-
-    if (!expiredPosts || expiredPosts.length === 0) {
+    try {
+        const purged = await purgeTrashedPostRows();
         res.json(cleanupExpiredPostsResponseSchema.parse({
             success: true,
-            deletedCount: 0,
+            deletedCount: purged,
             deletedStorageObjectCount: 0,
-            message: "No expired posts to clean up",
+            message: purged > 0 ? "Purged " + purged + " expired trashed post(s)" : "No expired trash to clean up",
         }));
-        return;
+    } catch (error) {
+        console.error("[Posts Cleanup] Purge failed:", error);
+        res.status(500).json({ message: "Failed to purge expired trash" });
     }
-
-    const expiredPostIds = expiredPosts.map((post) => post.id);
-    const { data: expiredVersions, error: versionsError } = await adminSupabase
-        .from("post_versions")
-        .select("image_url, thumbnail_url")
-        .in("post_id", expiredPostIds);
-
-    if (versionsError) {
-        res.status(500).json({ message: "Failed to fetch expired post versions" });
-        return;
-    }
-
-    const expiredCleanup = await deleteAssetsByUrl([
-        ...expiredPosts.flatMap((post) => [post.image_url, post.thumbnail_url]),
-        ...(expiredVersions || []).flatMap((version) => [version.image_url, version.thumbnail_url]),
-    ]);
-
-    // Delete expired posts
-    const { error: deleteError } = await adminSupabase
-        .from("posts")
-        .delete()
-        .in("id", expiredPostIds);
-
-    if (deleteError) {
-        res.status(500).json({ message: "Failed to delete expired posts" });
-        return;
-    }
-
-    res.json(cleanupExpiredPostsResponseSchema.parse({
-        success: true,
-        deletedCount: expiredPosts.length,
-        deletedStorageObjectCount: expiredCleanup.r2 + expiredCleanup.supabase,
-        message: `Cleaned up ${expiredPosts.length} expired post(s)`,
-    }));
 });
 
 export default router;

@@ -1,88 +1,132 @@
-/**
- * Storage Cleanup Service
- * Handles deletion of orphaned files from object storage
- * Works in conjunction with the version_cleanup_log table
- *
- * Backend-agnostic since the R2 migration: `deleteAssetsByUrl` routes each URL
- * to whichever store actually holds it, so a batch that mixes freshly written
- * R2 assets with not-yet-backfilled Supabase assets cleans up correctly.
- */
-
+import { privateRestEnabled } from "../lib/private-rest.js";
+import { browserAssetUrl } from "../lib/local-dev-stack.js";
+import { deletePostStorageObject, LEGACY_BUCKET, type PostStorageLocation } from "../lib/r2.js";
 import { createAdminSupabase } from "../supabase.js";
-import { deleteAssetsByUrl } from "../lib/r2.js";
+import { getR2Settings } from "./r2-settings.service.js";
+import { TRASH_RETENTION_DAYS } from "../../shared/schema.js";
+
+export async function purgeTrashedPostRows(): Promise<number> {
+    const cutoff = new Date(Date.now() - TRASH_RETENTION_DAYS * 86_400_000).toISOString();
+    const { data, error } = await createAdminSupabase().rpc("purge_trashed_posts", {
+        p_cutoff: cutoff,
+        p_limit: 50,
+    });
+    if (error) throw error;
+    return data ?? 0;
+}
 
 interface CleanupItem {
     id: string;
-    image_url: string;
-    thumbnail_url: string | null;
+    user_id: string;
+    asset_url: string;
+    object_key: string | null;
 }
 
-/**
- * Process pending storage cleanup items
- * Should be called periodically or after version creation
- */
-export async function processStorageCleanup(batchSize: number = 50): Promise<number> {
-    const supabase = createAdminSupabase();
+const UUID = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
+const IMAGE = "(?:png|webp|jpe?g|avif|gif)";
+const MEDIA = "(?:png|webp|jpe?g|avif|gif|mp4)";
+const OWNED_POST_KEY = new RegExp(
+    "^(?:" +
+    UUID + "\\." + MEDIA + "(?:/" + UUID + "\\." + MEDIA + ")?|" +
+    "(?:generated|base(?:/versions)?|thumbnails(?:/versions)?)/" + UUID + "\\." + IMAGE + "(?:/" + UUID + "\\." + IMAGE + ")?|" +
+    "enhancement/" + UUID + "(?:-source)?\\.webp|" +
+    "(?:thumbnails/)?carousel/" + UUID + "/slide-[1-9][0-9]*(?:-v[1-9][0-9]*-" + UUID + ")?(?:-thumb|-base)?\\." + IMAGE +
+    ")$",
+);
 
-    // Get pending cleanup items
-    const { data: pendingItems, error: fetchError } = await supabase
-        .rpc("get_pending_storage_cleanup", { limit_count: batchSize });
+type Origins = {
+    r2?: { publicBaseUrl: string; accountId: string; bucket: string };
+    legacyBaseUrl?: string;
+};
 
-    if (fetchError) {
-        console.error("[Storage Cleanup] Failed to fetch pending items:", fetchError.message);
-        return 0;
-    }
-
-    if (!pendingItems || pendingItems.length === 0) {
-        return 0;
-    }
-
-    let cleanedCount = 0;
-
-    for (const item of pendingItems as CleanupItem[]) {
-        const result = await deleteAssetsByUrl([item.image_url, item.thumbnail_url]);
-
-        // Don't mark as cleaned if a delete actually failed — the row stays
-        // pending and the next sweep retries it.
-        if (result.failed) {
-            console.warn(`[Storage Cleanup] Deletion failed for item ${item.id}, will retry`);
-            continue;
+/** Verify the owner prefix, immutable post-media shape and a configured public bucket. */
+export function cleanupLocation(item: CleanupItem, origins: Origins): PostStorageLocation | null {
+    const { object_key: key, user_id: owner, asset_url: value } = item;
+    if (!key || !key.startsWith(owner + "/") || !OWNED_POST_KEY.test(key.slice(owner.length + 1))) return null;
+    try {
+        const url = new URL(value);
+        const canonical = url.origin + url.pathname;
+        // Reject aliases such as credentials, encoded paths, or dot segments as
+        // deletion candidates. The database still recognizes aliases as references.
+        if (canonical !== value.split(/[?#]/, 1)[0]) return null;
+        const r2 = origins.r2;
+        if (r2 && canonical === r2.publicBaseUrl.replace(/\/+$/, "") + "/" + key) {
+            return { backend: "r2", accountId: r2.accountId, bucket: r2.bucket, key };
         }
-
-        await supabase.rpc("mark_storage_cleaned", { p_id: item.id });
-
-        // Rows whose URLs were all unparseable still get marked clean — there is
-        // nothing left to delete and retrying forever would wedge the queue.
-        if (result.r2 + result.supabase > 0) {
-            cleanedCount++;
+        if (origins.legacyBaseUrl && canonical === origins.legacyBaseUrl.replace(/\/+$/, "") + "/" + key) {
+            return { backend: "supabase", baseUrl: origins.legacyBaseUrl, key };
         }
+        return null;
+    } catch {
+        return null;
     }
-
-    if (cleanedCount > 0) {
-        console.log(`[Storage Cleanup] Cleaned up ${cleanedCount} version files`);
-    }
-
-    return cleanedCount;
 }
 
-/**
- * Delete files associated with a version when it's pushed out of the limit
- * This is called from the edit route after a new version is created
- */
-export async function cleanupOldVersionFiles(
-    imageUrl: string,
-    thumbnailUrl: string | null
-): Promise<boolean> {
-    const result = await deleteAssetsByUrl([imageUrl, thumbnailUrl]);
+type WorkerDependencies = {
+    db: Pick<ReturnType<typeof createAdminSupabase>, "rpc">;
+    getOrigins: () => Promise<Origins>;
+    deleteObject: (location: PostStorageLocation) => Promise<void>;
+};
 
-    if (result.failed) {
-        console.warn("[Storage Cleanup] Failed to delete old version files");
-        return false;
-    }
+function defaultDependencies(): WorkerDependencies {
+    return {
+        db: createAdminSupabase(),
+        getOrigins: async () => ({
+            r2: (await getR2Settings()) ?? undefined,
+            legacyBaseUrl: !privateRestEnabled() && process.env.SUPABASE_URL
+                ? browserAssetUrl(process.env.SUPABASE_URL.replace(/\/+$/, "") + "/storage/v1/object/public/" + LEGACY_BUCKET)
+                : undefined,
+        }),
+        deleteObject: deletePostStorageObject,
+    };
+}
 
-    const deleted = result.r2 + result.supabase;
-    if (deleted > 0) {
-        console.log(`[Storage Cleanup] Deleted ${deleted} old version files`);
+function storageLocationId(target: PostStorageLocation): string {
+    return target.backend === "r2"
+        ? [target.backend, target.accountId, target.bucket].join(":")
+        : target.backend + ":" + target.baseUrl;
+}
+
+/** Retry exact verified objects independently. The DB lease also fences new references. */
+export async function processStorageCleanup(batchSize = 50, deps = defaultDependencies()): Promise<number> {
+    const { data, error } = await deps.db.rpc("pending_post_storage_cleanup", { p_limit: batchSize });
+    if (error) throw error;
+    const items = (data ?? []) as CleanupItem[];
+    if (items.length === 0) return 0;
+    const origins = await deps.getOrigins();
+    let cleaned = 0;
+    let failures = 0;
+    for (const item of items) {
+        try {
+            const target = cleanupLocation(item, origins);
+            const { data: token, error: claimError } = await deps.db.rpc("claim_post_storage_cleanup", {
+                p_id: item.id,
+                p_location: target && storageLocationId(target),
+            });
+            if (claimError) throw claimError;
+            if (!target || !token) continue;
+
+            let deleted = false;
+            try {
+                await deps.deleteObject(target);
+                deleted = true;
+            } catch {
+                // The provider can time out after deleting. The durable fence
+                // stays open and the idempotent single-key delete is retried.
+            }
+
+            const { data: acknowledged, error: finishError } = await deps.db.rpc("finish_post_storage_cleanup", {
+                p_id: item.id,
+                p_token: token,
+                p_deleted: deleted,
+            });
+            if (finishError) throw finishError;
+            if (acknowledged && deleted) cleaned++;
+            else failures++;
+        } catch {
+            failures++;
+        }
     }
-    return true;
+    if (failures > 0) throw new Error("Post storage cleanup failed for " + failures + " object(s); queued for retry");
+    return cleaned;
 }
