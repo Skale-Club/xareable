@@ -10,8 +10,8 @@
 # Xareable listens on 8888 (see Dockerfile: ENV PORT=8888 / EXPOSE 8888).
 services:
   app:
-    image: ghcr.io/skale-club/xareable:${XAREABLE_IMAGE_TAG:?Missing release commit}
-    # The workflow publishes and selects a specific commit before requesting this deploy.
+    image: ghcr.io/skale-club/xareable:${SOURCE_COMMIT}
+    # Coolify supplies the checked-out commit at build time and runtime. GitHub publishes that tag first.
     pull_policy: always
     restart: unless-stopped
     environment:

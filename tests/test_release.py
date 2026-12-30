@@ -4,7 +4,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch, call
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "deploy" / "coolify"))
 import promote
@@ -55,11 +55,10 @@ class ReleaseTests(unittest.TestCase):
 
     def test_once_and_two_consecutive_successes(self):
         with patch.dict(release.os.environ, {"APP_UUID":"fixture","GITHUB_SHA":self.revision,"COOLIFY_TOKEN":"fixture"}), \
-                patch.object(release,"api") as api, patch.object(release,"web_ready",side_effect=[True,False,True,True]) as ready:
+                patch.object(release,"request_deployment") as deploy, patch.object(release,"web_ready",side_effect=[True,False,True,True]) as ready:
             release.release()
         self.assertEqual(ready.call_count,4)
-        self.assertEqual(api.call_count,2)
-        self.assertEqual(api.call_args_list[-1],call("deploy?uuid=fixture","POST"))
+        deploy.assert_called_once_with("fixture")
 
 
 if __name__ == "__main__":

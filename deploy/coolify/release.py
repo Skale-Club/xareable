@@ -2,27 +2,29 @@
 import json
 import os
 import re
+import subprocess
 import time
-import urllib.error
 import urllib.request
 
 
-def api(path, method, payload=None):
-    req = urllib.request.Request(os.environ["COOLIFY_BASE"] + "/api/v1/" + path, method=method,
-        data=json.dumps(payload).encode() if payload is not None else None,
-        headers={"Authorization": "Bearer " + os.environ["COOLIFY_TOKEN"], "Content-Type": "application/json",
-                 "Accept": "application/json"})
-    with urllib.request.urlopen(req, timeout=45) as reply:
-        return json.load(reply)
+def request_deployment(app):
+    # The repository credential needs only the deploy permission. Pass it over stdin.
+    token = os.environ["COOLIFY_TOKEN"]
+    if any(c in token for c in ("\r","\n")):
+        raise RuntimeError("Invalid token")
+    subprocess.run(["curl", "--silent", "--show-error", "--fail", "--max-time", "45",
+                    "-X", "POST", "--header", "@-", "--output", "/dev/null",
+                    os.environ["COOLIFY_BASE"]+"/api/v1/deploy?uuid="+app],
+                   input=("Authorization: Bearer "+token+"\n").encode(), check=True)
 
 
 def web_ready(revision):
     url = "https://xareable.com"
-    with urllib.request.urlopen(url + "/api/health/ready?release=" + revision, timeout=12) as response:
+    with urllib.request.urlopen(urllib.request.Request(url + "/api/health/ready?release=" + revision, headers={"User-Agent":"Xareable-Release/1.0"}), timeout=12) as response:
         status = json.load(response)
     if status.get("status") != "ready" or status.get("revision") != revision or status.get("serving") != "web":
         return False
-    with urllib.request.urlopen(url + "/__/auth/handler", timeout=12) as response:
+    with urllib.request.urlopen(urllib.request.Request(url + "/__/auth/handler", headers={"User-Agent":"Xareable-Release/1.0"}), timeout=12) as response:
         return response.status == 200 and b"handler.js" in response.read(65536)
 
 
@@ -31,10 +33,8 @@ def release():
     app = os.environ["APP_UUID"]
     if not os.environ.get("COOLIFY_TOKEN") or not re.fullmatch("[a-f0-9]{40}",revision):
         raise RuntimeError("Missing release credentials or revision")
-    api("applications/" + app + "/envs", "PATCH", {"key":"XAREABLE_IMAGE_TAG","value":revision,
-        "is_preview":False,"is_runtime":True,"is_buildtime":True})
-    print("Image pinned, requesting deployment", revision, flush=True)
-    api("deploy?uuid=" + app,"POST")
+    print("Requesting deployment of commit tag",revision,flush=True)
+    request_deployment(app)
     successes=0
     for _ in range(60):
         time.sleep(8)
