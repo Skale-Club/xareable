@@ -4,7 +4,7 @@ import { captureException } from "../lib/observability.js";
 import { computeNextSlotAt, GENERATION_LEAD_MS, MATERIALIZE_GRACE_MS, runAutoPostSweep } from "./autopost.service.js";
 import { generateWorkspacePost, WorkspaceGenerationError } from "./workspace-generation.service.js";
 import {
-  refreshWorkspacePublication, submitWorkspacePublication, WorkspacePublicationError,
+  reconcileWorkspacePublicationReceipts, submitWorkspacePublication, WorkspacePublicationError,
 } from "./workspace-publication.service.js";
 
 export const workspaceAutopilotTables = {
@@ -113,7 +113,7 @@ async function publishDue(db: Db, now: Date) {
     }
     await updatePublicationItem(db, item.id, "publishing", status, message);
     if (status === "published") published++;
-    if (status === "failed") failed++;
+    if (status === "failed" || status === "partial") failed++;
   }
   return { published, failed };
 }
@@ -121,13 +121,12 @@ async function publishDue(db: Db, now: Date) {
 async function reconcileItems(db: Db, now: Date) {
   const expiry = new Date(now.getTime() - 5 * 60_000).toISOString();
   const approvalExpiry = new Date(now.getTime() - MATERIALIZE_GRACE_MS).toISOString();
-  const [unconfirmed, stalled, expired] = await Promise.all([
-    db.from(workspaceAutopilotTables.items).select("id,workspace_id,post_id,status")
-      .lt("updated_at", expiry).in("status", ["submitted", "publishing"]).order("updated_at").limit(10),
+  const [synced, stalled, expired] = await Promise.all([
+    db.rpc("sync_workspace_autopilot_receipts", { p_before: expiry }),
     db.from(workspaceAutopilotTables.items).select("id").eq("status", "generating").lt("updated_at", expiry).limit(10),
     db.from(workspaceAutopilotTables.items).select("id").eq("status", "awaiting_approval").lt("scheduled_for", approvalExpiry).limit(10),
   ]);
-  if (unconfirmed.error || stalled.error || expired.error) throw unconfirmed.error ?? stalled.error ?? expired.error;
+  if (synced.error || stalled.error || expired.error) throw synced.error ?? stalled.error ?? expired.error;
   for (const row of stalled.data ?? []) {
     await db.rpc("finish_workspace_autopilot_generation", {
       p_item_id: row.id, p_post_id: null, p_error: "Generation stopped before the draft was ready.",
@@ -135,18 +134,6 @@ async function reconcileItems(db: Db, now: Date) {
   }
   for (const row of expired.data ?? []) {
     await updatePublicationItem(db, row.id, "awaiting_approval", "failed", "The scheduled publication window has passed.");
-  }
-  for (const row of unconfirmed.data ?? []) {
-    let outcome: WorkspaceAutopilotItemStatus = "unknown";
-    try {
-      if (row.post_id) {
-        const status = await refreshWorkspacePublication(row.workspace_id, row.post_id);
-        outcome = status === "sending" ? "submitted" : status;
-      }
-    } catch (error) {
-      if (!(error instanceof WorkspacePublicationError) || error.status !== 404) outcome = "submitted";
-    }
-    await updatePublicationItem(db, row.id, row.status, outcome, null);
   }
 }
 
@@ -159,6 +146,7 @@ export async function runWorkspaceAutopilotSweep() {
   let generated = 0;
   let published = 0;
   let failed = 0;
+  let receipts: Awaited<ReturnType<typeof reconcileWorkspacePublicationReceipts>> | undefined;
   try {
     const result = await publishDue(db, now);
     published += result.published;
@@ -166,6 +154,14 @@ export async function runWorkspaceAutopilotSweep() {
   } catch (error) {
     failed++;
     captureException(error, { job: "autopost_sweep", phase: "workspace_publication" });
+  }
+  try {
+    receipts = await reconcileWorkspacePublicationReceipts(db, now);
+    published += receipts.published;
+    failed += receipts.failed;
+  } catch (error) {
+    failed++;
+    captureException(error, { job: "autopost_sweep", phase: "workspace_receipts" });
   }
   try {
     await reconcileItems(db, now);
@@ -187,7 +183,7 @@ export async function runWorkspaceAutopilotSweep() {
       generationRunning = false;
     }
   }
-  return { materialized, generated, published, failed };
+  return { materialized, generated, published, failed, receipts };
 }
 
 export async function runAutopilotSweep() {

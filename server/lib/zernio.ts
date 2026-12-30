@@ -90,6 +90,7 @@ export async function zernioFetch<T>(
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
 
     let res: Response;
+    let parsed: unknown;
     try {
         res = await fetch(`${ZERNIO_API_BASE}${path}`, {
             method,
@@ -101,6 +102,7 @@ export async function zernioFetch<T>(
             body: body !== undefined ? JSON.stringify(body) : undefined,
             signal: controller.signal,
         });
+        parsed = await parseJsonBody(res);
     } catch (err) {
         if (err instanceof Error && err.name === "AbortError") {
             throw new ZernioApiError(408, `Zernio request timed out after ${timeoutMs}ms`);
@@ -112,8 +114,6 @@ export async function zernioFetch<T>(
     } finally {
         clearTimeout(timeout);
     }
-
-    const parsed = await parseJsonBody(res);
 
     if (!res.ok) {
         throw new ZernioApiError(
@@ -393,12 +393,13 @@ export async function findZernioPostByExternalId(
 ): Promise<ZernioPost | null> {
     const query = new URLSearchParams({ profileId, externalId, fields: "externalId,status", limit: "2" });
     const result = await zernioFetch<{ posts?: ZernioPost[] }>(apiKey, "/v1/posts?" + query, { timeoutMs: 5000 });
-    if (result.posts?.length !== 1 || result.posts[0]?.externalId !== externalId) return null;
+    if (!Array.isArray(result?.posts)) throw new ZernioApiError(502, "Zernio returned an invalid receipt list.");
+    if (result.posts.length !== 1 || result.posts[0]?.externalId !== externalId) return null;
     return result.posts[0];
 }
 
-export async function getZernioPost(apiKey: string, postId: string): Promise<ZernioCreatePostResponse> {
-    return zernioFetch<ZernioCreatePostResponse>(apiKey, `/v1/posts/${postId}`);
+export async function getZernioPost(apiKey: string, postId: string, timeoutMs?: number): Promise<ZernioCreatePostResponse> {
+    return zernioFetch<ZernioCreatePostResponse>(apiKey, `/v1/posts/${postId}`, { timeoutMs });
 }
 
 export async function retryZernioPost(apiKey: string, postId: string): Promise<ZernioCreatePostResponse> {

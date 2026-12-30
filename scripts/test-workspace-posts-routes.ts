@@ -28,8 +28,9 @@ const seenFilters: Array<string | null> = [];
 const slides = Array.from({ length: 6 }, (_, index) => `https://cdn.example.invalid/slide-${index + 1}.png`);
 const reordered = [slides[0], slides[2], slides[1], ...slides.slice(3)];
 const draft = { id: carouselId, caption: "Create your first club", image_url: slides[0], image_urls: slides };
-let storedDraft: typeof draft | undefined;
-let savedPublication: { status: string; provider_post_id: string | null } | undefined;
+let storedDraft: (typeof draft & { revision: number }) | undefined;
+type SavedPublication = { status: string; provider_post_id: string | null; next_receipt_check_at?: string };
+let savedPublication: SavedPublication | undefined;
 let providerCalls = 0;
 let providerTimesOut = false;
 let receipts: Array<{ _id: string; externalId: string; status: string }> = [];
@@ -83,13 +84,21 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === "/rest/v1/workspace_post_publications") {
     if (request.method === "PATCH") {
       assert.equal(url.searchParams.get("id"), "eq." + publicationId);
-      const statusFilter = url.searchParams.get("status");
-      assert.equal(statusFilter, url.searchParams.has("select") ? "eq.unknown" : "eq.sending");
-      if (statusFilter === "eq.unknown") assert.equal(url.searchParams.get("provider_post_id"), "is.null");
-      savedPublication = await request.json();
-      return statusFilter === "eq.unknown" ? Response.json([{ id: publicationId }]) : new Response(null, { status: 204 });
+      if (!url.searchParams.has("select")) {
+        assert.equal(url.searchParams.get("status"), "eq.sending");
+        savedPublication = await request.json();
+        return new Response(null, { status: 204 });
+      }
+      assert.equal(url.searchParams.get("status"), "eq.unknown");
+      assert.ok(savedPublication);
+      assert.equal(url.searchParams.get("next_receipt_check_at"), "eq." + savedPublication.next_receipt_check_at);
+      savedPublication = { ...savedPublication, ...await request.json() };
+      return Response.json([{ id: publicationId }]);
     }
-    return Response.json(savedPublication ? [{ ...savedPublication, id: publicationId, profile_id: "fixture-profile" }] : []);
+    return Response.json(savedPublication ? [{
+      workspace_id: studio, id: publicationId, profile_id: "fixture-profile", created_at: new Date().toISOString(),
+      receipt_check_attempts: 0, receipt_alerted_at: null, ...savedPublication,
+    }] : []);
   }
   if (url.pathname === "/rest/v1/rpc/reserve_workspace_publication") {
     assert.deepEqual(await request.json(), {
@@ -103,24 +112,29 @@ globalThis.fetch = async (input, init) => {
     const input = await request.json();
     assert.equal(input.workspace_id, studio);
     if (storedDraft) return Response.json({ code: "23505", message: "Identifier already exists" }, { status: 409 });
-    storedDraft = input;
+    storedDraft = { ...input, revision: 1 };
     return Response.json(storedDraft);
   }
   assert.equal(url.searchParams.get("workspace_id"), "eq." + studio);
   if (url.searchParams.get("id") === "eq." + carouselId) {
     if (request.method === "PATCH") {
       const body = await request.json();
-      storedDraft = { ...storedDraft, ...body };
+      assert.equal(body.expected_revision, undefined);
+      assert.equal(url.searchParams.get("trashed_at"), "is.null");
+      if (!storedDraft || url.searchParams.get("revision") !== "eq." + storedDraft.revision) {
+        return Response.json([]);
+      }
+      storedDraft = { ...storedDraft, ...body, revision: storedDraft.revision + 1 };
       return Response.json(storedDraft);
     }
-    assert.equal(url.searchParams.get("created_by"), "eq." + owner);
+    if (url.searchParams.has("created_by")) assert.equal(url.searchParams.get("created_by"), "eq." + owner);
     return Response.json(storedDraft ? [storedDraft] : []);
   }
   assert.match(url.searchParams.get("select") ?? "", /image_urls, ?format, ?video_url|image_urls,format,video_url/);
   const filter = url.searchParams.get("trashed_at");
   seenFilters.push(filter);
   const matches = isTrashed === (filter === "not.is.null");
-  return Response.json(matches ? [{ id: post, caption: "Company draft", image_url: null, created_at: "2026-12-09" }] : [], {
+  return Response.json(matches ? [{ id: post, caption: "Company draft", image_url: null, created_at: "2026-12-09", revision: 1 }] : [], {
     headers: { "content-range": matches ? "0-0/1" : "*/0" },
   });
 };
@@ -148,7 +162,9 @@ try {
   assert.equal((await query(posts + "?view=unknown")).status, 400);
   assert.equal((await move("viewer-session", true)).status, 403);
   assert.equal((await move("owner-session", "true")).status, 400);
-  assert.equal((await (await query(posts)).json()).totalCount, 1);
+  const legacyPage = await (await query(posts)).json();
+  assert.equal(legacyPage.totalCount, 1);
+  assert.equal("revision" in legacyPage.posts[0], false, "Old strict clients must still accept the original response");
   assert.equal((await move("owner-session", true)).status, 204);
   assert.equal((await (await query(posts)).json()).totalCount, 0);
   assert.equal((await (await query(posts + "?view=trash", "viewer-session")).json()).totalCount, 1);
@@ -157,6 +173,8 @@ try {
   assert.equal((await (await query(posts)).json()).totalCount, 1);
   assert.deepEqual(transitions, [true, false]);
   assert.deepEqual(seenFilters, ["is.null", "is.null", "not.is.null", "not.is.null", "is.null"]);
+  const versionedPage = await (await query(posts + "?include_revision=1")).json();
+  assert.equal(versionedPage.posts[0].revision, 1);
 
   const write = (method: string, url: string, body: unknown, token = "owner-session") => http(url, {
     method, headers: { authorization: "Bearer " + token, "content-type": "application/json" },
@@ -167,14 +185,37 @@ try {
   assert.equal((await write("POST", posts, { ...draft, image_urls: [slides[0], slides[0]] })).status, 400);
   assert.equal((await write("POST", posts, { ...draft, image_urls: [slides[0]] })).status, 400);
   assert.equal((await write("POST", posts, { ...draft, image_urls: [slides[0], "http://cdn.example.invalid/b.png"] })).status, 400);
-  const created = await write("POST", posts, draft);
+  const created = await write("POST", posts + "?include_revision=1", draft);
   assert.equal(created.status, 201);
-  assert.deepEqual((await created.json()).image_urls, slides);
-  assert.equal((await write("POST", posts, draft)).status, 200);
+  const initial = await created.json();
+  assert.deepEqual(initial.image_urls, slides);
+  assert.equal(initial.revision, 1);
+  const replay = await write("POST", posts, draft);
+  assert.equal(replay.status, 200);
+  assert.equal("revision" in await replay.json(), false);
   assert.equal((await write("POST", posts, { ...draft, image_urls: reordered })).status, 409);
-  const edited = await write("PUT", `${posts}/${carouselId}`, { caption: "Edited", image_url: slides[0] });
+  const ownEdit = { caption: "My edit", image_url: slides[0], image_urls: reordered, expected_revision: initial.revision };
+  const otherEdit = { caption: "Another edit", image_url: slides[0], expected_revision: initial.revision };
+  const draftUrl = `${posts}/${carouselId}`;
+  const [one, two] = await Promise.all([
+    write("PUT", draftUrl + "?include_revision=1", ownEdit),
+    write("PUT", draftUrl + "?include_revision=1", otherEdit),
+  ]);
+  const replies = [one, two];
+  const saved = await replies.find(reply => reply.status === 200)?.json();
+  const conflict = await replies.find(reply => reply.status === 409)?.json();
+  assert.ok(saved);
+  assert.equal(saved.revision, 2);
+  assert.equal(conflict?.code, "draft_conflict");
+  assert.equal(conflict.current.caption, saved.caption);
+  assert.deepEqual(conflict.current.image_urls, saved.image_urls);
+  const edited = await write("PUT", draftUrl, { caption: "Edited by legacy client", image_url: slides[0] });
   assert.equal(edited.status, 200);
-  assert.deepEqual((await edited.json()).image_urls, slides);
+  const legacyUpdate = await edited.json();
+  assert.deepEqual(legacyUpdate.image_urls, saved.image_urls);
+  assert.equal("revision" in legacyUpdate, false);
+  const stale = await write("PUT", draftUrl, { ...ownEdit, expected_revision: saved.revision });
+  assert.equal(stale.status, 409, "A legacy write must also advance the revision");
   const singleImage = await write("PUT", `${posts}/${carouselId}`, { caption: "Edited", image_url: slides[0], image_urls: null });
   assert.equal(singleImage.status, 200);
   assert.equal((await singleImage.json()).image_urls, null);
@@ -201,7 +242,11 @@ try {
   assert.equal(providerCalls, 1);
   savedPublication = undefined;
   providerTimesOut = true;
-  const refresh = () => refreshWorkspacePublication(studio, carouselId);
+  const refresh = () => {
+    assert.ok(savedPublication);
+    savedPublication.next_receipt_check_at = "2026-12-01T00:00:00.000Z";
+    return refreshWorkspacePublication(studio, carouselId);
+  };
   assert.equal(await submitWorkspacePublication(publication), "unknown");
   assert.equal(await submitWorkspacePublication(publication), "unknown");
   const received = { _id: "fixture-delayed", externalId: publicationId, status: "published" };
@@ -211,7 +256,9 @@ try {
   assert.equal(await refresh(), "unknown");
   receipts = [received];
   assert.equal(await refresh(), "published");
-  assert.deepEqual(savedPublication, { status: "published", provider_post_id: "fixture-delayed" });
+  const recovered = savedPublication as SavedPublication | undefined;
+  assert.equal(recovered?.status, "published");
+  assert.equal(recovered?.provider_post_id, "fixture-delayed");
   assert.equal(await submitWorkspacePublication(publication), "published");
   assert.equal(providerCalls, 2, "An ambiguous reservation must never create another provider post.");
   console.log("PASS workspace routes, ordered publication and timeout recovery without a duplicate send");
@@ -251,6 +298,14 @@ try {
   await db.exec(await readFile(new URL("../supabase/migrations/20261210001000_workspace_carousels.sql", import.meta.url), "utf8"));
   assert.deepEqual((await db.query("select image_url, image_urls from workspace_posts where id = $1", [post])).rows,
     [{ image_url: slides[0], image_urls: null }]);
+  for (const migration of ["20261225000000_workspace_post_formats.sql", "20261230000300_workspace_post_revisions.sql"]) {
+    await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), "utf8"));
+  }
+  assert.deepEqual((await db.query("select revision from workspace_posts where id = $1", [post])).rows, [{ revision: 1 }]);
+  const editAtRevision = "update workspace_posts set caption = $2 where id = $1 and revision = 1 returning revision";
+  assert.deepEqual((await db.query(editAtRevision, [post, "First tab"])).rows, [{ revision: 2 }]);
+  assert.deepEqual((await db.query(editAtRevision, [post, "Second tab"])).rows, []);
+  await db.query("update workspace_posts set caption = 'Existing draft' where id = $1", [post]);
 
   const insert = "insert into workspace_posts (id, workspace_id, caption, image_url, image_urls) values ($1, $2, $3, $4, $5)";
   const actor = (id: string) => db.transaction(async tx => {
@@ -277,7 +332,7 @@ try {
   });
   assert.deepEqual(await reserve(post), {
     reserved: true, id: (await db.query<{ id: string }>("select id from workspace_post_publications where post_id = $1", [post])).rows[0].id,
-    caption: "Existing draft", image_url: slides[0], image_urls: null,
+    caption: "Existing draft", image_url: slides[0], image_urls: null, format: "feed", video_url: null,
   });
   const snapshot = await reserve(carouselId) as { reserved: boolean; image_url: string; image_urls: string[] };
   assert.equal(snapshot.reserved, true);

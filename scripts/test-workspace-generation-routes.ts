@@ -188,7 +188,13 @@ globalThis.fetch = async (input, init) => {
     publication = { status: "sending" };
     return Response.json({ reserved: true, id: reservationId, caption: scheduledPost?.caption, image_url: scheduledPost?.image_url });
   }
+  if (url.pathname.endsWith("/rpc/sync_workspace_autopilot_receipts")) return new Response(null, { status: 204 });
   if (url.pathname.endsWith("/workspace_post_publications")) {
+    if (url.searchParams.has("next_receipt_check_at")) {
+      assert.equal(request.method, "GET");
+      assert.equal(url.searchParams.get("limit"), "10");
+      return Response.json([]);
+    }
     assert.equal(url.searchParams.get("workspace_id"), "eq." + company);
     if (request.method === "PATCH") {
       assert.equal(url.searchParams.get("id"), "eq." + reservationId);
@@ -284,13 +290,14 @@ try {
   assert.deepEqual(list.items, []);
   assert.ok(track);
   (track as unknown as { next_slot_at: string }).next_slot_at = new Date(Date.now() - 60000).toISOString();
-  assert.deepEqual(await runWorkspaceAutopilotSweep(), { materialized: 1, generated: 1, published: 0, failed: 0 });
-  assert.deepEqual(await runWorkspaceAutopilotSweep(), { materialized: 0, generated: 0, published: 0, failed: 0 });
+  const emptyReceipts = { checked: 0, published: 0, failed: 0, rejected: 0, unavailable: 0, unknown: 0, oldestUnresolvedAgeMs: 0 };
+  assert.deepEqual(await runWorkspaceAutopilotSweep(), { receipts: emptyReceipts, materialized: 1, generated: 1, published: 0, failed: 0 });
+  assert.deepEqual(await runWorkspaceAutopilotSweep(), { receipts: emptyReceipts, materialized: 0, generated: 0, published: 0, failed: 0 });
   assert.equal(publicationCalls, 0);
   assert.equal((await send("POST", root + "/autopilot/items/" + itemId + "/review", { approve: true }, "viewer-session")).status, 403);
   assert.equal((await send("POST", root + "/autopilot/items/" + itemId + "/review", { approve: true })).status, 204);
-  assert.deepEqual(await runWorkspaceAutopilotSweep(), { materialized: 0, generated: 0, published: 1, failed: 0 });
-  assert.deepEqual(await runWorkspaceAutopilotSweep(), { materialized: 0, generated: 0, published: 0, failed: 0 });
+  assert.deepEqual(await runWorkspaceAutopilotSweep(), { receipts: emptyReceipts, materialized: 0, generated: 0, published: 1, failed: 0 });
+  assert.deepEqual(await runWorkspaceAutopilotSweep(), { receipts: emptyReceipts, materialized: 0, generated: 0, published: 0, failed: 0 });
   assert.equal(publicationCalls, 1);
   assert.equal(paidCalls, 4);
   assert.deepEqual(exceptions, []);

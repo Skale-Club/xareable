@@ -18,6 +18,11 @@ export const workspacePostDraftSchema = z.object({
   video_url: workspacePostImageUrlSchema.nullable().optional(),
 }).strict();
 export type WorkspacePostDraft = z.infer<typeof workspacePostDraftSchema>;
+const workspacePostRevisionSchema = z.number().int().positive().max(2_147_483_647);
+
+export const updateWorkspacePostSchema = workspacePostDraftSchema.extend({
+  expected_revision: workspacePostRevisionSchema.optional(),
+});
 
 export function workspacePostHasMatchingCover({ image_url, image_urls }: Pick<WorkspacePostDraft, "image_url" | "image_urls">) {
   return image_urls == null || image_url === image_urls[0];
@@ -40,11 +45,16 @@ export const createWorkspacePostSchema = workspacePostDraftSchema.extend({ id: z
 export const workspacePostSchema = workspacePostDraftSchema.extend({
   id: z.string().uuid(),
   created_at: z.string(),
+  revision: workspacePostRevisionSchema.optional(),
   image_url: workspacePostDraftSchema.shape.image_url.catch(null),
   format: workspacePostFormatSchema.default("feed"),
   publication_status: workspacePublicationStatusSchema.nullable().optional(),
 });
 export type WorkspacePost = z.infer<typeof workspacePostSchema>;
+export const workspacePostConflictSchema = z.object({
+  code: z.literal("draft_conflict"),
+  current: workspacePostSchema,
+});
 
 export const workspacePostsPageSchema = z.object({
   posts: z.array(workspacePostSchema),

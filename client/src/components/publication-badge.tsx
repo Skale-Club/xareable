@@ -5,11 +5,11 @@ import type { WorkspacePublicationStatus } from "@shared/workspace-posts";
 
 export const publicationLabels: Record<WorkspacePublicationStatus, string> = {
   sending: "Sending to Zernio",
-  submitted: "Awaiting Zernio confirmation",
+  submitted: "Submitted to Zernio",
   published: "Published",
   partial: "Partially published",
   failed: "Publication failed",
-  unknown: "Publication unconfirmed",
+  unknown: "Publication result unknown",
 };
 
 const tones: Record<WorkspacePublicationStatus, string> = {

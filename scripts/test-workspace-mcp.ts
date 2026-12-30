@@ -39,7 +39,8 @@ for (const migration of ["20261209005000_workspace_posts.sql", "20261209006000_w
   "20261209007000_workspace_zernio_settings.sql", "20261209009000_workspace_publications.sql", "20261209011000_workspace_autopilot.sql",
   "20261210000000_workspace_mcp.sql", "20261210001000_workspace_carousels.sql",
   "20261210002000_workspace_mcp_carousels.sql", "20261225000000_workspace_post_formats.sql",
-  "20261225001000_workspace_mcp_publishing.sql"]) {
+  "20261225001000_workspace_mcp_publishing.sql", "20261230000100_workspace_publication_receipts.sql",
+  "20261230000300_workspace_post_revisions.sql"]) {
   await db.exec(await readFile(new URL(`../supabase/migrations/${migration}`, import.meta.url), "utf8"));
 }
 await db.query("insert into auth.users(id) values ($1),($2)", [owner, viewer]);
@@ -396,7 +397,7 @@ try {
     assert.equal(sent.length, before + 1);
     const { externalId, ...payload } = sent.at(-1)!;
     assert.deepEqual(payload, { ...expected, publishNow: true });
-    assert.equal(Boolean(externalId), "format" in fields);
+    assert.match(externalId ?? "", /^[0-9a-f-]{36}$/);
     assert.equal((await call("save_draft", { id, action: "update", caption: "Changed", image_url: null })).isError, true);
     assert.equal((await call("save_draft", { id, action: "update", caption: "Goal of the week", ...fields, image_url: null, format: "story", video_url: "https://cdn.example.test/other.mp4" })).isError, true);
     providerStatus = "published";

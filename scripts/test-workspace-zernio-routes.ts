@@ -37,9 +37,11 @@ globalThis.fetch = async (input, init) => {
     if (url.pathname === "/api/v1/posts") {
       sends++;
       assert.equal(request.headers.get("x-request-id"), reservationId);
+      assert.equal(request.headers.get("Idempotency-Key"), reservationId);
       assert.deepEqual(await request.json(), {
         content: "Company caption",
         mediaItems: [{ type: "image", url: "https://assets.invalid/post.png" }],
+        externalId: reservationId,
         platforms: [{ platform: "instagram", accountId: "company-instagram" }],
         publishNow: true,
       });
@@ -78,19 +80,21 @@ globalThis.fetch = async (input, init) => {
     return Response.json(stored);
   }
   if (url.pathname === "/rest/v1/workspace_post_publications") {
-    assert.equal(url.searchParams.get("workspace_id"), "eq." + company);
     if (request.method === "PATCH") {
       assert.equal(url.searchParams.get("id"), "eq." + reservationId);
       publication = { ...publication, ...await request.json() };
+      if (url.searchParams.has("select")) return Response.json([{ id: reservationId }]);
       return new Response(null, { status: 204 });
     }
+    assert.equal(url.searchParams.get("workspace_id"), "eq." + company);
     assert.equal(url.searchParams.get("post_id"), "eq." + postId);
     return Response.json(publication);
   }
   if (url.pathname === "/rest/v1/rpc/reserve_workspace_publication") {
     assert.deepEqual(await request.json(), { p_workspace_id: company, p_actor_id: owner, p_post_id: postId, p_profile_id: profile.id });
     if (publication) return Response.json({ reserved: false, status: publication.status });
-    publication = { id: reservationId, status: "sending", profile_id: profile.id };
+    publication = { id: reservationId, status: "sending", profile_id: profile.id, workspace_id: company,
+      created_at: new Date().toISOString(), receipt_check_attempts: 0, receipt_alerted_at: null };
     return Response.json({ reserved: true, id: reservationId, caption: "Company caption", image_url: "https://assets.invalid/post.png" });
   }
   assert.equal(url.pathname, "/rest/v1/rpc/save_workspace_zernio_settings");

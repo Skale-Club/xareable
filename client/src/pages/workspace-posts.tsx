@@ -29,34 +29,18 @@ import { useAuth } from "@/lib/auth";
 import { usePostCreator } from "@/lib/post-creator";
 import { queryClient } from "@/lib/queryClient";
 import { uploadViaPresign } from "@/lib/upload";
+import { changeDraftFormat, createDraftEditor, draftBody, hasDraftChanges, hasOtherDraftMedia, type DraftEditor } from "@/lib/workspace-draft";
 import { workspaceRequest, type WorkspaceSummary } from "@/lib/workspace";
 import { roleCan } from "@shared/workspace-permissions";
 import {
-  workspacePostDraftSchema, workspacePostSchema, workspacePostsPageSchema, WORKSPACE_POST_PAGE_SIZE,
+  workspacePostConflictSchema, workspacePostDraftSchema, workspacePostSchema, workspacePostsPageSchema, WORKSPACE_POST_PAGE_SIZE,
   workspacePostFormatSchema, workspacePostHasMedia, workspacePublicationStatusSchema, WORKSPACE_CAROUSEL_MAX_SLIDES,
   type WorkspacePost, type WorkspacePostFormat, type WorkspacePublicationStatus,
 } from "@shared/workspace-posts";
 
-type DraftFields = { caption: string; format: WorkspacePostFormat; imageUrls: string[]; videoUrl: string };
-type DraftEditor = DraftFields & { id: string; instanceId: string; isNew: boolean; initial: DraftFields; error: string };
 const acceptedImages = "image/png,image/jpeg,image/webp";
 const acceptedVideos = "video/mp4,video/quicktime";
 const formatLabels: Record<WorkspacePostFormat, string> = { feed: "Feed", story: "Story", reel: "Reel" };
-
-function draftBody(input: DraftEditor) {
-  return {
-    caption: input.caption,
-    image_url: input.imageUrls[0]?.trim() || null,
-    image_urls: input.imageUrls.length > 1 ? input.imageUrls : null,
-    format: input.format,
-    video_url: input.videoUrl.trim() || null,
-  };
-}
-
-function hasChanges({ initial, caption, format, imageUrls, videoUrl }: DraftEditor) {
-  return caption !== initial.caption || format !== initial.format || videoUrl !== initial.videoUrl ||
-    imageUrls.length !== initial.imageUrls.length || imageUrls.some((url, index) => url !== initial.imageUrls[index]);
-}
 
 export default function WorkspacePostsPage({ workspace, trash = false }: { workspace: WorkspaceSummary; trash?: boolean }) {
   const { t, language } = useTranslation();
@@ -79,7 +63,8 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   const sources = generation.data?.sources ?? [];
   function publicationGuidance(status?: WorkspacePublicationStatus | null) {
     if (status === "partial") return t("Some accounts received this post. Check each account and publish only to those that missed it.");
-    if (status === "failed") return t("Check your social connections and confirm the post is missing before creating a new draft.");
+    if (status === "submitted") return t("Zernio accepted the submission. Refresh status to check whether it was published.");
+    if (status === "failed") return t("The provider reported a failure. Check the affected accounts and the provider details before trying again.");
     if (status === "unknown") return t("Check each social account before trying again to avoid duplicate posts.");
   }
   function reportPublication(status: WorkspacePublicationStatus) {
@@ -91,7 +76,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   const posts = useQuery({
     queryKey: [...queryKey, trash, page],
     queryFn: async ({ signal }) => workspacePostsPageSchema.parse(
-      await workspaceRequest(accessToken, "GET", `${url}?page=${page}&view=${trash ? "trash" : "active"}`, { signal }),
+      await workspaceRequest(accessToken, "GET", `${url}?page=${page}&view=${trash ? "trash" : "active"}&include_revision=1`, { signal }),
     ),
     enabled: Boolean(accessToken),
     staleTime: 0,
@@ -102,10 +87,10 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
     mutationFn: async (input: DraftEditor) => workspacePostSchema.parse(await workspaceRequest(
       accessToken,
       input.isNew ? "POST" : "PUT",
-      input.isNew ? url : `${url}/${input.id}`,
+      `${input.isNew ? url : `${url}/${input.id}`}?include_revision=1`,
       { body: {
-        ...(input.isNew ? { id: input.id } : {}),
         ...draftBody(input),
+        ...(input.isNew ? { id: input.id } : { expected_revision: input.revision }),
       } },
     )),
     onSuccess: (_, input) => {
@@ -114,9 +99,14 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
       setEditor(current => current?.instanceId === input.instanceId ? null : current);
       toast({ title: t("Draft saved.") });
     },
-    onError: (error: Error, input) => setEditor(current => current?.instanceId === input.instanceId
-      ? { ...current, error: error.message }
-      : current),
+    onError: (error: Error & { status?: number; payload?: unknown }, input) => {
+      const conflict = error.status === 409 ? workspacePostConflictSchema.safeParse(error.payload) : null;
+      setEditor(current => {
+        if (current?.instanceId !== input.instanceId) return current;
+        if (conflict?.success) return { ...current, conflict: { current: conflict.data.current, copyId: crypto.randomUUID() }, error: "" };
+        return { ...current, error: t(error.message) };
+      });
+    },
   });
   const upload = useMutation({
     mutationFn: async ({ files, initialUrls }: { instanceId: string; files: File[]; initialUrls: string[] }) => {
@@ -182,20 +172,7 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
   });
 
   const openDraft = useCallback((post?: WorkspacePost) => {
-    const initial = {
-      caption: post?.caption ?? "",
-      format: post?.format ?? "feed",
-      imageUrls: post ? workspacePostImages(post) : [],
-      videoUrl: post?.video_url ?? "",
-    };
-    setEditor({
-      id: post?.id ?? crypto.randomUUID(),
-      instanceId: crypto.randomUUID(),
-      isNew: !post,
-      initial,
-      ...initial,
-      error: "",
-    });
+    setEditor(createDraftEditor(post?.id ?? crypto.randomUUID(), crypto.randomUUID(), post));
   }, []);
 
   useEffect(() => {
@@ -209,13 +186,36 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
 
   function submitDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!editor || !canWrite || save.isPending || pendingUpload.current) return;
-    if (!workspacePostDraftSchema.safeParse(draftBody(editor)).success) {
-      setEditor({ ...editor, error: t("Enter a caption and, if provided, valid HTTPS media URLs.") });
+    if (!editor || editor.conflict || !canWrite || save.isPending || pendingUpload.current) return;
+    saveDraft(editor);
+  }
+
+  function saveDraft(draft: DraftEditor) {
+    if (!workspacePostDraftSchema.safeParse(draftBody(draft)).success) {
+      setEditor(current => current && { ...current, error: t("Enter a caption and, if provided, valid HTTPS media URLs.") });
       return;
     }
-    setEditor({ ...editor, error: "" });
-    save.mutate(editor);
+    if (hasOtherDraftMedia(draft) && !window.confirm(t("Save this format and discard media kept in the other formats?"))) return;
+    setEditor(current => current && { ...current, error: "" });
+    save.mutate(draft);
+  }
+
+  function saveAsNewDraft() {
+    if (!editor?.conflict || !canWrite || save.isPending || pendingUpload.current) return;
+    const copy = { ...editor, id: editor.conflict.copyId, isNew: true, revision: undefined, conflict: undefined };
+    saveDraft(copy);
+  }
+
+  function useLatestDraft() {
+    if (!editor?.conflict || save.isPending || pendingUpload.current || !window.confirm(t("Discard your changes and open the saved version?"))) return;
+    const { current } = editor.conflict;
+    if (current.publication_status) {
+      setPreview(current);
+      setEditor(null);
+    } else {
+      openDraft(current);
+    }
+    void queryClient.invalidateQueries({ queryKey });
   }
 
   function uploadImages(files: File[], append: boolean) {
@@ -225,6 +225,8 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
       setEditor({ ...editor, error: t("A carousel can contain up to 10 images.") });
       return;
     }
+    if ((!append && editor.imageUrls.length > 0 || editor.format === "story" && editor.videoUrl)
+      && !confirmMediaDiscard()) return;
     pendingUpload.current = true;
     setEditor({ ...editor, error: "" });
     upload.mutate({ instanceId: editor.instanceId, files, initialUrls });
@@ -232,30 +234,46 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
 
   function chooseVideo([file]: File[]) {
     if (!editor || !file || !canWrite || save.isPending || pendingUpload.current) return;
+    if ((editor.videoUrl || editor.format === "story" && editor.imageUrls.length > 0) && !confirmMediaDiscard()) return;
     pendingUpload.current = true;
     setEditor({ ...editor, error: "" });
     uploadVideo.mutate({ instanceId: editor.instanceId, file });
   }
 
   function changeFormat(format: WorkspacePostFormat) {
+    if (!editor || draftBusy || pendingUpload.current) return;
+    setEditor(changeDraftFormat(editor, format));
+  }
+
+  function confirmMediaDiscard() {
+    return window.confirm(t("Discard this media from the draft?"));
+  }
+
+  function changeVideoUrl(videoUrl: string) {
     if (!editor) return;
-    // Keep only the media that the new format accepts.
-    const videoUrl = format === "feed" ? "" : editor.videoUrl;
-    const imageUrls = format === "feed" ? editor.imageUrls : format === "story" && videoUrl ? [] : editor.imageUrls.slice(0, 1);
-    setEditor({ ...editor, format, imageUrls, videoUrl, error: "" });
+    const replacesImage = editor.format === "story" && Boolean(videoUrl) && editor.imageUrls.length > 0;
+    if (replacesImage && !confirmMediaDiscard()) return;
+    setEditor({ ...editor, videoUrl, imageUrls: replacesImage ? [] : editor.imageUrls });
+  }
+
+  function changeImageUrl(imageUrl: string) {
+    if (!editor) return;
+    const replacesVideo = editor.format === "story" && Boolean(imageUrl) && Boolean(editor.videoUrl);
+    if (replacesVideo && !confirmMediaDiscard()) return;
+    setEditor({ ...editor, imageUrls: imageUrl ? [imageUrl] : [], videoUrl: replacesVideo ? "" : editor.videoUrl });
   }
 
   const totalPages = Math.ceil((posts.data?.totalCount ?? 0) / WORKSPACE_POST_PAGE_SIZE);
   const editingCarousel = Boolean(editor && editor.imageUrls.length > 1);
   const draftBusy = save.isPending || upload.isPending || uploadVideo.isPending;
-  const confirmDiscard = useUnsavedChanges(draftBusy || Boolean(editor && hasChanges(editor)));
+  const confirmDiscard = useUnsavedChanges(draftBusy || Boolean(editor && hasDraftChanges(editor)));
   function closeDraft() {
     if (!pendingUpload.current && !draftBusy && confirmDiscard()) setEditor(null);
   }
   const guidance = publicationGuidance(preview?.publication_status);
 
-  const refreshable = (post: WorkspacePost) => canPublish && !trash && (post.publication_status === "submitted" || post.publication_status === "sending" ||
-    (post.publication_status === "unknown" && (post.image_urls || post.format !== "feed")));
+  const refreshable = (post: WorkspacePost) => canPublish && !trash &&
+    (post.publication_status === "submitted" || post.publication_status === "sending" || post.publication_status === "unknown");
 
   return (
     <Page testId={trash ? "workspace-trash-page" : "workspace-posts-page"}>
@@ -357,7 +375,9 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                     <MediaDropzone id="workspace-post-video-file" label={t("Upload video")} accept={acceptedVideos} icon={Video}
                       disabled={draftBusy} pending={uploadVideo.isPending} pendingLabel={t("Uploading video…")}
                       previewUrl={editor.videoUrl.startsWith("https://") ? editor.videoUrl : null} previewKind="video"
-                      onFiles={chooseVideo} onRemove={() => setEditor({ ...editor, videoUrl: "", error: "" })}
+                      onFiles={chooseVideo} onRemove={() => {
+                        if (confirmMediaDiscard()) setEditor({ ...editor, videoUrl: "", error: "" });
+                      }}
                       className={editor.format === "reel" ? "aspect-square h-auto" : "h-44"} />
                   )}
                   {editingCarousel && (
@@ -368,7 +388,9 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                         imageUrls.splice(to, 0, slide);
                         setEditor({ ...editor, imageUrls, error: "" });
                       }}
-                      onRemove={index => setEditor({ ...editor, imageUrls: editor.imageUrls.filter((_, i) => i !== index), error: "" })} />
+                      onRemove={index => {
+                        if (confirmMediaDiscard()) setEditor({ ...editor, imageUrls: editor.imageUrls.filter((_, i) => i !== index), error: "" });
+                      }} />
                   )}
                   <MediaDropzone id="workspace-post-image-file" icon={ImagePlus} accept={acceptedImages} multiple={editor.format === "feed"}
                     label={t(editingCarousel ? "Add slides" : editor.format === "reel" ? "Upload cover" : "Upload image")}
@@ -377,7 +399,9 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                     pending={upload.isPending} pendingLabel={t("Uploading images…")}
                     previewUrl={!editingCarousel && editor.imageUrls[0]?.startsWith("https://") ? editor.imageUrls[0] : null}
                     onFiles={files => uploadImages(files, editingCarousel)}
-                    onRemove={() => setEditor({ ...editor, imageUrls: [], error: "" })}
+                    onRemove={() => {
+                      if (confirmMediaDiscard()) setEditor({ ...editor, imageUrls: [], error: "" });
+                    }}
                     className={editor.format === "feed" && !editingCarousel ? "aspect-square h-auto" : "h-36"} />
                   {editor.format === "feed" && !editingCarousel && editor.imageUrls[0]?.trim().startsWith("https://") && (
                     <MediaDropzone label={t("Add slides")} icon={Images} accept={acceptedImages} multiple disabled={draftBusy}
@@ -404,27 +428,40 @@ export default function WorkspacePostsPage({ workspace, trash = false }: { works
                       {editor.format !== "feed" && (
                         <FormField label={t("Video URL")} htmlFor="workspace-post-video">
                           <Input id="workspace-post-video" type="url" maxLength={2048} value={editor.videoUrl} disabled={draftBusy}
-                            onChange={event => setEditor({ ...editor, videoUrl: event.target.value,
-                              imageUrls: editor.format === "story" && event.target.value ? [] : editor.imageUrls })} />
+                            onChange={event => changeVideoUrl(event.target.value)} />
                         </FormField>
                       )}
                       {!editingCarousel && (
                         <FormField label={t("Image URL (optional)")} htmlFor="workspace-post-image">
                           <Input id="workspace-post-image" type="url" maxLength={2048} value={editor.imageUrls[0] ?? ""}
-                            disabled={draftBusy} onChange={event => setEditor({
-                              ...editor, imageUrls: event.target.value ? [event.target.value] : [],
-                              videoUrl: editor.format === "story" && event.target.value ? "" : editor.videoUrl,
-                            })} />
+                            disabled={draftBusy} onChange={event => changeImageUrl(event.target.value)} />
                         </FormField>
                       )}
                     </div>
                   </details>
                 </div>
               </div>
+              {editor.conflict && (
+                <Alert variant="warning">
+                  <p>{t("This draft changed after you opened it. Your edits are still here. Compare them with the saved version below.")}</p>
+                  <details className="mt-2 space-y-2">
+                    <summary className="cursor-pointer font-medium">{t("View saved version")}</summary>
+                    <p>{t(formatLabels[editor.conflict.current.format])}</p>
+                    <WorkspacePostMediaPreview key={editor.conflict.current.revision} imageUrls={workspacePostImages(editor.conflict.current)}
+                      videoUrl={editor.conflict.current.video_url} />
+                    <p className="whitespace-pre-wrap break-words">{editor.conflict.current.caption}</p>
+                  </details>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button type="button" variant="outline" disabled={draftBusy} onClick={useLatestDraft}>{t("Open saved version")}</Button>
+                    <Button type="button" disabled={!canWrite || !editor.caption.trim() || draftBusy}
+                      onClick={saveAsNewDraft}>{t("Save my edits as a new draft")}</Button>
+                  </div>
+                </Alert>
+              )}
               {editor.error && <p role="alert" className="whitespace-pre-line text-sm text-destructive">{editor.error}</p>}
               <DialogFooter>
                 <Button variant="outline" type="button" disabled={draftBusy} onClick={closeDraft}>{t("Cancel")}</Button>
-                <Button type="submit" disabled={!canWrite || !editor.caption.trim() || draftBusy}>{t("Save draft")}</Button>
+                {!editor.conflict && <Button type="submit" disabled={!canWrite || !editor.caption.trim() || draftBusy}>{t("Save draft")}</Button>}
               </DialogFooter>
             </form>
           </DialogContent>
