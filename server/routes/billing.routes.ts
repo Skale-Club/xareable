@@ -1,3 +1,4 @@
+import { billingMode, canCollectOverage } from "../lib/billing-mode.js";
 /**
  * Billing Routes - subscription + overage model
  */
@@ -273,7 +274,8 @@ router.get("/api/billing/me", async (req: Request, res: Response): Promise<void>
     const payload = billingMeResponseSchema.parse({
       profile,
       plan,
-      next_overage_billing_at: computeNextOverageBillingAt(profile.overage_last_billed_at, cadenceDays),
+      payments_enabled: billingMode() !== "off",
+      next_overage_billing_at: canCollectOverage() ? computeNextOverageBillingAt(profile.overage_last_billed_at, cadenceDays) : null,
       overage_billing_cadence_days: cadenceDays,
       overage_min_invoice_micros: minInvoiceMicros,
       billing_model: billingModel,

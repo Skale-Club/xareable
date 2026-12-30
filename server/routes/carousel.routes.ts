@@ -1,3 +1,4 @@
+import { claimGeneration, settleGeneration } from "../services/generation-jobs.js";
 /**
  * Carousel Routes - Multi-slide carousel generation + per-slide editing
  * Handles SSE-streamed carousel generation via Gemini AI with per-slide progress events.
@@ -30,7 +31,7 @@ import {
     type CarouselProgressEvent,
 } from "../services/carousel-generation.service.js";
 import { getStyleCatalogPayload } from "./style-catalog.routes.js";
-import { checkCredits, deductCredits, recordUsageEvent, canUseQuickRemake, incrementQuickRemakeCount } from "../quota.js";
+import { prepareUsageEvent, checkCredits, deductCredits, recordUsageEvent, canUseQuickRemake, incrementQuickRemakeCount } from "../quota.js";
 import { initSSE } from "../lib/sse.js";
 import { putObject } from "../lib/r2.js";
 import { downloadImageAsBase64, formatBrandColors, LANGUAGE_NAMES } from "../services/prompt-builder.service.js";
@@ -409,6 +410,10 @@ async function handleCarouselGeneration(req: Request, res: Response, { user, sup
     }
 
     // ── Initialize SSE stream ──
+    const claimedPostId = await claimGeneration(user.id, parsed.idempotency_key, "carousel");
+    if (!claimedPostId) {
+        return res.status(409).json({ code: "generation_pending", message: "This request was already received. Check your library before retrying." });
+    }
     const sse = initSSE(res);
     sse.startHeartbeat();
     sse.sendProgress("auth", "Verified. Starting carousel generation...", 2);
@@ -653,7 +658,7 @@ async function handleCarouselGeneration(req: Request, res: Response, { user, sup
     }
 
     // ── Billing (BILL-02, BILL-03). ONE recordUsageEvent call per carousel.
-    const usageEvent = await recordUsageEvent(
+    const usage = await prepareUsageEvent(
         user.id,
         result.postId,
         "generate",
@@ -670,14 +675,7 @@ async function handleCarouselGeneration(req: Request, res: Response, { user, sup
         result.costUsdMicrosTotal,               // realCostUsdMicros — undefined on direct/aborted runs
         creditStatus?.estimated_cost_micros,     // estimatedCostMicros — slide-count-multiplied pre-call estimate
     );
-    if (!ownApiKey && creditStatus) {
-        await deductCredits(
-            user.id,
-            usageEvent.id,
-            usageEvent.cost_usd_micros,
-            usageEvent.charged_amount_micros,
-        );
-    }
+    await settleGeneration(parsed.idempotency_key, usage, !ownApiKey && !!creditStatus);
 
     // ── Final SSE complete event (D-03 shape) ──
     // Fetch the persisted post so the client gets the real DB row.

@@ -1,3 +1,4 @@
+import { billingMode } from "../lib/billing-mode.js";
 /**
  * Stripe Routes - webhook endpoint
  */
@@ -15,14 +16,13 @@ router.post("/api/stripe/webhook", async (req: Request, res: Response): Promise<
     const sig = req.headers["stripe-signature"] as string;
     const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
-    if (!webhookSecret) {
-        console.error("STRIPE_WEBHOOK_SECRET not configured");
+    if (!webhookSecret?.trim() || !sig || billingMode() === "off") {
         res.status(400).json({ message: "Invalid signature" });
         return;
     }
 
     if (!Buffer.isBuffer((req as any).rawBody)) {
-        res.status(400).json({ message: "Invalid webhook: raw body not available as Buffer" });
+        res.status(400).json({ message: "Invalid signature" });
         return;
     }
 
@@ -33,16 +33,16 @@ router.post("/api/stripe/webhook", async (req: Request, res: Response): Promise<
             sig,
             webhookSecret,
         );
-    } catch (err: any) {
-        console.error("Webhook signature verification failed:", err.message);
+        if (event.livemode !== (billingMode() === "live")) throw new Error("Mode mismatch");
+    } catch {
         res.status(400).json({ message: "Invalid signature" });
         return;
     }
 
     try {
         await handleStripeWebhook(event);
-    } catch (err: any) {
-        console.error("Webhook handler error:", err);
+    } catch {
+        console.error("Stripe event processing failed", event.id);
         res.status(500).json({ message: "Webhook processing failed" });
         return;
     }

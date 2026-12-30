@@ -1,3 +1,4 @@
+import { claimGeneration, settleGeneration } from "../services/generation-jobs.js";
 /**
  * Generate Routes - AI post generation
  * Handles text and image generation using Gemini AI
@@ -6,7 +7,6 @@
 import type { AuthResult } from "../middleware/auth.middleware.js";
 import { getSelectedOpenAIKey, withGenerationProvider } from "../services/generation-settings.service.js";
 import { Router, Request, Response } from "express";
-import { randomUUID } from "crypto";
 import { createAdminSupabase } from "../supabase.js";
 import { uploadFile } from "../storage.js";
 import { generateRequestSchema, POST_EXPIRATION_DAYS, type TextBlock, type TextRenderMode } from "../../shared/schema.js";
@@ -29,7 +29,7 @@ import { resolveTextBlocks, compositeTypography } from "../services/typography-c
 import type { TypographyMeta, GenerationParams } from "../../shared/schema.js";
 import { generateVideo } from "../services/video-generation.service.js";
 import { getStyleCatalogPayload } from "./style-catalog.routes.js";
-import { checkCredits, deductCredits, recordUsageEvent } from "../quota.js";
+import { prepareUsageEvent, checkCredits } from "../quota.js";
 import { processImageWithThumbnail, formatBytes, applyLogoOverlay } from "../services/image-optimization.service.js";
 import { downloadImageAsBase64, formatBrandColors } from "../services/prompt-builder.service.js";
 import { initSSE } from "../lib/sse.js";
@@ -457,6 +457,10 @@ async function generatePost(req: Request, res: Response, { user, supabase }: Aut
     // ── Initialize SSE stream ──
     // Early errors (auth, validation, credits) already returned JSON above.
     // From this point on, all responses go through SSE.
+    const claimedPostId = await claimGeneration(user.id, idempotency_key, "generate");
+    if (!claimedPostId) {
+        return res.status(409).json({ code: "generation_pending", message: "This request was already received. Check your library before retrying." });
+    }
     const sse = initSSE(res);
     sse.startHeartbeat();
     sse.sendProgress("auth", "Verified. Starting generation...", 5);
@@ -715,7 +719,7 @@ async function generatePost(req: Request, res: Response, { user, supabase }: Aut
         if (sse.isClosed()) throw new Error("Client disconnected");
 
         // ── Phase: Crop, composite typography, logo overlay, optimize, upload ──
-        const postId = randomUUID();
+        const postId = claimedPostId;
         let imageUrl: string;
         let thumbnailUrl: string | null = null;
         let finalContentType = content_type || "image";
@@ -892,9 +896,7 @@ async function generatePost(req: Request, res: Response, { user, supabase }: Aut
             content_type: finalContentType as GenerationParams["content_type"],
         };
 
-        const { data: post, error: insertError } = await supabase
-            .from("posts")
-            .insert({
+        const postDraft = {
                 id: postId,
                 user_id: user.id,
                 image_url: imageUrl,
@@ -925,20 +927,7 @@ async function generatePost(req: Request, res: Response, { user, supabase }: Aut
                 generation_params: generationParams,
                 status: "completed",
                 expires_at: expiresAt,
-            })
-            .select()
-            .single();
-
-        if (insertError) {
-            await logGenerationError({
-                userId: user.id,
-                errorMessage: `Database insert failed: ${insertError.message}`,
-                errorType: "database",
-                requestParams: sanitizedRequestParams,
-            });
-            console.error("Failed to save post:", insertError);
-            throw new Error("Failed to save generated post");
-        }
+        };
 
         // Record usage
         const textUsage = textResult.usage;
@@ -971,25 +960,7 @@ async function generatePost(req: Request, res: Response, { user, supabase }: Aut
         // never touches realCostUsdMicros/gatewayRealCost above.
         const rerollMeta = computeRerollMetadata(criticAttempts, criticSelection?.acceptedIndex ?? null);
 
-        // Phase 24 (CRIT-05): success-path critic log, emitted BEFORE recordUsageEvent
-        // so the row lands even if the usage-event call throws. The post row is
-        // confirmed inserted by now, so the post_id FK resolves. The hard-fail path
-        // (unwanted text in every attempt) already logged its own row above, before
-        // this line was ever reached — video never enters the critic loop at all.
-        if (criticSelection && content_type !== "video") {
-            await logVisualCritic({
-                postId,
-                outcome: criticSelection.outcome,
-                attemptCount: criticAttempts.length,
-                textFreeCompliant: true, // unreachable otherwise: acceptedIndex is never a hard-fail attempt
-                finalScores: acceptedAttempt?.outcome.scores ?? null,
-                rerollAttemptCount: rerollMeta.reroll_attempt_count,
-                rerollCostUsdMicros: rerollMeta.reroll_cost_usd_micros,
-                durationMs: criticDurationMs,
-            });
-        }
-
-        const usageEvent = await recordUsageEvent(
+        const usage = await prepareUsageEvent(
             user.id,
             postId,
             "generate",
@@ -1014,13 +985,20 @@ async function generatePost(req: Request, res: Response, { user, supabase }: Aut
             },
         );
 
-        if (!ownApiKey && creditStatus) {
-            await deductCredits(
-                user.id,
-                usageEvent.id,
-                usageEvent.cost_usd_micros,
-                usageEvent.charged_amount_micros,
-            );
+        const post = await settleGeneration(idempotency_key, usage, !ownApiKey && !!creditStatus, postDraft);
+
+        // The critic FK is valid only after post and usage settlement commit.
+        if (criticSelection && content_type !== "video") {
+            await logVisualCritic({
+                postId,
+                outcome: criticSelection.outcome,
+                attemptCount: criticAttempts.length,
+                textFreeCompliant: true, // unreachable otherwise: acceptedIndex is never a hard-fail attempt
+                finalScores: acceptedAttempt?.outcome.scores ?? null,
+                rerollAttemptCount: rerollMeta.reroll_attempt_count,
+                rerollCostUsdMicros: rerollMeta.reroll_cost_usd_micros,
+                durationMs: criticDurationMs,
+            });
         }
 
         sse.sendComplete({

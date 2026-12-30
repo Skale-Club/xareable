@@ -1872,6 +1872,7 @@ export const billingLedgerSchema = z.object({
 export type BillingLedgerEntry = z.infer<typeof billingLedgerSchema>;
 
 export const billingMeResponseSchema = z.object({
+  payments_enabled: z.boolean().optional(),
   profile: userBillingProfileSchema,
   plan: billingPlanSchema.nullable(),
   next_overage_billing_at: z.string().nullable(),

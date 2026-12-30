@@ -1,12 +1,14 @@
+import { billingMode, canCollectOverage } from "./lib/billing-mode.js";
+import { applyRenewal, collectOverages, retryPendingRenewals } from "./services/billing-settlement.js";
 import Stripe from "stripe";
 import { previewBase } from "./lib/preview-base.js";
 import { createAdminSupabase } from "./supabase.js";
 import { trackMarketingEvent } from "./integrations/marketing.js";
-import { captureException } from "./lib/observability.js";
 
 let _stripe: Stripe | null = null;
 
 function getStripe(): Stripe {
+  if (billingMode() === "off") throw new Error("Stripe is disabled");
   if (!_stripe) {
     if (!process.env.STRIPE_SECRET_KEY) {
       throw new Error("STRIPE_SECRET_KEY environment variable is not set");
@@ -159,7 +161,17 @@ async function reserveStripeWebhookEvent(event: Stripe.Event): Promise<boolean> 
   }
 
   if (isUniqueViolation(error)) {
-    return false;
+    // Return success only for completed deliveries. A worker may have stopped
+    // after reserving an event. Reclaim its expired lease with a compare-and-swap.
+    const prior = await sb.from("stripe_webhook_events").select("received_at, processed_at")
+      .eq("event_id", event.id).single();
+    if (prior.error || !prior.data) throw new Error("Event reservation unavailable");
+    if (prior.data.processed_at) return false;
+    if (Date.now() - Date.parse(prior.data.received_at) < 300_000) throw new Error("Delivery in progress");
+    const claim = await sb.from("stripe_webhook_events").update({ received_at: new Date().toISOString() })
+      .eq("event_id", event.id).eq("received_at", prior.data.received_at).is("processed_at", null).select("event_id").single();
+    if (claim.error || !claim.data) throw new Error("Delivery in progress");
+    return true;
   }
 
   throw new Error(error.message || "Failed to reserve webhook event");
@@ -182,6 +194,7 @@ async function releaseStripeWebhookReservation(eventId: string): Promise<void> {
   await sb
     .from("stripe_webhook_events")
     .delete()
+    .is("processed_at", null)
     .eq("event_id", eventId);
 }
 
@@ -190,12 +203,13 @@ async function ensureCreditCustomer(
   email: string,
 ): Promise<string> {
   const sb = createAdminSupabase();
-  const { data: credits } = await sb
+  const { data: credits, error: lookupError } = await sb
     .from("user_credits")
     .select("stripe_customer_id")
     .eq("user_id", userId)
     .maybeSingle();
 
+  if (lookupError) throw lookupError;
   if (credits?.stripe_customer_id) {
     return credits.stripe_customer_id;
   }
@@ -203,9 +217,9 @@ async function ensureCreditCustomer(
   const customer = await stripe.customers.create({
     email: email || undefined,
     metadata: { userId },
-  });
+  }, { idempotencyKey: "customer-credits-" + userId });
 
-  await sb
+  const { error } = await sb
     .from("user_credits")
     .upsert(
       {
@@ -215,6 +229,7 @@ async function ensureCreditCustomer(
       { onConflict: "user_id" },
     );
 
+  if (error) throw error;
   return customer.id;
 }
 
@@ -223,12 +238,13 @@ async function ensureBillingCustomer(
   email: string,
 ): Promise<string> {
   const sb = createAdminSupabase();
-  const { data: profile } = await sb
+  const { data: profile, error: lookupError } = await sb
     .from("user_billing_profiles")
     .select("stripe_customer_id")
     .eq("user_id", userId)
     .maybeSingle();
 
+  if (lookupError) throw lookupError;
   if (profile?.stripe_customer_id) {
     return profile.stripe_customer_id;
   }
@@ -236,9 +252,9 @@ async function ensureBillingCustomer(
   const customer = await stripe.customers.create({
     email: email || undefined,
     metadata: { userId },
-  });
+  }, { idempotencyKey: "customer-profile-" + userId });
 
-  await sb
+  const { error } = await sb
     .from("user_billing_profiles")
     .upsert(
       {
@@ -248,6 +264,7 @@ async function ensureBillingCustomer(
       { onConflict: "user_id" },
     );
 
+  if (error) throw error;
   return customer.id;
 }
 
@@ -260,17 +277,6 @@ async function getPlanByKey(planKey: string) {
     .eq("active", true)
     .maybeSingle();
 
-  return plan;
-}
-
-async function getPlanById(planId: string | null | undefined) {
-  if (!planId) return null;
-  const sb = createAdminSupabase();
-  const { data: plan } = await sb
-    .from("billing_plans")
-    .select("*")
-    .eq("id", planId)
-    .maybeSingle();
   return plan;
 }
 
@@ -293,12 +299,13 @@ async function storeDefaultPaymentMethod(
   }
 
   const sb = createAdminSupabase();
-  await sb
+  const { error } = await sb
     .from("user_credits")
     .update({
       stripe_default_payment_method_id: paymentMethodId,
     })
     .eq("user_id", userId);
+  if (error) throw error;
 }
 
 async function applyCreditPurchase(
@@ -438,48 +445,6 @@ export async function createBillingPortalSession(userId: string): Promise<string
   return session.url;
 }
 
-async function grantIncludedCreditsForCurrentPlan(
-  userId: string,
-  stripeInvoiceId: string,
-): Promise<void> {
-  const sb = createAdminSupabase();
-  const { data: billingProfile } = await sb
-    .from("user_billing_profiles")
-    .select("*")
-    .eq("user_id", userId)
-    .maybeSingle();
-
-  const plan = await getPlanById(billingProfile?.billing_plan_id);
-  if (!plan) {
-    return;
-  }
-
-  const grantAmount = plan.included_credits_micros ?? 0;
-  const includedAfter = grantAmount;
-
-  await sb
-    .from("user_billing_profiles")
-    .update({
-      included_credits_remaining_micros: includedAfter,
-    })
-    .eq("user_id", userId);
-
-  await sb
-    .from("billing_ledger")
-    .insert({
-      user_id: userId,
-      entry_type: "included_credit_grant",
-      amount_micros: grantAmount,
-      balance_included_after_micros: includedAfter,
-      pending_overage_after_micros: billingProfile?.pending_overage_micros ?? 0,
-      stripe_invoice_id: stripeInvoiceId,
-      metadata: {
-        plan_key: plan.plan_key,
-        reason: "subscription_cycle",
-      },
-    });
-}
-
 async function syncStripeSubscription(
   subscription: Stripe.Subscription,
 ): Promise<void> {
@@ -492,7 +457,7 @@ async function syncStripeSubscription(
       : subscription.customer?.id;
 
   if (!userId || !customerId) {
-    return;
+    throw new Error("Missing subscription mapping");
   }
 
   const sb = createAdminSupabase();
@@ -510,7 +475,8 @@ async function syncStripeSubscription(
     }
   }
 
-  await sb
+  if (!plan) throw new Error("Missing subscription plan");
+  const { error } = await sb
     .from("user_billing_profiles")
     .upsert(
       {
@@ -520,170 +486,27 @@ async function syncStripeSubscription(
         stripe_subscription_id: subscription.id,
         subscription_status: subscription.status,
         current_period_start: toIsoOrNull(
-          (subscription as any).current_period_start ?? subscription.start_date,
+          subscription.items.data[0]?.current_period_start ?? subscription.start_date,
         ),
-        current_period_end: toIsoOrNull((subscription as any).current_period_end ?? null),
+        current_period_end: toIsoOrNull(subscription.items.data[0]?.current_period_end ?? null),
       },
       { onConflict: "user_id" },
     );
+  if (error) throw error;
 }
 
-export async function runOverageBillingBatch(): Promise<{
-  processed: number;
-  charged: number;
-  skipped: number;
-}> {
+export async function runOverageBillingBatch() {
+  const empty = { processed: 0, charged: 0, skipped: 0, failed: 0 };
+  if (billingMode() === "off") return empty;
   const sb = createAdminSupabase();
-  const cadenceDays = await getOverageBillingCadenceDays();
-  const minInvoiceMicros = await getOverageMinimumInvoiceMicros();
-
-  const { data: rows } = await sb
-    .from("user_billing_profiles")
-    .select("user_id, stripe_customer_id, subscription_status, pending_overage_micros, overage_last_billed_at")
-    .gt("pending_overage_micros", 0)
-    .limit(500);
-
-  let processed = 0;
-  let charged = 0;
-  let skipped = 0;
-  const now = Date.now();
-
-  const CHUNK_SIZE = 10;
-  for (let i = 0; i < (rows?.length || 0); i += CHUNK_SIZE) {
-    const chunk = rows!.slice(i, i + CHUNK_SIZE);
-    
-    await Promise.all(chunk.map(async (row) => {
-      processed += 1;
-      const status = String(row.subscription_status || "");
-      const isActive = status === "active" || status === "trialing" || status === "past_due";
-      const pendingMicros = Number(row.pending_overage_micros || 0);
-      const lastBilledTs = row.overage_last_billed_at
-        ? new Date(row.overage_last_billed_at).getTime()
-        : 0;
-
-      const cadenceMs = cadenceDays * 24 * 60 * 60 * 1000;
-      const cadenceDue = !lastBilledTs || now - lastBilledTs >= cadenceMs;
-
-      if (!isActive || !row.stripe_customer_id || pendingMicros < minInvoiceMicros || !cadenceDue) {
-        skipped += 1;
-        return;
-      }
-
-      // --- Atomic claim (compare-and-swap on overage_last_billed_at) ---
-      // Advance the billing watermark BEFORE charging, guarded on the exact
-      // value we read. If another process/host already advanced it, our update
-      // matches 0 rows and we bail — preventing cross-process double-charge even
-      // without a shared lock (the in-process flag only guards one Node process).
-      // The CAS fails closed: a lost race skips the charge (retried next cadence)
-      // rather than risking a duplicate.
-      const claimedAt = new Date().toISOString();
-      let claimQuery = sb
-        .from("user_billing_profiles")
-        .update({ overage_last_billed_at: claimedAt })
-        .eq("user_id", row.user_id)
-        .gt("pending_overage_micros", 0);
-      claimQuery = row.overage_last_billed_at
-        ? claimQuery.eq("overage_last_billed_at", row.overage_last_billed_at)
-        : claimQuery.is("overage_last_billed_at", null);
-      const { data: claimed, error: claimError } = await claimQuery.select("user_id");
-
-      if (claimError) {
-        captureException(claimError, { stage: "overage_claim", userId: row.user_id });
-        skipped += 1;
-        return;
-      }
-      if (!claimed || claimed.length === 0) {
-        // Lost the race — another run already claimed this billing period.
-        skipped += 1;
-        return;
-      }
-
-      // Stable idempotency base for THIS billing period. SDK network retries — or
-      // a concurrent host that somehow also claimed — reuse the same key, so
-      // Stripe de-duplicates the invoice item + invoice instead of charging twice.
-      const periodBucket = lastBilledTs ? String(lastBilledTs) : "init";
-      const idemBase = `overage-${row.user_id}-${periodBucket}`;
-
-      try {
-        const amountCents = Math.max(Math.ceil(pendingMicros / 10_000), 1);
-        await stripe.invoiceItems.create(
-          {
-            customer: row.stripe_customer_id,
-            currency: "usd",
-            amount: amountCents,
-            description: `Usage overage (${(pendingMicros / 1_000_000).toFixed(2)} USD)`,
-            metadata: {
-              type: "overage_batch",
-              userId: row.user_id,
-              pendingOverageMicros: String(pendingMicros),
-            },
-          },
-          { idempotencyKey: `${idemBase}-item` },
-        );
-
-        const invoice = await stripe.invoices.create(
-          {
-            customer: row.stripe_customer_id,
-            collection_method: "charge_automatically",
-            metadata: {
-              type: "overage_batch",
-              userId: row.user_id,
-            },
-          },
-          { idempotencyKey: `${idemBase}-invoice` },
-        );
-
-        const finalized = await stripe.invoices.finalizeInvoice(invoice.id);
-        const paid = finalized.status === "paid" ? finalized : await stripe.invoices.pay(finalized.id);
-
-        if (paid.status === "paid") {
-          await sb
-            .from("user_billing_profiles")
-            .update({
-              pending_overage_micros: 0,
-              overage_last_billed_at: new Date().toISOString(),
-            })
-            .eq("user_id", row.user_id);
-
-          await sb
-            .from("billing_ledger")
-            .insert([
-              {
-                user_id: row.user_id,
-                entry_type: "overage_invoice",
-                amount_micros: pendingMicros,
-                pending_overage_after_micros: 0,
-                stripe_invoice_id: paid.id,
-                metadata: { auto_batch: true },
-              },
-              {
-                user_id: row.user_id,
-                entry_type: "overage_payment",
-                amount_micros: -pendingMicros,
-                pending_overage_after_micros: 0,
-                stripe_invoice_id: null,
-                metadata: { auto_batch: true },
-              },
-            ]);
-          charged += 1;
-        } else {
-          // Not paid — leave pending intact for a future retry. The claim has
-          // advanced the watermark, so the next attempt waits one cadence.
-          skipped += 1;
-        }
-      } catch (error) {
-        // Charge failed after the claim: pending stays > 0 and is retried next
-        // cadence. Visible (captured) instead of a silent console.error.
-        captureException(error, { stage: "overage_charge", userId: row.user_id });
-        skipped += 1;
-      }
-    }));
-  }
-
-  return { processed, charged, skipped };
+  const failed = await retryPendingRenewals(sb);
+  if (!canCollectOverage()) return { ...empty, failed };
+  const result = await collectOverages(sb, stripe, await getOverageBillingCadenceDays(), await getOverageMinimumInvoiceMicros());
+  return { ...result, failed: result.failed + failed };
 }
 
 export async function chargeAutoRecharge(userId: string, claimedAt?: string | null): Promise<boolean> {
+  if (billingMode() === "off") return false;
   const sb = createAdminSupabase();
   const { data: credits } = await sb
     .from("user_credits")
@@ -747,6 +570,15 @@ export {
 } from "./services/stripe-connect.service.js";
 
 export async function handleStripeWebhook(event: Stripe.Event): Promise<void> {
+  const mode = billingMode();
+  if (mode === "off" || event.livemode !== (mode === "live")) throw new Error("Stripe mode mismatch");
+  if (event.type === "invoice.paid") {
+    const invoice = event.data.object;
+    if (invoice.billing_reason === "subscription_create" || invoice.billing_reason === "subscription_cycle") {
+      await applyRenewal(createAdminSupabase(), event.id, invoice);
+    }
+    return;
+  }
   const reserved = await reserveStripeWebhookEvent(event);
   if (!reserved) {
     return;
@@ -783,8 +615,9 @@ export async function handleStripeWebhook(event: Stripe.Event): Promise<void> {
         const userId = metadata.userId;
         const creditsMicros = Number(metadata.creditsMicros);
 
-        if (!Number.isFinite(creditsMicros) || creditsMicros <= 0) {
-          break;
+        if (!Number.isSafeInteger(creditsMicros) || creditsMicros <= 0 || session.currency !== "usd" ||
+            session.amount_total !== Math.max(50, Math.round(creditsMicros / 10000)) || typeof session.payment_intent !== "string") {
+          throw new Error("Credit purchase mismatch");
         }
 
         await applyCreditPurchase(
@@ -884,43 +717,14 @@ export async function handleStripeWebhook(event: Stripe.Event): Promise<void> {
         }
 
         const sb = createAdminSupabase();
-        await sb
+        const { error } = await sb
           .from("user_billing_profiles")
           .update({
             subscription_status: "canceled",
             current_period_end: toIsoOrNull((subscription as any).current_period_end ?? null),
           })
-          .eq("stripe_customer_id", customerId);
-        break;
-      }
-
-      case "invoice.paid": {
-        const invoice = event.data.object as Stripe.Invoice;
-        const billingReason = String(invoice.billing_reason || "");
-        if (billingReason !== "subscription_cycle" && billingReason !== "subscription_create") {
-          break;
-        }
-
-        const customerId =
-          typeof invoice.customer === "string"
-            ? invoice.customer
-            : invoice.customer?.id;
-        if (!customerId || !invoice.id) {
-          break;
-        }
-
-        const sb = createAdminSupabase();
-        const { data: profile } = await sb
-          .from("user_billing_profiles")
-          .select("user_id")
-          .eq("stripe_customer_id", customerId)
-          .maybeSingle();
-
-        if (!profile?.user_id) {
-          break;
-        }
-
-        await grantIncludedCreditsForCurrentPlan(profile.user_id, invoice.id);
+          .eq("stripe_customer_id", customerId).eq("stripe_subscription_id", subscription.id);
+        if (error) throw error;
         break;
       }
 

@@ -1,3 +1,4 @@
+import { billingMode } from "../lib/billing-mode.js";
 /**
  * Stripe Connect / Affiliate Service
  *
@@ -96,7 +97,7 @@ export async function createStripeConnectLoginLink(
 }
 
 export async function syncAffiliateStripeStatus(userId: string): Promise<void> {
-  if (!process.env.STRIPE_SECRET_KEY) {
+  if (billingMode() === "off") {
     return;
   }
 
@@ -125,7 +126,7 @@ export async function syncAffiliateStripeStatus(userId: string): Promise<void> {
 export async function processAffiliatePayoutIfEligible(
   affiliateId: string,
 ): Promise<boolean> {
-  if (!process.env.STRIPE_SECRET_KEY) {
+  if (billingMode() === "off") {
     return false;
   }
 

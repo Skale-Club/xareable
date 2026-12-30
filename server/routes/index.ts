@@ -1,3 +1,4 @@
+import { billingMode } from "../lib/billing-mode.js";
 /**
  * Routes Index - Aggregates all route modules
  * This is the main entry point for registering all API routes
@@ -128,6 +129,17 @@ export function createApiRouter(): Router {
     router.use(transcribeRoutes);
 
     // Billing and credits
+    router.all([
+        "/api/billing/checkout-status", "/api/billing/subscribe", "/api/billing/portal",
+        "/api/billing/credit-packs/purchase", "/api/credits/purchase", "/api/credits/auto-recharge",
+        "/api/affiliate/connect", "/api/affiliate/connect/login",
+    ], (_req, res, next) => {
+        if (billingMode() === "off") {
+            res.status(503).json({ code: "billing_disabled", message: "Payments are not available." });
+            return;
+        }
+        next();
+    });
     router.use(creditsRoutes);
     router.use(billingRoutes);
     router.use(stripeRoutes);

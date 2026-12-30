@@ -1,3 +1,4 @@
+import { billingMode } from "./lib/billing-mode.js";
 import { isOpenAIGenerationFor } from "./services/generation-settings.service.js";
 import { createAdminSupabase } from "./supabase.js";
 import {
@@ -495,7 +496,7 @@ export async function checkCredits(
 }
 
 export async function triggerAutoRecharge(userId: string): Promise<boolean> {
-  if ((await getBillingModel()) !== "credits_topup") {
+  if (billingMode() === "off" || (await getBillingModel()) !== "credits_topup") {
     return false;
   }
 
@@ -581,7 +582,7 @@ export async function getCreditsState(
   return { credits, status };
 }
 
-export async function recordUsageEvent(
+export async function prepareUsageEvent(
   userId: string,
   postId: string | null,
   eventType: "generate" | "edit" | "transcribe",
@@ -590,8 +591,7 @@ export async function recordUsageEvent(
   realCostUsdMicros?: number,   // Phase 21 GATE-05 — OpenRouter's real usage.cost, converted to micros
   estimatedCostMicros?: number, // Phase 21 SC4 — the pre-call checkCredits() estimate, stored alongside the actual
   extraMetadata?: Record<string, unknown>, // Phase 24 (CRIT-03): platform-side facts (reroll cost/count, critic scores) recorded ALONGSIDE the charge, never folded INTO it
-): Promise<RecordedUsageEvent> {
-  const sb = createAdminSupabase();
+) {
   const isVideo = models?.image_model === "veo-3.1-generate-preview";
 
   // Platform-priced requests use provider cost, token cost, or the fallback
@@ -613,9 +613,7 @@ export async function recordUsageEvent(
     typeof estimatedCostMicros === "number" ||
     (extraMetadata != null && Object.keys(extraMetadata).length > 0);
 
-  const { data, error } = await sb
-    .from("usage_events")
-    .insert({
+  return {
       user_id: userId,
       post_id: postId ?? null,
       event_type: eventType,
@@ -637,7 +635,24 @@ export async function recordUsageEvent(
             ...(billedByOpenAI && { billing_source: "openai_api" }),
           }
         : null,
-    })
+    };
+}
+
+export async function recordUsageEvent(
+  userId: string,
+  postId: string | null,
+  eventType: "generate" | "edit" | "transcribe",
+  tokens?: UsageTokenData,
+  models?: UsageModelData,
+  realCostUsdMicros?: number,   // Phase 21 GATE-05 — OpenRouter's real usage.cost, converted to micros
+  estimatedCostMicros?: number, // Phase 21 SC4 — the pre-call checkCredits() estimate, stored alongside the actual
+  extraMetadata?: Record<string, unknown>, // Phase 24 (CRIT-03): platform-side facts (reroll cost/count, critic scores) recorded ALONGSIDE the charge, never folded INTO it
+): Promise<RecordedUsageEvent> {
+  const sb = createAdminSupabase();
+  const usage = await prepareUsageEvent(userId, postId, eventType, tokens, models, realCostUsdMicros, estimatedCostMicros, extraMetadata);
+  const { data, error } = await sb
+    .from("usage_events")
+    .insert(usage)
     .select("id, cost_usd_micros, charged_amount_micros")
     .single();
 
@@ -647,8 +662,8 @@ export async function recordUsageEvent(
 
   return {
     id: data.id,
-    cost_usd_micros: data.cost_usd_micros ?? pricing.rawCostMicros,
-    charged_amount_micros: data.charged_amount_micros ?? pricing.chargedCostMicros,
+    cost_usd_micros: data.cost_usd_micros ?? usage.cost_usd_micros,
+    charged_amount_micros: data.charged_amount_micros ?? usage.charged_amount_micros,
   };
 }
 

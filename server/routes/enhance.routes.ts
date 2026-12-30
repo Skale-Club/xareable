@@ -1,3 +1,4 @@
+import { claimGeneration, settleGeneration } from "../services/generation-jobs.js";
 /**
  * Enhance Routes - Single-image product photo enhancement
  * Handles SSE-streamed enhancement via Gemini AI with pre-screen safety gate.
@@ -32,7 +33,7 @@ import {
     EnhancementAbortedError,
     type EnhancementProgressEvent,
 } from "../services/enhancement.service.js";
-import { checkCredits, deductCredits, recordUsageEvent } from "../quota.js";
+import { prepareUsageEvent, checkCredits } from "../quota.js";
 import { initSSE } from "../lib/sse.js";
 
 /**
@@ -265,6 +266,10 @@ async function enhancePost(req: Request, res: Response, { user, supabase }: Auth
     }
 
     // ── Initialize SSE stream ──
+    const claimedPostId = await claimGeneration(user.id, parsed.idempotency_key, "enhance");
+    if (!claimedPostId) {
+        return res.status(409).json({ code: "generation_pending", message: "This request was already received. Check your library before retrying." });
+    }
     const sse = initSSE(res);
     sse.startHeartbeat();
     sse.sendProgress("auth", "Verified. Starting enhancement...", 2);
@@ -441,7 +446,7 @@ async function enhancePost(req: Request, res: Response, { user, supabase }: Auth
     }
 
     // ── Billing (D-13): ONE recordUsageEvent call, ONE deductCredits call.
-    const usageEvent = await recordUsageEvent(
+    const usage = await prepareUsageEvent(
         user.id,
         result.postId,
         "generate",
@@ -458,14 +463,7 @@ async function enhancePost(req: Request, res: Response, { user, supabase }: Auth
         result.costUsdMicrosTotal,
         creditStatus?.estimated_cost_micros,
     );
-    if (!ownApiKey && creditStatus) {
-        await deductCredits(
-            user.id,
-            usageEvent.id,
-            usageEvent.cost_usd_micros,
-            usageEvent.charged_amount_micros,
-        );
-    }
+    await settleGeneration(parsed.idempotency_key, usage, !ownApiKey && !!creditStatus);
 
     // Fetch persisted post for the client payload.
     const adminSb2 = createAdminSupabase();

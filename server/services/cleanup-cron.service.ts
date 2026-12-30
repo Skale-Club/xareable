@@ -1,3 +1,6 @@
+import { billingMode } from "../lib/billing-mode.js";
+import { retryPendingRenewals } from "./billing-settlement.js";
+import { recoverGenerations } from "./generation-jobs.js";
 /**
  * Cleanup cron service (Phase 11 + 12; HTTP-trigger path added in Phase 14;
  * social publication sweep added by the Zernio social publishing integration, P2;
@@ -39,28 +42,17 @@
 
 import cron from "node-cron";
 import { createAdminSupabase } from "../supabase.js";
-import { TRASH_RETENTION_DAYS } from "../../shared/schema.js";
 import {
   runOverageBillingBatch,
   getOverageBillingCadenceDays,
 } from "../stripe.js";
 import { captureException } from "../lib/observability.js";
-import { deleteAssetsByUrl } from "../lib/r2.js";
+import { processStorageCleanup, purgeTrashedPostRows } from "./storage-cleanup.service.js";
 import { runPublicationStatusSweep } from "./social-publish.service.js";
 import { SWEEP_CRON as AUTOPOST_SWEEP_CRON } from "./autopost.service.js";
 import { runAutopilotSweep } from "./workspace-autopilot.service.js";
 import { runAndRecord, recordCronRun, purgeOldCronRuns } from "./cron-runs.service.js";
 import { sweepEditorialChampions } from "./simulagol-editorial.service.js";
-
-/** Cap how many posts a single purge run may process to avoid unbounded batches. */
-const PURGE_BATCH_LIMIT = 50;
-
-/** Compute the enhancement source path: image_url with `.webp` -> `-source.webp`. */
-function deriveEnhancementSourceUrl(imageUrl: string | null): string | null {
-  if (!imageUrl) return null;
-  if (!/\.webp(\?.*)?$/i.test(imageUrl)) return null;
-  return imageUrl.replace(/\.webp(\?.*)?$/i, (_m, qs) => `-source.webp${qs || ""}`);
-}
 
 /**
  * Trash sweep: set trashed_at = now() for posts whose expires_at has passed
@@ -82,100 +74,11 @@ export async function runTrashSweep(): Promise<number> {
   return data?.length ?? 0;
 }
 
-/**
- * Purge sweep: permanently delete posts that have been trashed for >= TRASH_RETENTION_DAYS.
- * Storage deletion happens BEFORE the DB row delete (orphan-prevention order).
- * @returns number of posts purged
- */
+/** Purge expired trash and drain the durable queue for both scheduler entry points. */
 export async function runPurgeSweep(): Promise<number> {
-  const supabase = createAdminSupabase();
-  const cutoffMs = Date.now() - TRASH_RETENTION_DAYS * 24 * 60 * 60 * 1000;
-  const cutoff = new Date(cutoffMs).toISOString();
-
-  const { data: posts, error } = await supabase
-    .from("posts")
-    .select("id, image_url, thumbnail_url, content_type")
-    .not("trashed_at", "is", null)
-    .lte("trashed_at", cutoff)
-    .limit(PURGE_BATCH_LIMIT);
-
-  if (error) throw error;
-  if (!posts || posts.length === 0) return 0;
-
-  let purgedCount = 0;
-  const postIds = posts.map((p) => p.id);
-
-  // Collect all asset URLs up front: post primary + thumbnail + post_versions + post_slides + enhancement -source.
-  // URLs (not paths) because a purge batch can legitimately mix R2-hosted and
-  // not-yet-backfilled Supabase-hosted assets; deleteAssetsByUrl routes each.
-  const filesToDelete: (string | null | undefined)[] = [];
-
-  // 1. Post-level images
-  for (const post of posts) {
-    filesToDelete.push(post.image_url, post.thumbnail_url);
-
-    // 2. Enhancement source sibling file
-    if (post.content_type === "enhancement") {
-      filesToDelete.push(deriveEnhancementSourceUrl(post.image_url));
-    }
-  }
-
-  // 3. Slide images for carousel posts
-  const { data: slides } = await supabase
-    .from("post_slides")
-    .select("image_url, thumbnail_url")
-    .in("post_id", postIds);
-  for (const slide of slides || []) {
-    filesToDelete.push(slide.image_url, slide.thumbnail_url);
-  }
-
-  // 4. Post versions (edited variants)
-  const { data: versions } = await supabase
-    .from("post_versions")
-    .select("image_url, thumbnail_url")
-    .in("post_id", postIds);
-  for (const v of versions || []) {
-    filesToDelete.push(v.image_url, v.thumbnail_url);
-  }
-
-  // STORAGE DELETE FIRST (chunking + de-duplication handled inside)
-  const deletion = await deleteAssetsByUrl(filesToDelete);
-  if (deletion.failed) {
-    console.error("[Cron Purge] Storage delete failed — aborting before DB delete");
-    // Abort: do not delete DB rows if storage failed (avoid orphan files).
-    return purgedCount;
-  }
-
-  // 5. DB delete — CASCADE removes post_slides + post_versions automatically.
-  const { error: deleteError } = await supabase
-    .from("posts")
-    .delete()
-    .in("id", postIds);
-
-  if (deleteError) {
-    console.error("[Cron Purge] DB delete failed:", deleteError.message);
-    return purgedCount;
-  }
-
-  // 6. Clear version_cleanup_log entries for these posts (best-effort)
-  // post_slides + post_versions cascade-delete fires triggers that enqueue rows
-  // into version_cleanup_log; clear them since we already removed storage above.
-  // (Best-effort: failure here is non-fatal — the drain will no-op.)
-  // Note: version_cleanup_log uses version_id from the deleted slide/version rows
-  // which are gone after CASCADE; clean by joining on missing references is not
-  // possible. Instead delete log entries created in the last 60s for safety.
-  try {
-    const sixtySecAgo = new Date(Date.now() - 60_000).toISOString();
-    await supabase
-      .from("version_cleanup_log")
-      .delete()
-      .gte("created_at", sixtySecAgo);
-  } catch (err) {
-    console.warn("[Cron Purge] version_cleanup_log cleanup skipped:", err);
-  }
-
-  purgedCount = posts.length;
-  return purgedCount;
+  const purged = await purgeTrashedPostRows();
+  await processStorageCleanup();
+  return purged;
 }
 
 /**
@@ -273,6 +176,27 @@ export async function startCronJobs(): Promise<void> {
       for (const item of expired) if (item.error && item.error.code !== "PGRST205") throw item.error;
     } catch (error) {
       captureException(error, { job: "mcp_expired_connections", trigger: "node-cron" });
+    }
+  });
+
+  cron.schedule("*/5 * * * *", async () => {
+    try {
+      await recoverGenerations();
+    } catch (err) {
+      captureException(err, { job: "generation_recovery" });
+    }
+    if (billingMode() !== "off") {
+      try {
+        const failed = await retryPendingRenewals(createAdminSupabase());
+        if (failed) captureException(new Error("Pending renewals"), { failed });
+      } catch (err) {
+        captureException(err, { job: "renewal_recovery" });
+      }
+    }
+    try {
+      await processStorageCleanup();
+    } catch (error) {
+      captureException(error, { job: "post_storage_cleanup", trigger: "node-cron" });
     }
   });
 

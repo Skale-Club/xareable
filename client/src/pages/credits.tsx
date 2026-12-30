@@ -274,6 +274,7 @@ export default function CreditsPage() {
   }
 
   const plan = billingData.plan;
+  const paymentsEnabled = billingData.payments_enabled === true;
   const billingProfile = billingData.profile;
   const entries = (ledgerData?.entries ?? []).slice(0, 10);
   const resources = resourceData?.items ?? [];
@@ -331,12 +332,12 @@ export default function CreditsPage() {
                 {formatMicros(plan?.base_price_micros || 0)} / {t(plan?.billing_interval || "month")}
               </span>
             </p>
-            <Button onClick={() => subscribeMutation.mutate()} disabled={subscribeMutation.isPending || unresolved}>
+            {paymentsEnabled && <Button onClick={() => subscribeMutation.mutate()} disabled={subscribeMutation.isPending || unresolved}>
               {subscribeMutation.isPending && <Spinner />}
               {isFreePlan ? t("Upgrade to Core") : t("Change plan")}
-            </Button>
+            </Button>}
           </div>
-          {isFreePlan ? (
+          {paymentsEnabled && (isFreePlan ? (
             <p className="text-sm text-muted-foreground">{t("Move to Core to unlock the account usage panel and advanced controls.")}</p>
           ) : (
             <DetailList items={[
@@ -344,9 +345,9 @@ export default function CreditsPage() {
               { label: t("Period end"), value: date(billingProfile.current_period_end) },
               { label: t("Pending overage"), value: formatMicros(billingProfile.pending_overage_micros || 0) },
             ]} />
-          )}
+          ))}
         </SettingsSection>
-        {!isFreePlan && (
+        {paymentsEnabled && !isFreePlan && (
           <SettingsSection id="billing-payment" title={t("Update payment information")} description={t("Manage your payment methods and billing details.")}>
             <SettingsActions>
               <Button variant="outline" onClick={() => portalMutation.mutate()} disabled={portalMutation.isPending}>
@@ -367,7 +368,7 @@ export default function CreditsPage() {
       {canOpenUsagePanel && <>
         <Section title={t("Usage overview")} id="billing-usage" actions={<>
           <Button variant="outline" onClick={() => setManageOpen(true)}><Settings2 aria-hidden="true" />{t("Manage spending controls")}</Button>
-          <Button onClick={() => setPurchaseOpen(true)} disabled={!selectedPackIsValid || unresolved}><Banknote aria-hidden="true" />{t("Purchase credit pack")}</Button>
+          {paymentsEnabled && <Button onClick={() => setPurchaseOpen(true)} disabled={!selectedPackIsValid || unresolved}><Banknote aria-hidden="true" />{t("Purchase credit pack")}</Button>}
         </>}>
           <div className="grid gap-3 sm:gap-4 md:grid-cols-3">
             <StatCard label={t("Total available credits")} value={formatMicros(overviewData.total_available_credits_micros)}
@@ -490,7 +491,7 @@ export default function CreditsPage() {
             ))}
           </div>
           <DialogFooter>
-            <Button onClick={() => purchasePackMutation.mutate(Number(selectedPackMicros))} disabled={purchasePackMutation.isPending || !selectedPackIsValid}>
+            <Button onClick={() => purchasePackMutation.mutate(Number(selectedPackMicros))} disabled={!paymentsEnabled || purchasePackMutation.isPending || !selectedPackIsValid}>
               {purchasePackMutation.isPending && <Spinner />}
               {t("Continue to payment")}
             </Button>
