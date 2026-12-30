@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.XAREABLE_PLAYWRIGHT_MODULE || "playwright-core");
-const dist = resolve(fileURLToPath(new URL("../dist/public/", import.meta.url)));
+const dist = resolve(process.env.XAREABLE_FRONTEND_DIST || fileURLToPath(new URL("../dist/public/", import.meta.url)));
 const types = { ".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".svg": "image/svg+xml" };
 const app = resolve(dist, "_app.html");
 assert.ok(existsSync(app), "Build Xareable before running the browser smoke test.");
@@ -27,9 +27,19 @@ const company = {
   slug: "simulagol", language: "pt", timezone: "America/Sao_Paulo", is_skale_club: false, role: "owner",
 };
 const logoUrl = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const invitedCompany = { ...company, id: "d8ad7850-0496-46ba-b15d-cb68012ba844", name: "Harbor Company", slug: "harbor-company" };
+const invitationReceipts = [
+  { id: "introduction-one", workspace_id: company.id },
+  { id: "introduction-two", workspace_id: invitedCompany.id },
+];
+let offeredInvitations = [];
+let invitationFailure = false;
+let brandConfigured = true;
 let created = false;
 let saves = 0;
 let companyDraft = null;
+const draftCopies = [];
+const carouselSlides = Array.from({ length: 3 }, (_, i) => "https://assets.example.invalid/carousel-" + (i + 1) + ".png");
 let companyDraftTrashed = false;
 let companyLogo = null;
 let companyProfile = null;
@@ -53,6 +63,7 @@ const edits = [];
 const publications = [];
 let isAdmin = true;
 let checkoutChecks = 0;
+let paymentsEnabled = true;
 let failProfile = false;
 let identityPilot = false;
 let identityExchanges = 0;
@@ -99,7 +110,7 @@ try {
         return json([{ id: user.id, email: user.email, is_admin: isAdmin, is_affiliate: false }]);
       }
       if (url.pathname === "/rest/v1/brands") {
-        return json([{ id: personal.id, user_id: user.id, company_name: personal.name, company_type: "Studio", mood: "clean", logo_url: logoUrl }]);
+        return json(brandConfigured ? [{ id: personal.id, user_id: user.id, company_name: personal.name, company_type: "Studio", mood: "clean", logo_url: logoUrl }] : []);
       }
       if (url.pathname === "/rest/v1/posts") {
         if (url.searchParams.has("id")) return json(personalPost);
@@ -118,7 +129,7 @@ try {
       return route.fulfill({ status: 200, contentType: "image/gif", body: Buffer.from(logoUrl.split(",")[1], "base64") });
     }
     if (url.origin !== origin) return route.abort();
-    if (url.pathname === "/api/billing/me") return json({ profile: { subscription_status: "none" } });
+    if (url.pathname === "/api/billing/me") return json({ profile: { subscription_status: "none" }, payments_enabled: paymentsEnabled });
     if (url.pathname === "/api/billing/overview") return json({ controls: { usage_budget_enabled: false }, credit_pack_options_micros: [] });
     if (url.pathname === "/api/billing/checkout-status") {
       assert.deepEqual(req.postDataJSON(), { sessionId: "cs_test_fixture" });
@@ -163,8 +174,10 @@ try {
       return route.fulfill({ status: 201, json: { workspace: company, created: true, ownerStatus: "added" } });
     }
     if (url.pathname === "/api/workspaces") {
-      return json({ workspaces: created && companyAvailable ? [personal, { ...company, role: companyRole, logo_url: companyLogo }] : [personal],
-        schemaReady: true, isPlatformAdmin: true, canCreateCompany: true });
+      const workspaces = [personal];
+      if (created && companyAvailable) workspaces.push({ ...company, role: companyRole, logo_url: companyLogo });
+      if (offeredInvitations.some(invite => invite.workspace_id === invitedCompany.id)) workspaces.push(invitedCompany);
+      return json({ workspaces, schemaReady: true, isPlatformAdmin: true, canCreateCompany: true });
     }
     if (url.pathname === "/api/admin/workspaces") {
       return json({ workspaces: created ? [{ ...company, member_count: 1, owners: [user.email] }] : [], schemaReady: true });
@@ -178,7 +191,10 @@ try {
       }
       return json({ platform_monthly_limit: platformLimit, own_key_enabled: false });
     }
-    if (url.pathname === "/api/workspaces/accept-invites") return json({ accepted: 0 });
+    if (url.pathname === "/api/workspaces/accept-invites") {
+      if (invitationFailure) return route.fulfill({ status: 503, json: { message: "Could not check company invitations." } });
+      return json({ accepted: 0, invitations: offeredInvitations });
+    }
     const zernioPath = "/api/workspaces/" + company.id + "/zernio";
     const zernioProfile = { id: "simula-fixture-profile", name: "SimulaGol profile" };
     if (url.pathname === zernioPath || url.pathname.startsWith(zernioPath + "/")) {
@@ -262,14 +278,19 @@ try {
       assert.ok(created);
       assert.ok(req.headers().authorization?.startsWith("Bearer "));
       if (req.method() === "POST") {
-        assert.equal(companyDraft, null);
-        companyDraft = { ...req.postDataJSON(), created_at: "2026-01-01T00:00:00Z" };
-        return route.fulfill({ status: 201, json: companyDraft });
+        const saved = { ...req.postDataJSON(), revision: 1, created_at: "2026-01-01T00:00:00Z" };
+        if (companyDraft) draftCopies.push(saved);
+        else companyDraft = saved;
+        return route.fulfill({ status: 201, json: saved });
       }
       const shown = companyDraft && companyDraftTrashed === (url.searchParams.get("view") === "trash");
       const posts = shown ? [companyDraft] : [];
-      if (generated && url.searchParams.get("view") === "active") posts.unshift(generated);
-      return json({ posts, totalCount: posts.length });
+      if (url.searchParams.get("view") === "active") {
+        if (generated) posts.unshift(generated);
+        posts.push(...draftCopies);
+      }
+      const visiblePosts = url.searchParams.get("include_revision") === "1" ? posts : posts.map(({ revision, ...post }) => post);
+      return json({ posts: visiblePosts, totalCount: posts.length });
     }
     if (companyDraft && url.pathname === postsPath + "/" + companyDraft.id + "/trash" && req.method() === "PATCH") {
       const { trashed } = req.postDataJSON();
@@ -278,7 +299,13 @@ try {
       return route.fulfill({ status: 204 });
     }
     if (companyDraft && url.pathname === postsPath + "/" + companyDraft.id && req.method() === "PUT") {
-      companyDraft = { ...companyDraft, ...req.postDataJSON() };
+      const { expected_revision, ...draft } = req.postDataJSON();
+      if (expected_revision !== companyDraft.revision) {
+        return route.fulfill({ status: 409, json: {
+          code: "draft_conflict", message: "This draft changed after you opened it.", current: companyDraft,
+        } });
+      }
+      companyDraft = { ...companyDraft, ...draft, revision: companyDraft.revision + 1 };
       return json(companyDraft);
     }
     if (url.pathname === "/api/workspaces/" + company.id + "/settings") {
@@ -390,6 +417,46 @@ try {
   await page.waitForFunction(() => document.querySelector("#workspace-post-image")?.value === "https://assets.example.invalid/draft.png");
   await page.getByRole("button", { name: "Save draft" }).click();
   await page.getByText("SimulaGol updated draft", { exact: true }).waitFor();
+  companyDraft = { ...companyDraft, image_url: carouselSlides[0], image_urls: [...carouselSlides] };
+  await page.reload();
+  const card = page.getByTestId("workspace-post-" + companyDraft.id);
+  await card.getByRole("button", { name: "Edit draft" }).click();
+  const feedEditor = page.getByRole("dialog", { name: "Edit draft" });
+  await feedEditor.getByRole("button", { name: "Story", exact: true }).click();
+  page.once("dialog", async dialog => {
+    assert.match(dialog.message(), /discard media kept in the other formats/i);
+    await dialog.dismiss();
+  });
+  await feedEditor.getByRole("button", { name: "Save draft" }).click();
+  await feedEditor.getByRole("button", { name: "Feed", exact: true }).click();
+  const slideOrder = feedEditor.getByRole("list", { name: "Slide order" });
+  assert.deepEqual(await slideOrder.locator("img").evaluateAll(images => images.map(image => image.src)), carouselSlides);
+
+  const otherTab = await context.newPage();
+  otherTab.setDefaultTimeout(8000);
+  await otherTab.goto(origin + "/dashboard");
+  await otherTab.getByTestId("workspace-post-" + companyDraft.id).getByRole("button", { name: "Edit draft" }).click();
+  const otherEditor = otherTab.getByRole("dialog", { name: "Edit draft" });
+  await otherEditor.getByLabel("Caption", { exact: true }).fill("Conflicting caption from the second tab");
+
+  await feedEditor.getByRole("button", { name: "Move slide down (2)" }).click();
+  await feedEditor.getByRole("button", { name: "Save draft" }).click();
+  await feedEditor.waitFor({ state: "hidden" });
+  const savedOrder = [carouselSlides[0], carouselSlides[2], carouselSlides[1]];
+  assert.deepEqual(companyDraft.image_urls, savedOrder);
+  await otherEditor.getByRole("button", { name: "Save draft" }).click();
+  await otherEditor.getByText("View saved version").click();
+  await otherEditor.getByText("SimulaGol updated draft", { exact: true }).waitFor();
+  assert.equal(await otherEditor.getByLabel("Caption", { exact: true }).inputValue(), "Conflicting caption from the second tab");
+  await otherEditor.getByRole("button", { name: "Save my edits as a new draft" }).click();
+  await otherEditor.waitFor({ state: "hidden" });
+  assert.deepEqual(draftCopies[0].image_urls, carouselSlides);
+  assert.equal(draftCopies[0].caption, "Conflicting caption from the second tab");
+  assert.deepEqual(companyDraft.image_urls, savedOrder);
+  draftCopies.length = 0;
+  await otherTab.close();
+  console.log("PASS browser: format round trip, discard confirmation, and two-tab conflict with both versions preserved");
+
   await page.getByRole("button", { name: "Move to trash" }).click();
   await page.getByText("This workspace has no posts yet.").waitFor();
   await page.getByTestId("nav-trash").click();
@@ -494,7 +561,7 @@ try {
   await tiktokNote.waitFor({ state: "hidden" });
   await publishing.getByRole("checkbox", { name: /simula\.gol\.fixture/ }).check();
   await publishing.getByRole("button", { name: "Publish now" }).click();
-  await generatedCard.getByText("Awaiting Zernio confirmation").waitFor();
+  await generatedCard.getByText("Submitted to Zernio").waitFor();
   await generatedCard.getByRole("button", { name: "Refresh status" }).click();
   await generatedCard.getByText("Published", { exact: true }).waitFor();
   await page.getByTestId("nav-autopilot").click();
@@ -620,12 +687,61 @@ try {
   assert.equal(checkoutChecks, 2);
   await page.goto(origin + "/billing?canceled=1");
   await page.getByText("Checkout canceled.").waitFor();
+  paymentsEnabled = false;
+  await page.goto(origin + "/billing");
+  await page.getByText("Current plan", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Upgrade to Core" }).count(), 0);
+  assert.equal(await page.getByRole("button", { name: "Purchase credit pack" }).count(), 0);
   assert.deepEqual(errors, []);
   console.log("PASS browser: empty edit, invalid schedule, profile recovery, checkout confirmation, missing receipt, cancellation and 5 views at 17 widths");
+  companyAvailable = true;
+  offeredInvitations = invitationReceipts;
+  const selectionKey = "xareable_active_workspace_id:" + user.id;
+  const dismissalsKey = "xareable_dismissed_invitations:" + user.id;
+  await page.evaluate(({ selectionKey, personal }) => localStorage.setItem(selectionKey, personal.id), { selectionKey, personal });
+  await page.goto(origin + "/dashboard");
+  const invitationsBanner = byId("workspace-invitation-banner");
+  await invitationsBanner.getByRole("button", { name: company.name, exact: true }).waitFor();
+  await byId("card-post-" + personalPostId).waitFor();
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), selectionKey), personal.id);
+  await invitationsBanner.getByRole("button", { name: "Keep my current workspace" }).click();
+  await invitationsBanner.waitFor({ state: "hidden" });
+
+  await page.evaluate(({ selectionKey, dismissalsKey }) => {
+    localStorage.removeItem(selectionKey);
+    localStorage.removeItem(dismissalsKey);
+  }, { selectionKey, dismissalsKey });
+  invitationFailure = true;
+  brandConfigured = false;
+  await page.goto(origin + "/dashboard");
+  const choice = byId("workspace-invitation-choice");
+  await choice.getByText("Could not check company invitations.").waitFor();
+  invitationFailure = false;
+  await choice.getByRole("button", { name: "Retry", exact: true }).click();
+  await choice.getByRole("button", { name: company.name, exact: true }).waitFor();
+  await choice.getByRole("button", { name: invitedCompany.name, exact: true }).waitFor();
+  await checkWidth("first-time invitation choices");
+  await choice.getByRole("button", { name: company.name, exact: true }).click();
+  await byId("workspace-posts-page").waitFor();
+  await invitationsBanner.getByRole("button", { name: invitedCompany.name, exact: true }).waitFor();
+  assert.equal(await page.evaluate(key => localStorage.getItem(key), selectionKey), company.id);
+  assert.deepEqual(errors, []);
+  console.log("PASS browser: existing selection preserved, first invitee sees both companies, failed acceptance can retry");
+
+  await page.evaluate(({ selectionKey, dismissalsKey }) => {
+    localStorage.removeItem(selectionKey);
+    localStorage.removeItem(dismissalsKey);
+  }, { selectionKey, dismissalsKey });
+  offeredInvitations = [];
+  brandConfigured = true;
   identityPilot = true;
   await page.goto(origin + "/");
   await byId("hero-cta").click();
   await byId("input-identity-phone").waitFor();
+  await byId("auth-dialog").getByText(/Already have an account/).waitFor();
+  await byId("auth-dialog").getByText("Need help getting back in?").click();
+  await byId("auth-dialog").getByRole("link", { name: "Recover your Google account" }).waitFor();
+  await byId("auth-dialog").getByText("Need help getting back in?").click();
   assert.equal(await byId("auth-dialog").locator('input[type=password], [role=tab]').count(), 0);
   await checkWidth("home sign-in popup");
   await byId("button-identity-google").click();

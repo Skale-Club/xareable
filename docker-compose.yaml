@@ -10,10 +10,8 @@
 # Xareable listens on 8888 (see Dockerfile: ENV PORT=8888 / EXPOSE 8888).
 services:
   app:
-    image: ghcr.io/skale-club/xareable:latest
-    # Force a registry pull on every deploy. Without this the Coolify host
-    # reuses the cached :latest layer and never picks up a freshly-pushed build,
-    # so deploys "succeed" while production keeps running the old code.
+    image: ghcr.io/skale-club/xareable:${XAREABLE_IMAGE_TAG:?Missing release commit}
+    # The workflow publishes and selects a specific commit before requesting this deploy.
     pull_policy: always
     restart: unless-stopped
     environment:

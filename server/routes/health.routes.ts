@@ -36,6 +36,8 @@ router.get("/api/health/ready", async (_req, res) => {
   res.status(ready ? 200 : 503).json({
     status: ready ? "ready" : "degraded",
     checks,
+    revision: process.env.SOURCE_COMMIT ?? null,
+    serving: process.env.XAREABLE_DISABLE_JOBS === "true" ? "web" : "primary",
     timestamp: new Date().toISOString(),
   });
 });

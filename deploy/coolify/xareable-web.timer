@@ -1,0 +1,11 @@
+[Unit]
+Description=Keep the Xareable web revision available during deployments
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=15s
+AccuracySec=2s
+Unit=xareable-web.service
+
+[Install]
+WantedBy=timers.target

@@ -61,6 +61,16 @@ jobs:
       - name: Workspace regression tests
         run: npm test
 
+      - name: UI, experience and reliability regressions
+        run: |
+          npm run check:ui
+          npm run test:experience
+          npm run test:reliability
+          python3 -B tests/test_release.py
+
+      - name: Isolated PostgreSQL and PostgREST rehearsal
+        run: npm run test:rehearsal
+
       # Phase 23 (TYPO-04): hard gate. Renders pt-BR/es accented text through the real
       # compositor and fails if any glyph comes out as a tofu box, if any layout
       # archetype fails to render, or if @napi-rs/canvas cannot load. Runs on every
@@ -106,31 +116,15 @@ jobs:
         with:
           context: .
           push: true
+          labels: org.opencontainers.image.revision=${{ github.sha }}
           tags: |
-            ${{ env.IMAGE_NAME }}:latest
             ${{ env.IMAGE_NAME }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           # No NEXT_PUBLIC_*/VITE_* build-args: Xareable reads all config
           # at runtime via /api/config — nothing is inlined at build time.
 
-      - name: Trigger Coolify deploy (pull prebuilt image)
+      - name: Pin release, deploy and wait for public readiness
         env:
           COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
-        run: |
-          if [ -z "${COOLIFY_TOKEN}" ]; then
-            echo "::warning::COOLIFY_TOKEN not set — skipping Coolify trigger."
-            echo "Image built and pushed to GHCR. Set COOLIFY_TOKEN secret to auto-deploy."
-            exit 0
-          fi
-          # NOTE: this MUST be a POST. Coolify changed the endpoint and a GET
-          # now returns 405 {"message":"This endpoint has changed to a POST
-          # request."} — which silently broke every deploy after 2026-08-08:
-          # the image still built and pushed to GHCR, so the run looked fine
-          # until this step, and production just kept serving the old image.
-          echo "Triggering Coolify pull for app ${APP_UUID}…"
-          curl --fail-with-body -sS -X POST --retry 3 --retry-all-errors \
-            "${COOLIFY_BASE}/api/v1/deploy?uuid=${APP_UUID}" \
-            -H "Authorization: Bearer ${COOLIFY_TOKEN}"
-          echo
-          echo "Deploy queued. Coolify will pull ghcr.io/…:latest and restart."
+        run: python3 deploy/coolify/release.py

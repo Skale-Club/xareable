@@ -1,0 +1,5 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /root/xareable-move
+/usr/bin/python3 recovery.py >>daily.log 2>&1 || { logger -p user.err 'Xareable backup or restore failed'; exit 1; }

@@ -43,7 +43,7 @@ Xareable is an AI-powered social media content creation SaaS platform that gener
 - **Routing**: `wouter` (client-side)
 - **State/Data**: TanStack Query v5
 - **Backend**: Express 5 API server + `tsx` runner
-- **Database/Auth/Storage**: Supabase (PostgreSQL with RLS, Auth, Storage bucket `user_assets`)
+- **Database/Auth/Storage**: Private PostgreSQL with RLS and PostgREST on Coolify, Google Identity (Google or SMS), R2 for media
 - **AI**: Google Gemini REST API (text: `gemini-2.5-flash`, image: `gemini-3.1-flash-image-preview`)
 - **Validation**: Zod schemas in `shared/schema.ts`
 
@@ -126,7 +126,7 @@ shared/
 - `requireAdmin()` helper checks `profiles.is_admin` before admin endpoints
 - Zod `safeParse` used on all request bodies before processing
 
-## Database Tables (Supabase)
+## Database Tables (PostgreSQL)
 
 Development uses the home lab stack with fictional data, never the production project:
 see `docs/local-dev-database.md` (`npm run db:dev:setup`). Scheduled jobs start only with
@@ -143,12 +143,17 @@ see `docs/local-dev-database.md` (`npm run db:dev:setup`). Scheduled jobs start 
 ## Environment Variables
 
 ```
-SUPABASE_URL              - Supabase project URL
+SUPABASE_URL              - Internal PostgREST origin in private mode
 SUPABASE_ANON_KEY         - Supabase anon/public key
 SUPABASE_SERVICE_ROLE_KEY - Service role key (admin operations only)
 STRIPE_SECRET_KEY         - Stripe API secret key
 STRIPE_WEBHOOK_SECRET     - Stripe webhook signing secret
 ```
+
+## Releases and recovery
+
+Follow `docs/reliability-operations.md`. Only GitHub Actions requests deployment. Keep direct Coolify pushes disabled.
+Keep Stripe off until the owner approves the commercial launch. Reconcile historical balances separately.
 
 ## Key Workflows
 
@@ -164,8 +169,8 @@ STRIPE_WEBHOOK_SECRET     - Stripe webhook signing secret
 3. Server fetches user's brand + API key
 4. Phase 1: Gemini text model generates headline, subtext, image_prompt, caption
 5. Phase 2: Gemini image model generates PNG
-6. Image uploaded to Supabase Storage
-7. Post record inserted, result returned to frontend
+6. Upload media to R2 after claiming the generation request
+7. Checkpoint the result and commit the personal post, usage and applicable debit in one transaction
 8. `post-viewer-dialog.tsx` displays result
 
 ### Auth Flow
@@ -173,7 +178,7 @@ STRIPE_WEBHOOK_SECRET     - Stripe webhook signing secret
 With `AUTH_PROVIDER=google`, sign-in is phone or Google only, in one path: see `docs/google-identity.md`.
 Without it:
 
-1. User signs up/in → Supabase Auth (email/password)
+1. The compatibility client is for legacy environments only. Production requires Google Identity.
 2. Profile auto-created via DB trigger
 3. No API key → redirect to `/settings`
 4. No brand → redirect to `/onboarding`
@@ -205,7 +210,7 @@ Without it:
 
 - Never commit `.env` files or secrets
 - Always validate user input with Zod schemas
-- Use RLS policies in Supabase for data security
+- Use PostgreSQL RLS policies for data security
 - Test with `npm run check` before committing
 
 <!-- homelab-preview:v1 -->

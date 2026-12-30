@@ -10,11 +10,11 @@ import { once } from "node:events";
 // Run only against a disposable rehearsal database. No SMS, email or provider calls.
 async function run() {
   assert.equal(process.env.XAREABLE_PRIVATE_REST, "true");
-  assert.equal(new URL(process.env.DATABASE_URL!).pathname, "/xar_trial1");
+  assert.equal(process.env.DATABASE_URL, "postgres://postgres@db/xar_fixture");
   assert.equal(process.env.NODE_ENV, "test");
   const sb = createAdminSupabase();
   const listing = await sb.auth.admin.listUsers({ page: 1, perPage: 200 });
-  assert(!listing.error && listing.data.users.length >= 9, "list users");
+  assert(!listing.error && listing.data.users.length >= 2, "list users");
   const person = listing.data.users.find(u => u.email_confirmed_at && u.email)!;
   const issuer = "https://example.invalid/test";
   const google = { issuer, subject: randomUUID(), provider: "google.com" as const, authTime: Date.now()/1000 };

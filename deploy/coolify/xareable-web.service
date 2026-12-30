@@ -1,0 +1,13 @@
+[Unit]
+Description=Verify and promote Xareable web releases after Coolify
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/xareable-move
+ExecStart=/usr/bin/python3 /root/xareable-move/promote.py
+TimeoutStartSec=240
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
